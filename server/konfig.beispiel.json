@@ -1,0 +1,10 @@
+{
+  "adresse": "https://depot.DEIN-TAILNET.ts.net",
+  "port": 8080,
+  "appsOrdner": "/opt/depot-apps",
+  "datenOrdner": "/srv/depot/daten",
+  "zeitzone": "Europe/Berlin",
+  "parqet": { "clientId": "" },
+  "trading": { "depot": "" },
+  "anspar": { "depots": null }
+}

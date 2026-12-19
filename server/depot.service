@@ -1,0 +1,20 @@
+[Unit]
+Description=Depot-Server (Apps, Daten, Parqet-Abruf)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=depot
+Group=depot
+ExecStart=/usr/bin/node /opt/depot-apps/server/depot-server.js /etc/depot/konfig.json
+Restart=on-failure
+# Schutz: nur der Datenordner ist beschreibbar
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=/srv/depot
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

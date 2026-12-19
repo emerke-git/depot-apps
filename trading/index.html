@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#f6f5f1">
+<title>Trading</title>
+<style>
+:root {
+  color-scheme: light;
+  --bg: #f6f5f1; --card: #ffffff; --ink: #191919; --ink2: #666666; --line: #e3e1da; --grid: #ecebe6;
+  --accent: #257de0; --accent-soft: rgba(37,125,224,.10); --band: rgba(37,125,224,.10);
+  --good: #008a17; --bad: #d63a3b; --blue: #257de0; --warn: #b36b00;
+  --radius: 14px;
+  --s1: #257de0; --s2: #f47230; --s3: #00b894;
+}
+@media (prefers-color-scheme: dark) {
+  :root { color-scheme: dark; --bg: #121212; --card: #1d1d1d; --ink: #efefef; --ink2: #9c9c9c; --line: #333; --grid: #2a2a2a;
+    --accent: #338ced; --accent-soft: rgba(51,140,237,.16); --band: rgba(51,140,237,.16); --good: #0aac23; --bad: #eb6263; --blue: #338ced; --warn: #d28e05; --s1: #338ced; --s2: #e76624; --s3: #00a888; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) calc(72px + env(safe-area-inset-bottom)) env(safe-area-inset-left); }
+header { padding: 18px 18px 6px; max-width: 760px; margin: 0 auto; }
+header h1 { font-size: 15px; font-weight: 600; color: var(--ink2); margin: 0; letter-spacing: .02em; text-transform: uppercase; }
+main { max-width: 760px; margin: 0 auto; padding: 0 12px; }
+section.view { display: none; } section.view.on { display: block; }
+.card { background: var(--card); border-radius: var(--radius); padding: 16px; margin: 12px 0; border: 1px solid var(--line); }
+.card h2 { font-size: 15px; margin: 0 0 10px; font-weight: 600; }
+.hero .label { color: var(--ink2); font-size: 14px; }
+.hero .big { font-size: 40px; font-weight: 650; letter-spacing: -.02em; line-height: 1.1; margin: 4px 0; font-variant-numeric: tabular-nums; }
+.hero .sub { color: var(--ink2); font-size: 14px; }
+.rule { display: inline-block; margin-top: 10px; padding: 6px 10px; border-radius: 999px; background: var(--accent-soft); font-size: 14px; }
+dl.kv { display: grid; grid-template-columns: 1fr auto; gap: 8px 12px; margin: 0; }
+dl.kv dt { color: var(--ink2); } dl.kv dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; font-weight: 500; }
+.bar { display: flex; height: 12px; border-radius: 6px; overflow: hidden; gap: 2px; margin: 4px 0 12px; }
+.bar span { display: block; height: 100%; }
+.legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 13px; color: var(--ink2); }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
+.ampel { display: flex; gap: 14px; align-items: center; }
+.ampel .dot { width: 44px; height: 44px; border-radius: 50%; flex: none; display: grid; place-items: center; color: #fff; font-weight: 700; font-size: 18px; }
+.ampel .q { font-size: 28px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.muted { color: var(--ink2); font-size: 14px; }
+.status { font-weight: 600; }
+nav.tabs { position: fixed; left: 0; right: 0; bottom: 0; background: var(--card); border-top: 1px solid var(--line);
+  display: flex; justify-content: center; padding-bottom: env(safe-area-inset-bottom); z-index: 5; }
+nav.tabs button { flex: 1; max-width: 190px; background: none; border: 0; padding: 10px 4px 12px; font: inherit; font-size: 13px; color: var(--ink2); cursor: pointer; }
+nav.tabs button.on { color: var(--accent); font-weight: 600; }
+nav.tabs svg { display: block; margin: 0 auto 3px; width: 22px; height: 22px; }
+.seg { display: flex; flex-wrap: wrap; background: var(--grid); border-radius: 10px; padding: 3px; gap: 2px; }
+.seg button { flex: 1 1 auto; border: 0; background: none; padding: 8px 8px; border-radius: 8px; font: inherit; font-size: 14px; color: var(--ink); white-space: nowrap; cursor: pointer; }
+.seg button.on { background: var(--card); box-shadow: 0 1px 2px rgba(0,0,0,.12); font-weight: 600; }
+label.f { display: block; margin: 0 0 12px; }
+label.f span { display: block; font-size: 14px; color: var(--ink2); margin-bottom: 4px; }
+label.f small { display: block; font-size: 12px; color: var(--ink2); margin-top: 3px; }
+input, select { width: 100%; font: inherit; font-size: 17px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); }
+input:focus, select:focus { outline: 2px solid var(--accent); border-color: transparent; }
+.row2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 12px; }
+input[type=date] { min-width: 0; min-height: 44px; }
+.btns { display: flex; gap: 10px; flex-wrap: wrap; }
+button.b { border: 0; border-radius: 10px; padding: 11px 16px; font: inherit; font-weight: 600; cursor: pointer; background: var(--accent); color: #fff; }
+button.b.sec { background: var(--grid); color: var(--ink); }
+table { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+th, td { padding: 6px 6px; text-align: right; border-bottom: 1px solid var(--grid); white-space: nowrap; }
+th:first-child, td:first-child { text-align: left; }
+th { color: var(--ink2); font-weight: 500; }
+.scroll { overflow-x: auto; }
+.chart { position: relative; }
+.chart svg { display: block; width: 100%; height: auto; touch-action: pan-y; }
+.tip { position: absolute; pointer-events: none; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 6px 9px; font-size: 13px;
+  box-shadow: 0 2px 8px rgba(0,0,0,.12); white-space: nowrap; display: none; z-index: 2; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.tile { background: var(--bg); border-radius: 10px; padding: 10px 12px; }
+.tile .v { font-size: 20px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.tile .l { font-size: 13px; color: var(--ink2); }
+.toast { position: fixed; left: 50%; bottom: 88px; transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 10px 16px; border-radius: 10px; font-size: 14px; display: none; z-index: 9; }
+details summary { cursor: pointer; color: var(--accent); font-size: 14px; margin-top: 8px; }
+.yearlist { display: flex; flex-wrap: wrap; gap: 6px; }
+.yearlist button { border: 1px solid var(--line); background: var(--bg); color: var(--ink); border-radius: 8px; padding: 5px 9px; font: inherit; font-size: 14px; cursor: pointer; }
+.yearlist button.has { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+.yearlist button.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+
+/* Trading */
+header { display: flex; align-items: center; justify-content: space-between; }
+header button { background: none; border: 0; color: var(--ink2); cursor: pointer; padding: 6px; }
+header button svg { width: 22px; height: 22px; display: block; }
+nav.tabs button { max-width: 130px; font-size: 12px; }
+.dot.gruen { background: var(--good); } .dot.gelb { background: var(--warn); } .dot.rot { background: var(--bad); } .dot.start { background: var(--accent); }
+.tag { display: inline-block; font-size: 12px; padding: 2px 8px; border-radius: 999px; background: var(--grid); color: var(--ink); white-space: nowrap; }
+.tag.ok { background: rgba(0,138,23,.12); color: var(--good); } .tag.warn { background: rgba(179,107,0,.14); color: var(--warn); } .tag.bad { background: rgba(214,58,59,.12); color: var(--bad); }
+.hinweis { border-left: 3px solid var(--warn); padding: 8px 12px; background: var(--bg); border-radius: 6px; font-size: 14px; margin: 10px 0 0; }
+ul.termine { list-style: none; margin: 0; padding: 0; }
+ul.termine li { display: flex; gap: 10px; align-items: flex-start; padding: 8px 0; border-bottom: 1px solid var(--grid); font-size: 14px; }
+ul.termine li:last-child { border-bottom: 0; }
+ul.termine .dat { flex: none; width: 82px; color: var(--ink2); font-variant-numeric: tabular-nums; }
+ul.termine input { width: 20px; height: 20px; flex: none; margin: 1px 0 0; }
+ul.termine li.done .txt { color: var(--ink2); text-decoration: line-through; }
+.var { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin: 8px 0; font-size: 14px; }
+.var.gilt { border-color: var(--accent); background: var(--accent-soft); }
+.var b { font-weight: 600; }
+.check { display: flex; gap: 8px; align-items: center; font-size: 14px; margin: 8px 0; }
+.check input { width: 20px; height: 20px; }
+.arow { padding: 10px 0; border-bottom: 1px solid var(--grid); } .arow:last-child { border-bottom: 0; }
+.akopf { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; } .aw { font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
+td.l, th.l { text-align: left; white-space: normal; }
+.wrap td { white-space: normal; }
+
+.dot.grau { background: #9a9a9a; }
+.dot.sm { width: 14px; height: 14px; display: inline-block; border-radius: 50%; vertical-align: -2px; cursor: help; flex: none; }
+.dot.md { width: 22px; height: 22px; border-radius: 50%; flex: none; cursor: help; }
+.zl { display: flex; gap: 10px; align-items: flex-start; padding: 9px 0; border-bottom: 1px solid var(--grid); font-size: 14px; }
+.zl:last-child { border-bottom: 0; }
+.zl .txt { flex: 1; } .zl .txt b { font-weight: 600; }
+.zl.done .txt { color: var(--ink2); text-decoration: line-through; }
+.zl input { width: 20px; height: 20px; flex: none; margin: 0; }
+tr.klick { cursor: pointer; } tr.klick:hover td { background: var(--bg); }
+tr.detail td { white-space: normal; text-align: left; background: var(--bg); font-size: 13px; }
+.pos { color: var(--good); } .neg { color: var(--bad); }
+.pr { display: flex; gap: 10px; align-items: flex-start; padding: 8px 0; border-bottom: 1px solid var(--grid); font-size: 14px; }
+.pr:last-child { border-bottom: 0; } .pr .r { flex: 1; } .pr .i { font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
+.regel { display: grid; grid-template-columns: 1fr 110px; gap: 8px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--grid); font-size: 14px; }
+.regel input { font-size: 15px; padding: 6px 8px; text-align: right; }
+.regel small { display: block; color: var(--ink2); font-size: 12px; }
+.regel.eigen span { font-weight: 600; }
+.info h3 { font-size: 15px; margin: 14px 0 4px; } .info p, .info li { font-size: 14px; } .info ul { padding-left: 18px; }
+.tip { white-space: normal; max-width: 280px; pointer-events: auto; }
+td.name { max-width: 210px; overflow: hidden; text-overflow: ellipsis; }
+.stamm { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; margin: 6px 0; }
+.stamm input, .stamm select { font-size: 14px; padding: 6px 8px; }
+.li { padding: 9px 0; border-bottom: 1px solid var(--grid); }
+.li:last-of-type { border-bottom: 0; }
+.li .k { display: flex; gap: 8px; align-items: center; }
+.li .n { flex: 1; font-weight: 500; font-size: 15px; min-width: 0; }
+.li .w { font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
+.li .s { font-size: 13px; color: var(--ink2); margin: 2px 0 0 22px; font-variant-numeric: tabular-nums; }
+.li.klick { cursor: pointer; }
+.det { background: var(--bg); border-radius: 10px; padding: 10px 12px; margin: 4px 0 8px; font-size: 13px; }
+.stamm label { font-size: 13px; color: var(--ink2); }
+.stand { font-size: 13px; color: var(--ink2); margin-top: 2px; font-variant-numeric: tabular-nums; }
+.gk { display: flex; justify-content: space-between; gap: 10px; padding: 12px 0 4px; margin-top: 4px; border-bottom: 2px solid var(--line); font-weight: 650; font-variant-numeric: tabular-nums; }
+button.tile.klickbar { border: 0; text-align: left; font: inherit; color: inherit; cursor: pointer; }
+button.tile.klickbar span { display: block; }
+button.tile.klickbar:hover { outline: 1px solid var(--accent); }
+button.lnk { border: 0; background: none; font: inherit; font-weight: 500; padding: 0; cursor: pointer; color: inherit; text-decoration: underline dotted; }
+button.b.mini { padding: 5px 10px; font-size: 13px; margin-left: 6px; }
+button.b:disabled { opacity: .45; cursor: default; }
+dl.kv.sm { font-size: 13px; gap: 4px 12px; margin-top: 6px; }
+.pz { display: flex; gap: 8px; align-items: center; width: 100%; border: 0; border-bottom: 1px solid var(--grid); background: none; font: inherit; font-size: 13px; color: inherit; padding: 7px 0; text-align: left; cursor: pointer; font-variant-numeric: tabular-nums; }
+.pz .n { flex: 1; min-width: 0; }
+.pz:last-child { border-bottom: 0; }
+.modal { position: fixed; inset: 0; background: rgba(0,0,0,.4); z-index: 20; display: flex; align-items: flex-end; justify-content: center; }
+.modal[hidden] { display: none; }
+.modal-box { position: relative; background: var(--card); width: 100%; max-width: 600px; max-height: 85vh; overflow-y: auto; border-radius: 16px 16px 0 0; padding: 18px 16px calc(18px + env(safe-area-inset-bottom)); font-size: 14px; }
+@media (min-width: 700px) { .modal { align-items: center; } .modal-box { border-radius: 16px; } }
+.modal-box h2 { font-size: 16px; margin: 0 30px 8px 0; }
+.modal-zu { position: absolute; right: 8px; top: 6px; border: 0; background: none; font-size: 26px; color: var(--ink2); cursor: pointer; padding: 4px 10px; }
+body.modal-offen { overflow: hidden; }
+#modal-inhalt > :first-child { padding-right: 34px; }
+a { color: var(--accent); }
+</style>
+</head>
+<body>
+<header><div><h1>Trading · Optionsscheine</h1><div id="stand" class="stand"></div></div>
+  <span><button id="btn-info" aria-label="Info"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg></button>
+  <button id="btn-einst" aria-label="Einstellungen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button></span>
+</header>
+<main>
+  <div class="card" id="ungespeichert" hidden><div class="hinweis" style="margin:0">Ungespeicherte Änderungen. <button class="b sec" id="speichern2" style="padding:6px 12px;margin-left:8px">Daten speichern</button></div></div>
+  <div class="card" id="leer" hidden>
+    <h2>Willkommen</h2>
+    <p class="muted">Die App braucht zwei Dateien aus deinem iCloud-Ordner: die <b>Daten-Datei</b> (Trading-Daten.json mit Regeln, Stammdaten und Notizen) und den <b>Trading-Bestand</b> (Trading_Bestand.xlsx mit den Käufen und Verkäufen aus Parqet). Die App speichert nichts im Browser und lädt nichts hoch. Startest du die App von deinem Raspberry Pi, lädt sie beide automatisch.</p>
+    <div class="btns"><button class="b" id="zuletzt" hidden>Zuletzt verwendet öffnen</button><button class="b" id="beide" hidden>Beide Dateien auswählen</button><button class="b sec" data-load="daten">Daten-Datei öffnen</button><button class="b sec" data-load="excel">Trading-Bestand öffnen</button></div>
+    <p class="muted" id="leer-status"></p>
+    <p class="muted">Noch keine Daten-Datei? <button class="b sec" id="neu" style="padding:6px 12px">Neue Daten-Datei anlegen</button></p>
+  </div>
+  <section class="view" id="v-cockpit"></section>
+  <section class="view" id="v-scheine"></section>
+  <section class="view" id="v-pakete"></section>
+  <section class="view" id="v-kauf"></section>
+  <section class="view" id="v-auswertung"></section>
+  <section class="view" id="v-einst"></section>
+  <section class="view" id="v-info"></section>
+</main>
+<nav class="tabs" id="tabs">
+  <button data-v="cockpit" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 12a9 9 0 1 1 18 0"/><path d="M12 12l4-4"/></svg>Cockpit</button>
+  <button data-v="scheine"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M8 15h4"/></svg>Scheine</button>
+  <button data-v="pakete"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/></svg>Pakete</button>
+  <button data-v="kauf"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 12l5 5L20 6"/></svg>Kauf prüfen</button>
+  <button data-v="auswertung"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 19l6-6 4 3 8-9"/></svg>Auswertung</button>
+</nav>
+<input type="file" id="f-daten" accept=".json,application/json" hidden>
+<input type="file" id="f-beide" multiple accept=".json,.xlsx,.xlsm,application/json,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
+<input type="file" id="f-excel" accept=".xlsx,.xlsm,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
+<div class="modal" id="modal" hidden><div class="modal-box" role="dialog" aria-modal="true"><button class="modal-zu" id="modal-zu" aria-label="Schließen">×</button><div id="modal-inhalt"></div></div></div>
+<div class="tip" id="tip"></div>
+<div class="toast" id="toast"></div>
+<script src="vendor/xlsx.full.min.js"></script>
+<script src="kern.js"></script>
+<script src="excel.js"></script>
+<script src="pi.js"></script>
+<script src="datei.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,295 @@
+// Rechenkern der Ansparphasen-App. Enthält keine persönlichen Daten:
+// alle Beträge, Quoten und ISINs kommen aus der Plan-Datei und der Holdings-Excel.
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else root.Kern = factory();
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+
+  const TOEPFE = ['Wachstum', 'Dividenden-ETFs', 'Dividendenaktien'];
+  const EINKOMMEN = ['Dividenden-ETFs', 'Dividendenaktien'];
+
+  // ---------- Datum ----------
+  function d(s) { if (s instanceof Date) return new Date(Date.UTC(s.getUTCFullYear(), s.getUTCMonth(), s.getUTCDate())); const [y, m, t] = String(s).slice(0, 10).split('-').map(Number); return new Date(Date.UTC(y, m - 1, t)); }
+  function iso(dt) { return dt.toISOString().slice(0, 10); }
+  function jahrEnde(j) { return new Date(Date.UTC(j, 11, 31)); }
+
+  // ---------- Plan ----------
+  function sparrate(plan, jahr) {
+    const s = (plan.sparplan || []).find(x => jahr >= x.von && jahr <= x.bis);
+    const r = {}; TOEPFE.forEach(t => r[t] = s && s.monat[t] ? s.monat[t] : 0); return r;
+  }
+  function sonderAufteilung(plan, jahr, variantenIndex) {
+    const s = (plan.sonderzahlungen || []).find(x => x.jahr === jahr);
+    if (!s) return null;
+    const i = variantenIndex != null ? variantenIndex : (s.standard || 0);
+    const v = s.varianten[i] || s.varianten[0];
+    const r = {}; TOEPFE.forEach(t => r[t] = v.aufteilung[t] || 0); return r;
+  }
+  function meilenstein(plan, jahr) { return (plan.meilensteine || []).find(m => m.jahr === jahr) || null; }
+  function endJahr(plan) { return Math.max.apply(null, plan.meilensteine.map(m => m.jahr)); }
+  // Letztes Jahr vor der Entnahme: Startwerte für die Entnahme-App, Deckung und Puffer gelten für dieses Jahresende
+  function uebergabeJahr(plan) { return plan.entnahme && plan.entnahme.abJahr ? plan.entnahme.abJahr - 1 : endJahr(plan); }
+
+  // ---------- Fortschreibung ----------
+  // Monatlich: Wert × (1 + r)^(1/12) + Sparrate am Monatsende; Sonderzahlung am 31.12. ihres Jahres.
+  // Ab plan.entnahme.abJahr: Entnahme je Monat = Quote × Depotwert am 31.12. vor dem ersten Entnahmejahr / 12
+  // (oder fester Jahresbetrag plan.entnahme.betrag), anteilig aus den Töpfen.
+  // opts.ohneSonder: Liste von Jahren, deren Sonderzahlung schon im Startwert steckt oder ausfällt.
+  // opts.varianten: { jahr: Index } für gewählte Aufteilungen.
+  function fortschreiben(plan, r, vonDatum, vonToepfe, opts) {
+    opts = opts || {};
+    const bis = opts.bisJahr || endJahr(plan);
+    const f = Math.pow(1 + r, 1 / 12);
+    const start = d(vonDatum);
+    const w = {}; TOEPFE.forEach(t => w[t] = vonToepfe[t] || 0);
+    const punkte = [{ datum: iso(start), toepfe: Object.assign({}, w), wert: summe(w) }];
+    let y = start.getUTCFullYear(), m = start.getUTCMonth() + 1; // erster voller Monat nach dem Start
+    if (m > 11) { m = 0; y++; }
+    const en = plan.entnahme, abJ = en && en.abJahr;
+    let entnahmeJahr = abJ && start.getUTCFullYear() >= abJ ? (en.betrag || (opts.entnahmeBasis || summe(w)) * en.quote) : null;
+    while (y <= bis) {
+      const sp = sparrate(plan, y);
+      if (abJ && y >= abJ && entnahmeJahr == null) entnahmeJahr = en.betrag || summe(w) * en.quote; // Wert am 31.12. davor
+      TOEPFE.forEach(t => { w[t] = w[t] * f + sp[t]; });
+      if (abJ && y >= abJ) entnehmen(plan, w, entnahmeJahr / 12);
+      if (m === 11) {
+        if (!(opts.ohneSonder || []).includes(y)) {
+          const a = sonderAufteilung(plan, y, (opts.varianten || {})[y]);
+          if (a) TOEPFE.forEach(t => { w[t] += a[t]; });
+        }
+        punkte.push({ datum: iso(jahrEnde(y)), jahr: y, toepfe: Object.assign({}, w), wert: summe(w) });
+      } else if (opts.monatlich) {
+        punkte.push({ datum: iso(new Date(Date.UTC(y, m + 1, 0))), toepfe: Object.assign({}, w), wert: summe(w) });
+      }
+      m++; if (m > 11) { m = 0; y++; }
+    }
+    return punkte;
+  }
+  // Entnahme laut Masterplan: zuerst die Dividenden (Dividendenrendite je Topf), der Rest wird aus dem Wachstum verkauft;
+  // der Einkommens-Block wird nicht angetastet. Schalter entnahme.nurDividenden: nur die Dividenden, nichts verkaufen
+  // (die Lücke kommt aus dem Cash-Puffer).
+  function entnehmen(plan, w, betrag) {
+    const dy = plan.divRenditeNeu || {};
+    const div = {}; TOEPFE.forEach(t => div[t] = w[t] * (dy[t] || 0) / 12);
+    if (plan.entnahme.nurDividenden) { TOEPFE.forEach(t => { w[t] -= div[t]; }); return; }
+    let rest = betrag;
+    EINKOMMEN.forEach(t => { const x = Math.min(div[t], rest); w[t] -= x; rest -= x; });
+    w.Wachstum -= rest;
+  }
+  function summe(o) { return TOEPFE.reduce((s, t) => s + (o[t] || 0), 0); }
+
+  // Planpfad ab Startwert des Plans (Anteile egal, nur Summe): Wert zu einem Datum, linear zwischen Monatsenden.
+  function planWert(plan, art, datum) {
+    const r = plan.rendite[art];
+    const p = fortschreiben(plan, r, plan.start.datum, { Wachstum: plan.start.wert }, { monatlich: true });
+    const t = d(datum).getTime();
+    for (let i = 1; i < p.length; i++) {
+      const a = d(p[i - 1].datum).getTime(), b = d(p[i].datum).getTime();
+      if (t <= b) return p[i - 1].wert + (p[i].wert - p[i - 1].wert) * Math.max(0, (t - a)) / (b - a);
+    }
+    return p[p.length - 1].wert;
+  }
+
+  // ---------- Ist-Daten ----------
+  // holdings = { verlauf: [{Stichtag, Block, Wert, ...}], positionen: [...], xray: [...], markt: [...] }
+  function stichtage(holdings) {
+    const map = {};
+    (holdings.verlauf || []).forEach(z => {
+      if (!z.datum || !TOEPFE.includes(z.block)) return;
+      const k = z.datum; map[k] = map[k] || { datum: k, toepfe: {}, bemerkung: '' };
+      map[k].toepfe[z.block] = z; if (z.bemerkung) map[k].bemerkung = z.bemerkung;
+    });
+    return Object.values(map).sort((a, b) => a.datum < b.datum ? -1 : 1).map(s => {
+      const werte = {}; TOEPFE.forEach(t => werte[t] = s.toepfe[t] ? s.toepfe[t].wert : 0);
+      const wert = summe(werte);
+      const dividenden = TOEPFE.reduce((x, t) => x + (s.toepfe[t] && s.toepfe[t].dividenden || 0), 0);
+      const anteile = {}; TOEPFE.forEach(t => anteile[t] = wert ? werte[t] / wert : 0);
+      anteile.Einkommen = anteile['Dividenden-ETFs'] + anteile['Dividendenaktien'];
+      return Object.assign(s, { werte, wert, dividenden, anteile });
+    });
+  }
+
+  function ampel(plan, st) {
+    const ersterJahr = Math.min.apply(null, plan.meilensteine.map(m => m.jahr));
+    if (+st.datum.slice(0, 4) < ersterJahr) return { farbe: 'start', ziel: null, unter: null, abstandZiel: null, abstandUnter: null };
+    const ziel = planWert(plan, 'ziel', st.datum), unter = planWert(plan, 'untergrenze', st.datum);
+    const farbe = st.wert >= ziel ? 'gruen' : st.wert >= unter ? 'gelb' : 'rot';
+    return { farbe, ziel, unter, abstandZiel: st.wert - ziel, abstandUnter: st.wert - unter };
+  }
+
+  // Dividenden (erwartete Jahresdividende am Stichtag) gegen die Dividenden-Meilensteine.
+  // Dezember: Meilenstein des Jahres. Andere Monate: linear zwischen dem Vorjahres-Meilenstein
+  // (im ersten Jahr: Dividenden des ersten Stichtags) und dem Meilenstein des Jahres.
+  function divAmpel(plan, st, liste) {
+    const j = +st.datum.slice(0, 4), m = +st.datum.slice(5, 7);
+    const erster = Math.min.apply(null, plan.meilensteine.map(x => x.jahr));
+    if (j < erster) return { farbe: 'start', ziel: null, unter: null };
+    const ziel = meilenstein(plan, j); if (!ziel) return { farbe: 'start', ziel: null, unter: null };
+    const vor = meilenstein(plan, j - 1), basis = (liste && liste[0]) ? liste[0].dividenden : ziel.divUntergrenze;
+    const f = m === 12 ? 1 : m / 12;
+    const z = (vor ? vor.divZiel : basis) + ((ziel.divZiel - (vor ? vor.divZiel : basis)) * f);
+    const u = (vor ? vor.divUntergrenze : basis) + ((ziel.divUntergrenze - (vor ? vor.divUntergrenze : basis)) * f);
+    const farbe = st.dividenden >= z ? 'gruen' : st.dividenden >= u ? 'gelb' : 'rot';
+    return { farbe, ziel: z, unter: u, abstandZiel: st.dividenden - z, abstandUnter: st.dividenden - u };
+  }
+
+  // Zwei Jahresend-Stichtage (Dezember) in Folge unter der Untergrenze?
+  function zweiJahreRot(plan, liste) {
+    const dez = liste.filter(s => s.datum.slice(5, 7) === '12');
+    const byJahr = {}; dez.forEach(s => byJahr[s.datum.slice(0, 4)] = s);
+    const jahre = Object.keys(byJahr).sort();
+    for (let i = 1; i < jahre.length; i++) {
+      if (+jahre[i] - +jahre[i - 1] !== 1) continue;
+      if (ampel(plan, byJahr[jahre[i]]).farbe === 'rot' && ampel(plan, byJahr[jahre[i - 1]]).farbe === 'rot') return +jahre[i];
+    }
+    return null;
+  }
+
+  // Dividendenrendite je Topf aus dem Stichtag (Dividenden p.a. erwartet / Wert)
+  function divRenditen(st) {
+    const r = {}; TOEPFE.forEach(t => { const z = st.toepfe[t]; r[t] = z && z.wert ? (z.dividenden || 0) / z.wert : 0; }); return r;
+  }
+
+  // Prognose Ende Planjahr ab letztem Stichtag, für beide Renditen.
+  function prognose(plan, st, opts) {
+    opts = opts || {};
+    const dr = divRenditen(st), neu = plan.divRenditeNeu || dr;
+    const res = {};
+    ['ziel', 'untergrenze'].forEach(art => {
+      const p = fortschreiben(plan, plan.rendite[art], st.datum, st.werte, opts);
+      const uj = uebergabeJahr(plan);
+      const ende = p.find(q => q.jahr === uj) || (+st.datum.slice(0, 4) > uj ? p[0] : p[p.length - 1]), schluss = p[p.length - 1];
+      // Bestand mit heutiger Dividendenrendite, neues Geld (Sparraten, Sonderzahlungen) mit der Rendite für neues Geld
+      const bestand = fortschreiben(Object.assign({}, plan, { sparplan: [], sonderzahlungen: [] }), plan.rendite[art], st.datum, st.werte, opts);
+      const b = bestand.find(q => q.jahr === ende.jahr) || bestand[0];
+      const div = TOEPFE.reduce((s, t) => s + b.toepfe[t] * dr[t] + (ende.toepfe[t] - b.toepfe[t]) * neu[t], 0);
+      const entnahme = ende.wert * plan.entnahmeQuote;
+      const einkommen = (ende.toepfe['Dividenden-ETFs'] + ende.toepfe['Dividendenaktien']) / ende.wert;
+      res[art] = { punkte: p, ende, schluss, dividenden: div, entnahme, deckung: div / entnahme, luecke: Math.max(0, entnahme - div), einkommen, anteilAktien: ende.toepfe['Dividendenaktien'] / ende.wert };
+    });
+    return res;
+  }
+
+  function deckungHeute(plan, st) { return st.dividenden / (st.wert * plan.entnahmeQuote); }
+
+  // Zweite Bedingung: (Entnahme − Dividenden) × Jahre ≤ Cash-Puffer ohne Notgroschen
+  function pufferCheck(plan, luecke, pufferGesamt) {
+    const c = plan.cashPuffer; if (!c) return null;
+    const gesamt = pufferGesamt != null ? pufferGesamt : c.ziel;
+    const verfuegbar = gesamt - c.notgroschen, bedarf = luecke * c.jahreLuecke;
+    return { bedarf, verfuegbar, ok: bedarf <= verfuegbar, istWert: pufferGesamt != null };
+  }
+
+  // ---------- Crash-Protokoll ----------
+  function crashStufe(plan, abstand) {
+    if (abstand == null || isNaN(abstand)) return null;
+    const a = Math.abs(abstand), c = plan.crash;
+    if (a > c.stufe2) return { stufe: 2, text: 'Stufe 2: Wertpapierkredit-Tranchen bei −' + Math.round(c.kreditTranchen[0] * 100) + ' % und −' + Math.round(c.kreditTranchen[1] * 100) + ' % in den All-World prüfen, Sparpläne wie Stufe 1.' };
+    if (a > c.stufe1) return { stufe: 1, text: 'Stufe 1: Dividenden-ETF- und Aktien-Sparpläne pausieren, alle freien Raten in den All-World.' };
+    if (a >= c.zurueck) return { stufe: 0, text: 'Kein Crash. Wer in Stufe 1 war, bleibt dort, bis der Abstand unter ' + Math.round(c.zurueck * 100) + ' % fällt.' };
+    return { stufe: 0, text: 'Normalplan.' };
+  }
+
+  // Abstand zum Allzeithoch aus einer Kursreihe [{datum, kurs}]
+  function abstandAllzeithoch(reihe) {
+    if (!reihe || !reihe.length) return null;
+    const s = reihe.slice().sort((a, b) => a.datum < b.datum ? -1 : 1);
+    let max = -Infinity, maxDatum = null; s.forEach(p => { if (p.kurs > max) { max = p.kurs; maxDatum = p.datum; } });
+    const letzt = s[s.length - 1];
+    return { abstand: letzt.kurs / max - 1, hoch: max, hochDatum: maxDatum, kurs: letzt.kurs, datum: letzt.datum };
+  }
+
+  // ---------- Sonderzahlungen ----------
+  // ctx = { anteile: {...}, deckung, xray: {USA: 0.5, ...} }
+  function istWert(name, ctx) {
+    const [art, k] = name.split('.');
+    if (art === 'anteil') return ctx.anteile ? ctx.anteile[k] : null;
+    if (art === 'xray') return ctx.xray && ctx.xray[k] != null ? ctx.xray[k] : null;
+    if (art === 'deckung') return ctx.deckung != null ? ctx.deckung : null;
+    return null;
+  }
+  const NAMEN = { 'anteil.Dividendenaktien': 'Einzelaktien-Anteil', 'anteil.Einkommen': 'Einkommens-Block', 'xray.Finanzen': 'Finanzsektor (X-Ray)', 'xray.USA': 'USA (X-Ray)', 'xray.Europa': 'Europa (X-Ray)', deckung: 'Dividendendeckung' };
+  function pruefe(b, ctx) {
+    const ist = istWert(b.wert, ctx);
+    const ok = ist == null ? null : b.op === '<' ? ist < b.grenze : b.op === '<=' ? ist <= b.grenze : b.op === '>' ? ist > b.grenze : ist >= b.grenze;
+    return { name: NAMEN[b.wert] || b.wert, op: b.op, grenze: b.grenze, ist, erfuellt: ok };
+  }
+  function sonderzahlung(plan, jahr, ctx) {
+    const s = (plan.sonderzahlungen || []).find(x => x.jahr === jahr);
+    if (!s) return null;
+    const varianten = s.varianten.map((v, i) => {
+      const p = v.bedingungen.map(b => pruefe(b, ctx));
+      const oder = v.bedingungen.some(b => b.oder);
+      let gilt;
+      if (!p.length) gilt = true;
+      else if (oder) gilt = p.some(x => x.erfuellt === true) ? true : p.every(x => x.erfuellt === false) ? false : null;
+      else gilt = p.every(x => x.erfuellt === true) ? true : p.some(x => x.erfuellt === false) ? false : null;
+      return { index: i, name: v.name, text: v.text, aufteilung: v.aufteilung, bedingungen: p, oder, gilt };
+    });
+    // Gewählt: die erste Variante mit Bedingungen, die gilt; sonst die erste ohne Bedingungen; sonst offen
+    let gewaehlt = varianten.find(v => v.bedingungen.length && v.gilt === true) || null;
+    if (!gewaehlt && varianten.every(v => !v.bedingungen.length || v.gilt === false)) gewaehlt = varianten.find(v => !v.bedingungen.length) || null;
+    return { jahr, betrag: s.betrag, hinweis: s.hinweis, varianten, gewaehlt };
+  }
+
+  // ---------- Termine ----------
+  function termine(plan, abDatum, bisJahr) {
+    const ab = d(abDatum), out = [];
+    for (let y = ab.getUTCFullYear(); y <= bisJahr; y++) {
+      (plan.termine.jaehrlich || []).forEach(t => out.push({ datum: y + '-' + t.tag, text: t.text, id: y + '-' + t.tag }));
+    }
+    (plan.termine.einmalig || []).forEach(t => out.push(Object.assign({ id: t.datum + '-e' }, t)));
+    return out.filter(t => d(t.datum) >= ab).sort((a, b) => a.datum < b.datum ? -1 : a.datum > b.datum ? 1 : 0);
+  }
+
+  // ---------- Einzelaktien ----------
+  // positionen: Zeilen des letzten Stichtags [{isin, name, wert, block}], einzahlungen: {isin: Euro} (optional)
+  function einzelaktien(plan, positionen, jahr, einzahlungen, depotWert) {
+    const e = plan.einzelaktien, pos = {};
+    (positionen || []).forEach(p => pos[p.isin] = p);
+    return e.titel.map(t => {
+      const p = pos[t.isin];
+      const deckel = e.deckelErhoehungAb && jahr >= e.deckelErhoehungAb && t.deckelErhoeht ? t.deckelErhoeht : e.deckel; // Jahr und Betrag aus der Plan-Datei
+      const wert = p ? p.wert : 0;
+      const einzahlung = einzahlungen && einzahlungen[t.isin] != null ? einzahlungen[t.isin] : null;
+      let status;
+      if (t.rolle === 'Melkkuh') status = 'Melkkuh: keine Käufe, Dividenden in Qualitätswerte oder ETFs';
+      else if (t.rolle === 'Reserve' && !wert) status = 'Reserve, noch nicht gekauft';
+      else if (wert >= e.reinvestGrenze) status = 'Über ' + e.reinvestGrenze.toLocaleString('de-DE') + ' €: Dividenden in die Kern-ETFs';
+      else if (einzahlung != null && einzahlung < deckel) status = 'Einzahlung bis Deckel offen';
+      else status = 'Dividenden reinvestieren bis ' + e.reinvestGrenze.toLocaleString('de-DE') + ' €';
+      return { isin: t.isin, name: t.name, rolle: t.rolle, hinweis: t.hinweis || '', deckel, wert, einzahlung, anteilDepot: depotWert ? wert / depotWert : 0, status };
+    }).sort((a, b) => b.wert - a.wert);
+  }
+
+  // ---------- IZF (XIRR) ----------
+  function xirr(zahlungen) {
+    if (!zahlungen.length) return null;
+    const t0 = d(zahlungen[0].datum).getTime();
+    const ts = zahlungen.map(z => (d(z.datum).getTime() - t0) / 864e5 / 365);
+    const f = r => zahlungen.reduce((s, z, i) => s + z.betrag / Math.pow(1 + r, ts[i]), 0);
+    let lo = -0.99, hi = 10, flo = f(lo), fhi = f(hi);
+    if (flo * fhi > 0) return null;
+    for (let i = 0; i < 200; i++) { const mid = (lo + hi) / 2, fm = f(mid); if (Math.abs(fm) < 1e-7) return mid; if (flo * fm < 0) { hi = mid; fhi = fm; } else { lo = mid; flo = fm; } }
+    return (lo + hi) / 2;
+  }
+
+  // 25-%-Regel: letzter Dividenden-Check, Rückgang gegen die höchste reguläre Jahresdividende der letzten 3 Jahre
+  function kuerzungen(liste, grenze) {
+    grenze = grenze == null ? 0.25 : grenze;
+    const l = (liste || []).filter(z => z.datum);
+    if (!l.length) return { farbe: 'start', datum: null, zeilen: [], anzahl: 0 };
+    const datum = l.map(z => z.datum).sort().pop();
+    const zeilen = l.filter(z => z.datum === datum).map(z => {
+      const r = z.rueckgang != null ? z.rueckgang : (z.aktuell != null && z.hoechste ? Math.max(0, 1 - z.aktuell / z.hoechste) : null);
+      const status = r == null ? 'offen' : r > grenze ? (z.ausnahme ? 'ausnahme' : 'verkauf') : r > 0.0005 ? 'gekuerzt' : 'ok';
+      return Object.assign({}, z, { rueckgang: r, status });
+    }).sort((a, b) => { const R = { verkauf: 0, ausnahme: 1, offen: 2, gekuerzt: 3, ok: 4 }; return R[a.status] - R[b.status] || (b.rueckgang || 0) - (a.rueckgang || 0); });
+    const hat = s => zeilen.some(z => z.status === s);
+    const farbe = hat('verkauf') ? 'rot' : (hat('ausnahme') || hat('gekuerzt') || hat('offen')) ? 'gelb' : 'gruen';
+    return { farbe, datum, zeilen, anzahl: zeilen.length, grenze };
+  }
+
+  return { kuerzungen, TOEPFE, EINKOMMEN, sparrate, sonderAufteilung, meilenstein, endJahr, uebergabeJahr, fortschreiben, planWert, stichtage, ampel, divAmpel, zweiJahreRot, divRenditen, prognose, deckungHeute, pufferCheck, crashStufe, abstandAllzeithoch, sonderzahlung, termine, einzelaktien, xirr, iso, d };
+});

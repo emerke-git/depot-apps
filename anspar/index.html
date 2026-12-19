@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#f6f5f1">
+<title>Ansparphase</title>
+<style>
+:root {
+  color-scheme: light;
+  --bg: #f6f5f1; --card: #ffffff; --ink: #191919; --ink2: #666666; --line: #e3e1da; --grid: #ecebe6;
+  --accent: #257de0; --accent-soft: rgba(37,125,224,.10); --band: rgba(37,125,224,.10);
+  --good: #008a17; --bad: #d63a3b; --blue: #257de0; --warn: #b36b00;
+  --radius: 14px;
+  --s1: #257de0; --s2: #f47230; --s3: #00b894;
+}
+@media (prefers-color-scheme: dark) {
+  :root { color-scheme: dark; --bg: #121212; --card: #1d1d1d; --ink: #efefef; --ink2: #9c9c9c; --line: #333; --grid: #2a2a2a;
+    --accent: #338ced; --accent-soft: rgba(51,140,237,.16); --band: rgba(51,140,237,.16); --good: #0aac23; --bad: #eb6263; --blue: #338ced; --warn: #d28e05; --s1: #338ced; --s2: #e76624; --s3: #00a888; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) calc(72px + env(safe-area-inset-bottom)) env(safe-area-inset-left); }
+header { padding: 18px 18px 6px; max-width: 760px; margin: 0 auto; }
+header h1 { font-size: 15px; font-weight: 600; color: var(--ink2); margin: 0; letter-spacing: .02em; text-transform: uppercase; }
+main { max-width: 760px; margin: 0 auto; padding: 0 12px; }
+section.view { display: none; } section.view.on { display: block; }
+.card { background: var(--card); border-radius: var(--radius); padding: 16px; margin: 12px 0; border: 1px solid var(--line); }
+.card h2 { font-size: 15px; margin: 0 0 10px; font-weight: 600; }
+.hero .label { color: var(--ink2); font-size: 14px; }
+.hero .big { font-size: 40px; font-weight: 650; letter-spacing: -.02em; line-height: 1.1; margin: 4px 0; font-variant-numeric: tabular-nums; }
+.hero .sub { color: var(--ink2); font-size: 14px; }
+.rule { display: inline-block; margin-top: 10px; padding: 6px 10px; border-radius: 999px; background: var(--accent-soft); font-size: 14px; }
+dl.kv { display: grid; grid-template-columns: 1fr auto; gap: 8px 12px; margin: 0; }
+dl.kv dt { color: var(--ink2); } dl.kv dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; font-weight: 500; }
+.bar { display: flex; height: 12px; border-radius: 6px; overflow: hidden; gap: 2px; margin: 4px 0 12px; }
+.bar span { display: block; height: 100%; }
+.legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 13px; color: var(--ink2); }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
+.ampel { display: flex; gap: 14px; align-items: center; }
+.ampel .dot { width: 44px; height: 44px; border-radius: 50%; flex: none; display: grid; place-items: center; color: #fff; font-weight: 700; font-size: 18px; }
+.ampel .q { font-size: 28px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.muted { color: var(--ink2); font-size: 14px; }
+.status { font-weight: 600; }
+nav.tabs { position: fixed; left: 0; right: 0; bottom: 0; background: var(--card); border-top: 1px solid var(--line);
+  display: flex; justify-content: center; padding-bottom: env(safe-area-inset-bottom); z-index: 5; }
+nav.tabs button { flex: 1; max-width: 190px; background: none; border: 0; padding: 10px 4px 12px; font: inherit; font-size: 13px; color: var(--ink2); cursor: pointer; }
+nav.tabs button.on { color: var(--accent); font-weight: 600; }
+nav.tabs svg { display: block; margin: 0 auto 3px; width: 22px; height: 22px; }
+.seg { display: flex; flex-wrap: wrap; background: var(--grid); border-radius: 10px; padding: 3px; gap: 2px; }
+.seg button { flex: 1 1 auto; border: 0; background: none; padding: 8px 8px; border-radius: 8px; font: inherit; font-size: 14px; color: var(--ink); white-space: nowrap; cursor: pointer; }
+.seg button.on { background: var(--card); box-shadow: 0 1px 2px rgba(0,0,0,.12); font-weight: 600; }
+label.f { display: block; margin: 0 0 12px; }
+label.f span { display: block; font-size: 14px; color: var(--ink2); margin-bottom: 4px; }
+label.f small { display: block; font-size: 12px; color: var(--ink2); margin-top: 3px; }
+input, select { width: 100%; font: inherit; font-size: 17px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); }
+input:focus, select:focus { outline: 2px solid var(--accent); border-color: transparent; }
+.row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
+.btns { display: flex; gap: 10px; flex-wrap: wrap; }
+button.b { border: 0; border-radius: 10px; padding: 11px 16px; font: inherit; font-weight: 600; cursor: pointer; background: var(--accent); color: #fff; }
+button.b.sec { background: var(--grid); color: var(--ink); }
+table { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+th, td { padding: 6px 6px; text-align: right; border-bottom: 1px solid var(--grid); white-space: nowrap; }
+th:first-child, td:first-child { text-align: left; }
+th { color: var(--ink2); font-weight: 500; }
+.scroll { overflow-x: auto; }
+.chart { position: relative; }
+.chart svg { display: block; width: 100%; height: auto; touch-action: pan-y; }
+.tip { position: absolute; pointer-events: none; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 6px 9px; font-size: 13px;
+  box-shadow: 0 2px 8px rgba(0,0,0,.12); white-space: nowrap; display: none; z-index: 2; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.tile { background: var(--bg); border-radius: 10px; padding: 10px 12px; }
+.tile .v { font-size: 20px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.tile .l { font-size: 13px; color: var(--ink2); }
+.toast { position: fixed; left: 50%; bottom: 88px; transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 10px 16px; border-radius: 10px; font-size: 14px; display: none; z-index: 9; }
+details summary { cursor: pointer; color: var(--accent); font-size: 14px; margin-top: 8px; }
+.yearlist { display: flex; flex-wrap: wrap; gap: 6px; }
+.yearlist button { border: 1px solid var(--line); background: var(--bg); color: var(--ink); border-radius: 8px; padding: 5px 9px; font: inherit; font-size: 14px; cursor: pointer; }
+.yearlist button.has { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+.yearlist button.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+
+/* Ansparphase */
+header { display: flex; align-items: center; justify-content: space-between; }
+header button { background: none; border: 0; color: var(--ink2); cursor: pointer; padding: 6px; }
+header button svg { width: 22px; height: 22px; display: block; }
+nav.tabs button { max-width: 130px; font-size: 12px; }
+.dot.gruen { background: var(--good); } .dot.gelb { background: var(--warn); } .dot.rot { background: var(--bad); } .dot.start { background: var(--accent); }
+.tag { display: inline-block; font-size: 12px; padding: 2px 8px; border-radius: 999px; background: var(--grid); color: var(--ink); white-space: nowrap; }
+.tag.ok { background: rgba(0,138,23,.12); color: var(--good); } .tag.warn { background: rgba(179,107,0,.14); color: var(--warn); } .tag.bad { background: rgba(214,58,59,.12); color: var(--bad); }
+.hinweis { border-left: 3px solid var(--warn); padding: 8px 12px; background: var(--bg); border-radius: 6px; font-size: 14px; margin: 10px 0 0; }
+ul.termine { list-style: none; margin: 0; padding: 0; }
+ul.termine li { display: flex; gap: 10px; align-items: flex-start; padding: 8px 0; border-bottom: 1px solid var(--grid); font-size: 14px; }
+ul.termine li:last-child { border-bottom: 0; }
+ul.termine .dat { flex: none; width: 82px; color: var(--ink2); font-variant-numeric: tabular-nums; }
+ul.termine input { width: 20px; height: 20px; flex: none; margin: 1px 0 0; }
+ul.termine li.done .txt { color: var(--ink2); text-decoration: line-through; }
+.var { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin: 8px 0; font-size: 14px; }
+.var.gilt { border-color: var(--accent); background: var(--accent-soft); }
+.var b { font-weight: 600; }
+.check { display: flex; gap: 8px; align-items: center; font-size: 14px; margin: 8px 0; }
+.check input { width: 20px; height: 20px; }
+.arow { padding: 10px 0; border-bottom: 1px solid var(--grid); } .arow:last-child { border-bottom: 0; }
+.akopf { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; } .aw { font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
+td.l, th.l { text-align: left; white-space: normal; }
+.wrap td { white-space: normal; }
+</style>
+</head>
+<body>
+<header><h1>Ansparphase · Depotaufbau</h1>
+  <button id="btn-einst" aria-label="Einstellungen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+</header>
+<main>
+  <div class="card" id="ungespeichert" hidden><div class="hinweis" style="margin:0">Ungespeicherte Änderungen. <button class="b sec" id="speichern2" style="padding:6px 12px;margin-left:8px">Daten speichern</button></div></div>
+  <div class="card" id="leer" hidden>
+    <h2>Willkommen</h2>
+    <p class="muted">Die App braucht zwei Dateien aus deinem iCloud-Ordner: die <b>Daten-Datei</b> (Ansparphase-Daten.json mit Plan und Notizen) und die <b>Holdings-Excel</b>. Die App speichert nichts im Browser und lädt nichts hoch.</p>
+    <div class="btns"><button class="b" id="zuletzt" hidden>Zuletzt verwendet öffnen</button><button class="b" id="beide" hidden>Beide Dateien auswählen</button><button class="b sec" data-load="plan">Daten-Datei öffnen</button><button class="b sec" data-load="xlsx">Holdings-Excel öffnen</button></div>
+    <p class="muted" id="leer-status"></p>
+  </div>
+
+  <section class="view" id="v-cockpit"></section>
+  <section class="view" id="v-pfad"></section>
+  <section class="view" id="v-toepfe"></section>
+  <section class="view" id="v-div"></section>
+  <section class="view" id="v-aktien"></section>
+  <section class="view" id="v-termine"></section>
+  <section class="view" id="v-einst">
+    <div class="card">
+      <h2>Dateien</h2>
+      <dl class="kv" id="dateistand"></dl>
+      <div class="btns" style="margin-top:12px"><button class="b" data-load="plan">Daten-Datei öffnen</button><button class="b" data-load="xlsx">Holdings-Excel öffnen</button><button class="b sec" id="speichern">Daten speichern</button><button class="b sec" id="backup">Backup erstellen</button></div>
+      <p class="hinweis" id="backup-hinweis" hidden></p>
+      <p class="muted" id="excel-pi-hinweis" hidden>Die Holdings-Excel schreiben nur die geplanten Aufgaben (Quartals- und Jahres-Stichtag). Nach jedem Lauf überträgst du sie einmal von einem Gerät auf den Pi, danach laden alle Geräte sie automatisch. Fehlt in der neuen Datei ein Stichtag, den die Pi-Version schon hat, fragt die App nach.</p>
+      <p class="muted">Häkchen, X-Ray-Werte und Notizen stehen in der Daten-Datei. In Chrome und Edge speichert die App sie automatisch zurück und merkt sich nur, welche Dateien du verwendest. Auf iPhone und iPad öffnet „Speichern“ das Teilen-Menü: „In Dateien sichern“ wählen, deinen iCloud-Ordner öffnen und die alte Datei ersetzen. In Safari auf dem Mac lädt „Speichern“ die Datei herunter.</p>
+    </div>
+    <div class="card" id="pi-karte" hidden>
+      <h2>Raspberry Pi und Parqet</h2>
+      <dl class="kv" id="pi-stand"></dl>
+      <div class="btns" style="margin-top:12px"><button class="b" id="pi-abruf">Jetzt aus Parqet abrufen</button><button class="b sec" id="pi-voll">Vollabruf</button><button class="b sec" id="pi-export">Letzten Abruf als Excel</button></div>
+      <p class="muted" id="pi-info"></p>
+      <p class="muted">Parqet wird nur abgefragt, wenn du es hier oder beim Start bestätigst. Der Zugang liegt nur auf dem Pi. Das Ergebnis speichert die App als Stichtag in der Daten-Datei; gibt es für denselben Tag einen Stichtag in der Holdings-Excel, gilt die Excel.</p>
+    </div>
+    <div class="card">
+      <h2>Dateiverbindung vergessen</h2>
+      <p class="muted" style="margin-top:0">Chrome und Edge merken sich nur, welche Dateien du zuletzt verwendet hast (nicht ihren Inhalt). Hier löschst du diesen Verweis. Deine Dateien in iCloud bleiben unberührt.</p>
+      <button class="b sec" id="vergessen">Verbindung vergessen</button>
+    </div>
+  </section>
+</main>
+<nav class="tabs" id="tabs">
+  <button data-v="cockpit" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 12a9 9 0 1 1 18 0"/><path d="M12 12l4-4"/></svg>Cockpit</button>
+  <button data-v="pfad"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 19l6-6 4 3 8-9"/></svg>Pfad</button>
+  <button data-v="toepfe"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="5" rx="1.5"/><rect x="3" y="11" width="12" height="4" rx="1.5"/><rect x="3" y="17" width="7" height="4" rx="1.5"/></svg>Töpfe</button>
+  <button data-v="div"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M15 9.5c-.6-1-1.7-1.5-3-1.5-1.7 0-3 .9-3 2.2 0 3 6 1.6 6 4.6 0 1.3-1.3 2.2-3 2.2-1.3 0-2.4-.5-3-1.5M12 6v2m0 8v2"/></svg>Dividenden</button>
+  <button data-v="aktien"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 20V10m6 10V4m6 16v-7m4 7H2"/></svg>Aktien</button>
+  <button data-v="termine"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4m8-4v4"/></svg>Termine</button>
+</nav>
+<input type="file" id="f-plan" accept=".json,application/json" hidden>
+<input type="file" id="f-beide" multiple accept=".json,.xlsx,.xlsm,application/json,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
+<input type="file" id="f-xlsx" accept=".xlsx,.xlsm,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
+<div class="tip" id="tip"></div>
+<div class="toast" id="toast"></div>
+<script src="vendor/xlsx.full.min.js"></script>
+<script src="kern.js"></script>
+<script src="excel.js"></script>
+<script src="pi.js"></script>
+<script src="datei.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
