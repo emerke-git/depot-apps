@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-lHGPi7xIiyRzCSPOkhos/G8lWntAYRQwJXanjuFlfNs=' 'sha256-f4/ToIBu+sNK2Yt9cLRdD29uPVq44EByDW3fd1IdksQ=' 'sha256-ZufH257R2R61hlGjwosJM1ev7pBQ9/Rvllu4ht+5gKQ=' 'sha256-jjPElvo0NGPOsAfk7eTcFXHv7K4fIWi29eb9clMSe6U='; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-lHGPi7xIiyRzCSPOkhos/G8lWntAYRQwJXanjuFlfNs=' 'sha256-f4/ToIBu+sNK2Yt9cLRdD29uPVq44EByDW3fd1IdksQ=' 'sha256-ZufH257R2R61hlGjwosJM1ev7pBQ9/Rvllu4ht+5gKQ=' 'sha256-FxXX0C+0HlGi8/BL1hIL74SaB1aNK8SMhjp58Ir79Lk='; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#f6f5f1">
@@ -1193,7 +1193,8 @@ function tabelleLesen(zeilen) {
 function herunterladen(blob, name) {
   const datei = new File([blob], name, { type: blob.type });
   if (navigator.maxTouchPoints > 0 && navigator.canShare && navigator.canShare({ files: [datei] })) {
-    return navigator.share({ files: [datei], title: name }).then(() => true, () => false);
+    return navigator.share({ files: [datei] }) // ohne title: iOS legt sonst eine zusätzliche Textdatei ab
+     .then(() => true, () => false);
   }
   herunterladenDirekt(blob, name);
   return Promise.resolve(true);
