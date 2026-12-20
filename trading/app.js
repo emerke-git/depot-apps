@@ -248,40 +248,6 @@ function paketInfo(p, sc) {
     ${sc.slice().sort((a, b) => (b.offen - a.offen) || ((b.letzterVerkauf || '') < (a.letzterVerkauf || '') ? -1 : 1)).map(s => `<button class="pz" data-popup="${esc(s.isin)}">${dot(s.ampel, s.ampelInfo)}<span class="n">${esc(kurz(s.name))}</span>${s.offen ? `<span class="${vz(s.unrealisiert)}">${eurV(s.unrealisiert)} · ${pct(s.veraenderung)}</span>` : `<span class="muted">${datum(s.letzterVerkauf)}</span> <span class="${vz(s.realisiert)}">${eurV(s.realisiert)}</span>`}</button>`).join('')}
     ${sc.length < p.scheine.length ? `<p class="muted">${p.scheine.length - sc.length} weitere Scheine durch den Filter ausgeblendet.</p>` : ''}`;
 }
-// ---------- Kauf prüfen ----------
-let kauf = { name: '', isin: '', basiswert: '', art: '', verfall: '', betrag: '', abstand52: '', these: '' }, kaufErg = null;
-function kaufAnsicht() {
-  const e = kauf.name ? Kern.erkennen(kauf.name, kauf.isin, daten.einstellungen) : null;
-  const ph = f => e && e[f] ? esc(e[f]) : '';
-  const isin = String(kauf.isin || '').toUpperCase();
-  $('v-kauf').innerHTML = `<div class="card"><h2>Geplanten Kauf prüfen</h2>
-    <label class="f"><span>Name des Scheins</span><input id="k-name" value="${esc(kauf.name)}" placeholder="z. B. HSBC Call 15.12.28 SAP 250"><small>Emittent, Art, Verfall, Basiswert und Basispreis erkennt die App aus dem Namen.${e ? ' Erkannt: ' + esc([ART[e.art], e.basiswert, e.verfall ? datum(e.verfall) : '', e.basispreis].filter(Boolean).join(' · ')) : ''}</small></label>
-    <label class="f"><span>ISIN</span><input id="k-isin" value="${esc(kauf.isin)}" autocapitalize="characters" spellcheck="false" placeholder="z. B. DE000…"><small>${istIsin(isin) ? `<a href="${esc(onvista(isin))}" target="_blank" rel="noopener noreferrer">ISIN bei onvista öffnen ↗</a> (dort auch Emittent, Delta und Kurse)` : 'Mit ISIN kannst du den Schein direkt bei onvista öffnen.'}</small></label>
-    <div class="row2"><label class="f"><span>Basiswert</span><input id="k-basiswert" value="${esc(kauf.basiswert)}" placeholder="${ph('basiswert')}"></label>
-    <label class="f"><span>Verfall</span><input id="k-verfall" type="date" value="${esc(kauf.verfall || (e && e.verfall) || '')}"></label></div>
-    <div class="row2"><label class="f"><span>Art</span><select id="k-art">${['', 'call', 'put', 'faktor', 'turbo', 'etp'].map(a => `<option value="${a}" ${kauf.art === a ? 'selected' : ''}>${a ? ART[a] : 'aus dem Namen'}</option>`).join('')}</select></label>
-    <label class="f"><span>Betrag (€)</span><input id="k-betrag" inputmode="decimal" value="${esc(kauf.betrag)}"></label></div>
-    <label class="f"><span>Abstand zum 52-Wochen-Hoch (%)</span><input id="k-abstand" inputmode="decimal" value="${esc(kauf.abstand52)}" placeholder="z. B. -25"></label>
-    <label class="f"><span>These</span><input id="k-these" value="${esc(kauf.these)}" placeholder="Warum jetzt, warum dieser Basiswert?"></label>
-    <div class="btns"><button class="b" id="k-pruefen">Prüfen</button><button class="b sec" id="k-leeren">Leeren</button></div>
-  </div>
-  ${kaufErg ? `<div class="card"><div class="ampel">${dot(kaufErg.ampel, '', 'md')}<div class="status">${kaufErg.ampel === 'gruen' ? 'Alle Regeln erfüllt' : kaufErg.ampel === 'rot' ? 'Mindestens eine Regel verletzt' : 'Prüfen oder Angaben ergänzen'}</div></div>
-    <div style="margin-top:8px">${kaufErg.pruefungen.map(p => `<div class="pr">${dot(p.ampel, p.text)}<div class="r"><b>${esc(p.regel)}</b><br><span class="muted">${esc(p.text)}</span></div><div class="i">${esc(p.ist)}</div></div>`).join('')}</div>
-    ${kaufErg.paket ? `<div class="btns" style="margin-top:10px"><button class="b sec" id="k-uebernehmen">These ins Paket ${esc(kaufErg.paket)} übernehmen</button></div>` : ''}
-    <p class="muted">Die Prüfung rechnet nur deine eigenen Regeln nach. Sie ist keine Anlageempfehlung.</p></div>` : ''}`;
-}
-function kaufLesen() {
-  const v = id => $(id) ? $(id).value.trim() : '';
-  kauf = { name: v('k-name'), isin: v('k-isin').toUpperCase(), basiswert: v('k-basiswert'), art: v('k-art'), verfall: v('k-verfall'), betrag: v('k-betrag'), abstand52: v('k-abstand'), these: v('k-these') };
-}
-function kaufPruefen() {
-  kaufLesen();
-  const z = ExcelIO.zahl, ab = z(kauf.abstand52);
-  const plan = { name: kauf.name, isin: kauf.isin, basiswert: kauf.basiswert || undefined, art: kauf.art || undefined, verfall: kauf.verfall || undefined, betrag: z(kauf.betrag) || 0, abstand52: ab == null ? null : -Math.abs(Math.abs(ab) > 1 ? ab / 100 : ab) };
-  if (plan.art === 'put') plan.richtung = 'short';
-  kaufErg = Kern.kaufPruefen(plan, erg, daten); kaufAnsicht();
-}
-
 // ---------- Auswertung ----------
 function chartBreite() { return Math.max(340, Math.min(720, (document.querySelector('main') || document.body).clientWidth - 56)); }
 let chartInfo = null;
@@ -489,7 +455,7 @@ function alles() {
     return;
   }
   $('leer-status').textContent = '';
-  cockpit(); scheine(); pakete(); kaufAnsicht(); auswertung();
+  cockpit(); scheine(); pakete(); auswertung();
   zeige(ansicht);
 }
 
@@ -687,12 +653,6 @@ document.addEventListener('click', e => {
   else if (t.dataset.stammReset) { const q = (daten.scheine[t.dataset.stammReset] || {}).quittiert; delete daten.scheine[t.dataset.stammReset]; if (q) daten.scheine[t.dataset.stammReset] = { quittiert: true }; geaendert(); }
   else if (t.dataset.quittieren) { const i = t.dataset.quittieren; (daten.scheine[i] || (daten.scheine[i] = {})).quittiert = true; geaendert(); toast('Quittiert'); }
   else if (t.id === 'quittiert-zeigen') { Object.keys(daten.scheine).forEach(i => { const s = daten.scheine[i]; if (s.quittiert) { delete s.quittiert; if (!Object.keys(s).length) delete daten.scheine[i]; } }); geaendert(); }
-  else if (t.id === 'k-pruefen') kaufPruefen();
-  else if (t.id === 'k-leeren') { kauf = {}; kaufErg = null; kaufAnsicht(); }
-  else if (t.id === 'k-uebernehmen' && kaufErg) {
-    const p = daten.pakete[kaufErg.paket] || (daten.pakete[kaufErg.paket] = {});
-    if (kauf.these) p.these = kauf.these; p.status = p.status || 'aktiv'; geaendert(false); pakete(); toast('These im Paket ' + kaufErg.paket + ' gespeichert');
-  }
   else if (t.id === 'ex-xlsx') ausgabe(new Blob([ExcelIO.xlsxBauen(erg, XLSX)], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), 'Trading_' + erg.heute + '.xlsx');
   else if (t.dataset.csv) { const T = ExcelIO.tabellen(erg); ausgabe(new Blob([ExcelIO.csv(T[t.dataset.csv])], { type: 'text/csv;charset=utf-8' }), 'Trading_' + t.dataset.csv.replace(/\s+/g, '_').replace('ä', 'ae') + '_' + erg.heute + '.csv'); }
 });
@@ -735,7 +695,6 @@ function aendern(t) {
   }
   else if (t.id === 'lf-isins') { daten.einstellungen.langfrist = t.value.split(/[\s,;]+/).map(x => x.trim()).filter(Boolean).map(x => /^[a-z]{2}[a-z0-9]{9}\d$/i.test(x) ? x.toUpperCase() : x).filter(x => /^[A-Za-z0-9_-]{6,40}$/.test(x)); geaendert(); }
   else if (t.id === 'zr-von' || t.id === 'zr-bis') { anzeige[t.id === 'zr-von' ? 'von' : 'bis'] = /^\d{4}-\d{2}-\d{2}$/.test(t.value) ? t.value : ''; anzeigeMerken(); cockpit(); auswertung(); pakete(); }
-  else if (t.id && t.id.startsWith('k-')) { kaufLesen(); if (t.id === 'k-name' || t.id === 'k-isin') kaufAnsicht(); }
 }
 alles(); hinweis();
 piStart().then(pi => { if (pi) { alles(); hinweis(); } });
