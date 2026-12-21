@@ -169,6 +169,98 @@
     };
   }
 
+  // ---------- Schnelleingabe ----------
+  // Feste Kategorien (allgemeine Begriffe). Kategorien aus importierten Protokollen kommen dazu.
+  const KATEGORIEN = {
+    auto: ['Tanken', 'Autowäsche', 'Parken', 'Versicherung', 'Steuer', 'Inspektion', 'Reifen', 'Instandhaltung', 'Gebühren', 'Schutzbrief', 'Sonstige'],
+    gesundheit: ['Arztrechnung', 'Medikamente', 'NEMs', 'Fasten', 'Gerät', 'Sonstige Kosten', 'Erstattung'],
+    urlaub: ['Hotel', 'Gesamtkosten', 'Anzahlung', 'Flug', 'Bahn', 'Mietwagen', 'Sonstiges']
+  };
+  const UNTERARTEN = ['Zahnarzt', 'Blut', 'Augenarzt', 'Hausarzt', 'Sonstige'];
+  const STATUS = ['gebucht', 'bezahlt'];
+  const katFeld = art => art === 'auto' ? 'art' : 'kostenart';
+  // Kategorien zur Auswahl: zuletzt genutzte zuerst, dann die festen, dann übrige aus den Daten
+  function kategorienFuer(d, art) {
+    const feld = katFeld(art);
+    const liste = (d.protokolle[art] || []).slice().sort((a, b) => String(b.datum || '').localeCompare(String(a.datum || '')));
+    const gesehen = [], dazu = v => { v = norm(v); if (v && !gesehen.some(x => klein(x) === klein(v))) gesehen.push(v); };
+    liste.slice(0, 30).forEach(e => dazu(e[feld]));
+    const zuletzt = gesehen.slice(0, 4);
+    const alle = []; const add = v => { v = norm(v); if (v && !alle.some(x => klein(x) === klein(v))) alle.push(v); };
+    zuletzt.forEach(add); KATEGORIEN[art].forEach(add); liste.forEach(e => add(e[feld]));
+    return alle;
+  }
+  function vorschlaege(d, art, feld) {
+    const m = new Map();
+    (d.protokolle[art] || []).forEach(e => { const v = norm(e[feld]); if (v) m.set(v, (m.get(v) || 0) + 1); });
+    return [...m.entries()].sort((a, b) => b[1] - a[1]).map(x => x[0]);
+  }
+  // Neuer oder geänderter Eintrag. Pflicht: Datum (JJJJ-MM-TT), Betrag, Kategorie bzw. Reise.
+  function eintragSpeichern(d, art, e) {
+    if (!PROTOKOLLE.includes(art)) throw new Error('Unbekanntes Protokoll.');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(e.datum || '')) throw new Error('Bitte ein Datum angeben.');
+    if (!istZahl(e.betrag) || e.betrag === 0) throw new Error('Bitte einen Betrag angeben.');
+    const kat = norm(e[katFeld(art)]);
+    if (art !== 'urlaub' && !kat) throw new Error('Bitte eine Kategorie wählen.');
+    if (art === 'urlaub' && !norm(e.reise)) throw new Error('Bitte die Reise angeben.');
+    const x = { id: e.id || neueId(art[0]), jahr: +e.datum.slice(0, 4), datum: e.datum, datumText: '', betrag: r2(e.betrag), notiz: norm(e.notiz) };
+    if (art === 'auto') { x.art = kat; x.liter = istZahl(e.liter) && e.liter > 0 ? r2(e.liter) : null; }
+    else if (art === 'gesundheit') { x.ausgabe = norm(e.ausgabe); x.kostenart = kat; if (klein(kat) === 'arztrechnung') x.unterart = norm(e.unterart) || 'Sonstige'; }
+    else { x.reise = norm(e.reise); x.kostenart = kat; x.status = norm(e.status) || 'bezahlt'; }
+    const liste = d.protokolle[art], i = liste.findIndex(y => y.id === x.id);
+    if (i >= 0) { if (liste[i].position) x.position = liste[i].position; if (liste[i].zeile != null) x.zeile = liste[i].zeile; liste[i] = x; } else liste.push(x);
+    // Neue Kategorie oder Reise: wie eine gleichartige bisher zugeordnet ist, sonst offen
+    return x;
+  }
+  function eintragLoeschen(d, art, id) { d.protokolle[art] = (d.protokolle[art] || []).filter(e => e.id !== id); }
+
+  // ---------- Prognose ----------
+  function monateVergangen(stichtag) {
+    const t = new Date(stichtag + 'T12:00:00Z'), m = t.getUTCMonth(), tage = new Date(Date.UTC(t.getUTCFullYear(), m + 1, 0)).getUTCDate();
+    return m + t.getUTCDate() / tage;
+  }
+  // Hochrechnung je Position für das Jahr zum Stichtag.
+  // Protokollierte Positionen: laufend (viele Einträge) = Ist + Monatsschnitt × Restmonate,
+  // einmalig = Ist, solange der Plan nicht überschritten ist, sonst Plan. Andere Positionen: Plan.
+  // Manuelle Werte des Jahres gehen vor.
+  function prognose(d, jahr, stichtag) {
+    const pg = protokollGruppen(d), m = Math.min(12, Math.max(0, monateVergangen(stichtag)));
+    const istJe = {}, anzahl = {};
+    PROTOKOLLE.forEach(art => eintraegeJahr(d, art, jahr).forEach(e => {
+      const pid = zielPosition(d, art, e); if (!pid) return;
+      anzahl[pid] = (anzahl[pid] || 0) + (art === 'urlaub' ? -99 : 1);   // Reisen werden nie hochgerechnet
+      if (e.datum && e.datum <= stichtag) istJe[pid] = r2((istJe[pid] || 0) + (e.betrag || 0));
+    }));
+    const manuell = (d.jahre[jahr] && d.jahre[jahr].prognoseManuell) || {};
+    return d.positionen.map(p => {
+      const plan = wert(p, jahr);
+      let rechnerisch = plan, art = 'plan', ist = null;
+      if (pg.has(p.gruppe)) {
+        ist = istJe[p.id] || 0;
+        const verteilung = p.verteilung || ((anzahl[p.id] || 0) >= 4 ? 'laufend' : 'einmalig');
+        if (verteilung === 'laufend') { art = 'laufend'; rechnerisch = m >= 3 ? r2(ist / m * 12) : r2(ist + (plan || 0) * (12 - m) / 12); }
+        else { art = 'einmalig'; rechnerisch = (plan || 0) >= 0 ? r2(Math.max(ist, plan || 0)) : (ist !== 0 ? ist : plan); }
+      }
+      const man = istZahl(manuell[p.id]) ? manuell[p.id] : null;
+      return { id: p.id, gruppe: p.gruppe, name: p.name, plan, ist, rechnerisch, art, manuell: man, wert: man != null ? man : rechnerisch };
+    });
+  }
+  function prognoseSumme(d, liste) {
+    let ein = 0, aus = 0; const gruppen = {};
+    liste.forEach(x => { const g = gruppe(d, x.gruppe); if (!g || x.wert == null) return; gruppen[g.id] = r2((gruppen[g.id] || 0) + x.wert); if (g.richtung === 'ein') ein += x.wert; else aus += x.wert; });
+    return { gruppen, ein: r2(ein), aus: r2(aus), uebrigMonat: r2((ein - aus) / 12) };
+  }
+  function prognoseStandSpeichern(d, jahr, stichtag) {
+    const j = d.jahre[jahr] || (d.jahre[jahr] = {});
+    if (j.status === 'abgeschlossen') throw new Error('Das Jahr ist abgeschlossen.');
+    const l = prognose(d, jahr, stichtag), werte = {};
+    l.forEach(x => { if (x.wert != null) werte[x.id] = x.wert; });
+    const stand = { datum: stichtag, werte, uebrigMonat: prognoseSumme(d, l).uebrigMonat };
+    j.prognosen = (j.prognosen || []).filter(s => s.datum !== stichtag).concat([stand]).sort((a, b) => a.datum.localeCompare(b.datum));
+    return stand;
+  }
+  function letztePrognose(d, jahr) { const l = d.jahre[jahr] && d.jahre[jahr].prognosen; return l && l.length ? l[l.length - 1] : null; }
+
   // ---------- Jahresabschluss ----------
   // Vorschlag je Position: Protokollsumme (falls zugeordnet), sonst Plan. Quelle für die Anzeige.
   function abschlussVorschlag(d, jahr) {
@@ -178,8 +270,10 @@
       const plan = wertAus(d, p, jahr, 'planStand');
       const gespeichert = j.ist && istZahl(j.ist.werte[p.id]) ? j.ist.werte[p.id] : null;
       let vorschlag = plan, quelle = 'plan';
+      const lp = letztePrognose(d, jahr);
       if (pi.je[p.id] != null) { vorschlag = pi.je[p.id]; quelle = 'protokoll'; }
       else if (pg.has(p.gruppe)) quelle = 'plan-ohne-eintrag';
+      else if (lp && istZahl(lp.werte[p.id]) && lp.werte[p.id] !== plan) { vorschlag = lp.werte[p.id]; quelle = 'prognose'; }
       return { id: p.id, gruppe: p.gruppe, name: p.name, plan, vorschlag, quelle, ist: gespeichert != null ? gespeichert : vorschlag };
     });
   }
@@ -305,6 +399,8 @@
     VERSION, PROTOKOLLE, leer, normalisieren, neueId, r2, istZahl, norm, klein, jahreBereich, jahresListe, gruppe, position, positionenVon, wert, wertAus,
     jahresSumme, ampel, ampelBand, inflation, fortschreiben, erweitern, schluessel, eintraegeJahr, zielPosition, protokollSchluessel, protokollIst,
     protokollGruppen, autoKennzahlen, abschlussVorschlag, folgejahreAnpassen, jahrAbschliessen, letztesAbgeschlossen, jahrOeffnen, momentaufnahme,
+    KATEGORIEN, UNTERARTEN, STATUS, kategorienFuer, vorschlaege, eintragSpeichern, eintragLoeschen,
+    monateVergangen, prognose, prognoseSumme, prognoseStandSpeichern, letztePrognose,
     planungsVergleich, planFestschreiben, positionAnlegen, positionLoeschen, idsAngleichen, planErsetzen, unterschiede
   };
 });

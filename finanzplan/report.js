@@ -37,31 +37,33 @@
     const ue2 = wb.addWorksheet('Übersicht');   // zuerst anlegen, damit sie das erste Blatt ist
     // ---------- Plan-Ist ----------
     const pi = wb.addWorksheet('Plan-Ist', { views: [{ state: 'frozen', ySplit: 3, xSplit: 1 }] });
-    pi.columns = [{ width: 44 }, { width: 14 }, { width: 14 }, { width: 14 }, { width: 10 }, { width: 14 }, { width: 14 }, { width: 14 }, { width: 40 }];
+    pi.columns = [{ width: 44 }, { width: 14 }, { width: 14 }, { width: 14 }, { width: 14 }, { width: 10 }, { width: 14 }, { width: 14 }, { width: 14 }, { width: 40 }];
+    const lp = Kern.letztePrognose(d, jahr);
     pi.addRow(['Plan-Ist ' + jahr + ' (' + status + ')' + (hatIst ? '' : ', Ist als Vorschlag aus Protokollen und Plan')]).font = { bold: true, size: 14 };
     pi.addRow(['Jahreswerte in Euro. Ausgaben positiv, Erstattungen negativ.']).font = { italic: true, color: { argb: 'FF666666' } };
-    kopfzeile(pi, ['Position', 'Plan 1.1.', 'Ist', 'Abweichung €', 'Abw. %', 'Ist pro Monat', 'Vorjahr Ist', 'Plan ' + (jahr + 1), 'Notiz']);
+    kopfzeile(pi, ['Position', 'Plan 1.1.', lp ? 'Prognose ' + lp.datum.slice(8, 10) + '.' + lp.datum.slice(5, 7) + '.' : 'Prognose', 'Ist', 'Abweichung €', 'Abw. %', 'Ist pro Monat', 'Vorjahr Ist', 'Plan ' + (jahr + 1), 'Notiz']);
     const gruppenZeilen = {};
     d.gruppen.forEach(g => {
       const gr = pi.addRow([g.name + (g.richtung === 'ein' && !/einnahm/i.test(g.name) ? ' (Einnahmen)' : '')]);
-      gr.font = { bold: true }; gr.eachCell(c => c.fill = GRUPPE); for (let c = 1; c <= 9; c++) gr.getCell(c).fill = GRUPPE;
+      gr.font = { bold: true }; gr.eachCell(c => c.fill = GRUPPE); for (let c = 1; c <= 10; c++) gr.getCell(c).fill = GRUPPE;
       const von = pi.rowCount + 1;
       Kern.positionenVon(d, g.id).forEach(p => {
         const plan = Kern.wertAus(d, p, jahr, 'planStand'), ist = istVon(p);
         const vj = d.jahre[jahr - 1] && d.jahre[jahr - 1].ist ? Kern.wertAus(d, p, jahr - 1, 'ist') : null;
-        const r = pi.addRow([p.name, nz(plan), nz(ist), null, null, null, nz(vj), nz(Kern.wert(p, jahr + 1)), p.notiz || '']);
+        const prog = lp && Kern.istZahl(lp.werte[p.id]) ? lp.werte[p.id] : null;
+        const r = pi.addRow([p.name, nz(plan), prog, nz(ist), null, null, null, nz(vj), nz(Kern.wert(p, jahr + 1)), p.notiz || '']);
         const n = r.number;
-        r.getCell(4).value = { formula: `IF(AND(ISNUMBER(B${n}),ISNUMBER(C${n})),C${n}-B${n},"")` };
-        r.getCell(5).value = { formula: `IF(AND(ISNUMBER(B${n}),ISNUMBER(C${n}),B${n}<>0),(C${n}-B${n})/ABS(B${n}),"")` };
-        r.getCell(6).value = { formula: `IF(ISNUMBER(C${n}),C${n}/12,"")` };
-        format(r, 2, 4, EUR); r.getCell(5).numFmt = PROZ; r.getCell(6).numFmt = EUR2; format(r, 7, 8, EUR);
+        r.getCell(5).value = { formula: `IF(AND(ISNUMBER(B${n}),ISNUMBER(D${n})),D${n}-B${n},"")` };
+        r.getCell(6).value = { formula: `IF(AND(ISNUMBER(B${n}),ISNUMBER(D${n}),B${n}<>0),(D${n}-B${n})/ABS(B${n}),"")` };
+        r.getCell(7).value = { formula: `IF(ISNUMBER(D${n}),D${n}/12,"")` };
+        format(r, 2, 5, EUR); r.getCell(6).numFmt = PROZ; r.getCell(7).numFmt = EUR2; format(r, 8, 9, EUR);
       });
       const bis = pi.rowCount;
       const s = pi.addRow(['Summe ' + g.name]); const n = s.number;
-      ['B', 'C', 'D', 'F', 'G', 'H'].forEach((L, i) => { s.getCell(L).value = { formula: bis >= von ? `SUM(${L}${von}:${L}${bis})` : '0' }; });
-      s.getCell(5).value = { formula: `IF(B${n}<>0,(C${n}-B${n})/ABS(B${n}),"")` };
-      s.font = { bold: true }; for (let c = 1; c <= 9; c++) s.getCell(c).fill = SUMME;
-      format(s, 2, 4, EUR); s.getCell(5).numFmt = PROZ; s.getCell(6).numFmt = EUR2; format(s, 7, 8, EUR);
+      ['B', 'C', 'D', 'E', 'G', 'H', 'I'].forEach((L, i) => { s.getCell(L).value = { formula: bis >= von ? `SUM(${L}${von}:${L}${bis})` : '0' }; });
+      s.getCell(6).value = { formula: `IF(B${n}<>0,(D${n}-B${n})/ABS(B${n}),"")` };
+      s.font = { bold: true }; for (let c = 1; c <= 10; c++) s.getCell(c).fill = SUMME;
+      format(s, 2, 5, EUR); s.getCell(6).numFmt = PROZ; s.getCell(7).numFmt = EUR2; format(s, 8, 9, EUR);
       gruppenZeilen[g.id] = n;
     });
     pi.addRow([]);
@@ -69,10 +71,10 @@
     const aus = d.gruppen.filter(g => g.richtung === 'aus').map(g => gruppenZeilen[g.id]);
     const sum = (L, l) => l.length ? l.map(n => L + n).join('+') : '0';
     const ue = pi.addRow(['Überschuss pro Monat']); const un = ue.number;
-    ['B', 'C', 'G', 'H'].forEach(L => { ue.getCell(L).value = { formula: `((${sum(L, ein)})-(${sum(L, aus)}))/12` }; });
-    ue.getCell('D').value = { formula: `C${un}-B${un}` };
-    ue.font = { bold: true }; format(ue, 2, 8, EUR2); ue.getCell(5).numFmt = PROZ; ue.getCell(5).value = null;
-    for (let c = 1; c <= 9; c++) ue.getCell(c).fill = SUMME;
+    ['B', 'C', 'D', 'H', 'I'].forEach(L => { ue.getCell(L).value = { formula: `((${sum(L, ein)})-(${sum(L, aus)}))/12` }; });
+    ue.getCell('E').value = { formula: `D${un}-B${un}` };
+    ue.font = { bold: true }; format(ue, 2, 9, EUR2); ue.getCell(6).value = null;
+    for (let c = 1; c <= 10; c++) ue.getCell(c).fill = SUMME;
 
     // ---------- Übersicht ----------
     ue2.columns = [{ width: 34 }, { width: 16 }, { width: 16 }, { width: 16 }];
@@ -81,12 +83,12 @@
     ue2.addRow([]);
     kopfzeile(ue2, ['Kennzahl pro Monat', 'Plan 1.1.', 'Ist', 'Abweichung']);
     const zeile = (name, fPlan, fIst) => { const r = ue2.addRow([name, { formula: fPlan }, { formula: fIst }]); r.getCell(4).value = { formula: `C${r.number}-B${r.number}` }; format(r, 2, 4, EUR); return r; };
-    zeile('Einnahmen', `(${sum("'Plan-Ist'!B", ein)})/12`, `(${sum("'Plan-Ist'!C", ein)})/12`);
-    zeile('Ausgaben', `(${sum("'Plan-Ist'!B", aus)})/12`, `(${sum("'Plan-Ist'!C", aus)})/12`);
-    zeile('Überschuss', `'Plan-Ist'!B${un}`, `'Plan-Ist'!C${un}`).font = { bold: true };
+    zeile('Einnahmen', `(${sum("'Plan-Ist'!B", ein)})/12`, `(${sum("'Plan-Ist'!D", ein)})/12`);
+    zeile('Ausgaben', `(${sum("'Plan-Ist'!B", aus)})/12`, `(${sum("'Plan-Ist'!D", aus)})/12`);
+    zeile('Überschuss', `'Plan-Ist'!B${un}`, `'Plan-Ist'!D${un}`).font = { bold: true };
     ue2.addRow([]);
     kopfzeile(ue2, ['Gruppe (Jahr)', 'Plan 1.1.', 'Ist', 'Abweichung']);
-    d.gruppen.forEach(g => { const n = gruppenZeilen[g.id]; zeile(g.name, `'Plan-Ist'!B${n}`, `'Plan-Ist'!C${n}`); });
+    d.gruppen.forEach(g => { const n = gruppenZeilen[g.id]; zeile(g.name, `'Plan-Ist'!B${n}`, `'Plan-Ist'!D${n}`); });
     ue2.addRow([]);
     const ak = Kern.autoKennzahlen(d, jahr);
     if (ak.summe) {
@@ -129,6 +131,20 @@
       kopfzeile(ws, ['Zuordnung', 'Summe', 'Anzahl', 'Planposition']);
       Kern.protokollSchluessel(d, art, jahr).forEach(x => { const p = Kern.position(d, x.position); const r = ws.addRow([x.schluessel, x.summe, x.anzahl, (p ? p.name : '–') + (x.abweichend ? ' (' + x.abweichend + ' Einträge abweichend)' : '')]); r.getCell(2).numFmt = EUR2; });
     });
+
+    // ---------- Prognoseverlauf ----------
+    const stände = (j.prognosen || []);
+    if (stände.length) {
+      const pv = wb.addWorksheet('Prognoseverlauf', { views: [{ state: 'frozen', ySplit: 1, xSplit: 2 }] });
+      pv.columns = [{ width: 44 }, { width: 13 }].concat(stände.map(() => ({ width: 12 })));
+      kopfzeile(pv, ['Position (Jahreswerte)', 'Plan 1.1.'].concat(stände.map(s => s.datum.slice(8, 10) + '.' + s.datum.slice(5, 7) + '.')));
+      d.gruppen.forEach(g => {
+        const gr = pv.addRow([g.name]); gr.font = { bold: true }; for (let c = 1; c <= stände.length + 2; c++) gr.getCell(c).fill = GRUPPE;
+        Kern.positionenVon(d, g.id).forEach(p => { const r = pv.addRow([p.name, nz(Kern.wertAus(d, p, jahr, 'planStand'))].concat(stände.map(s => Kern.istZahl(s.werte[p.id]) ? s.werte[p.id] : null))); format(r, 2, stände.length + 2, EUR); });
+      });
+      const r = pv.addRow(['Überschuss pro Monat', Kern.jahresSumme(d, jahr, 'planStand').uebrigMonat].concat(stände.map(s => s.uebrigMonat)));
+      r.font = { bold: true }; format(r, 2, stände.length + 2, EUR2); for (let c = 1; c <= stände.length + 2; c++) r.getCell(c).fill = SUMME;
+    }
 
     // ---------- Planjahre ----------
     const jahre = Kern.jahresListe(d);
