@@ -184,12 +184,12 @@
     kopfzeile(ws, ['Konto', 'Plan', 'Ist', 'Abweichung'].concat(jahre.slice(1).map(y => 'Plan ' + y)));
     const von = ws.rowCount + 1;
     V.konten.forEach(k => {
-      const plan = j.vermoegenPlan && Kern.istZahl(j.vermoegenPlan.werte[k.id]) ? j.vermoegenPlan.werte[k.id] : Kern.wert(k, jahr);
+      const plan = j.vermoegenPlan && Kern.istZahl(j.vermoegenPlan.werte[k.id]) ? j.vermoegenPlan.werte[k.id] : Kern.kontoPlan(d, k, jahr);
       const ist = istDa ? Kern.kontoIst(d, k, jahr) : plan;
-      if (plan == null && ist == null && !jahre.slice(1).some(y => Kern.wert(k, y) != null)) return;
+      if (plan == null && ist == null && !jahre.slice(1).some(y => Kern.kontoPlan(d, k, y) != null)) return;
       const r = ws.addRow([k.name + (k.depotwert ? ' (Depot)' : ''), plan, ist]);
       r.getCell(4).value = { formula: `C${r.number}-B${r.number}` };
-      jahre.slice(1).forEach((y, i) => { r.getCell(5 + i).value = Kern.wert(k, y); });
+      jahre.slice(1).forEach((y, i) => { r.getCell(5 + i).value = Kern.kontoPlan(d, k, y); });
       format(r, 2, 4 + jahre.length, EUR);
     });
     const bis = ws.rowCount;

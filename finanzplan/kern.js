@@ -18,7 +18,7 @@
       gruppen: [], positionen: [], jahre: {},
       protokolle: { auto: [], gesundheit: [], urlaub: [], km: {} },
       zuordnung: { auto: {}, gesundheit: {}, urlaub: {} },
-      vermoegen: { konten: [], rendite: 0.06, rentenpunkte: { kaeufe: [], rentenwert: null, prognose: { zieljahr: null, auskunft: null, weitere: [], abschlagMonate: 0, abschlagProzent: 0.003 } } },
+      vermoegen: { konten: [], rendite: 0.06, zinssatz: 0, ueberschussKonto: null, ereignisse: [], rechnung: null, rentenpunkte: { vonKonto: null, erstattungKonto: null, kaeufe: [], rentenwert: null, prognose: { zieljahr: null, auskunft: null, weitere: [], abschlagMonate: 0, abschlagProzent: 0.003 } } },
       importe: []
     };
   }
@@ -37,7 +37,8 @@
     o.vermoegen = Object.assign(leer().vermoegen, v);
     o.vermoegen.rentenpunkte = Object.assign(leer().vermoegen.rentenpunkte, v.rentenpunkte || {});
     o.vermoegen.rentenpunkte.prognose = Object.assign(leer().vermoegen.rentenpunkte.prognose, (v.rentenpunkte || {}).prognose || {});
-    o.vermoegen.konten.forEach(k => { k.werte = k.werte || {}; k.textwerte = k.textwerte || {}; });
+    o.vermoegen.konten.forEach(k => { k.werte = k.werte || {}; k.textwerte = k.textwerte || {}; k.regel = k.regel || { art: 'plan' }; k.sparrate = k.sparrate || {}; });
+    o.vermoegen.ereignisse = o.vermoegen.ereignisse || [];
     jahreBereich(o);
     return o;
   }
@@ -322,9 +323,72 @@
   // ---------- Vermögen und Rentenpunkte ----------
   // Konten: Stand je Jahresende (31.12.) als Planwert, das Ist steht nach dem Abschluss in jahre[y].vermoegen.
   const konto = (d, id) => d.vermoegen.konten.find(k => k.id === id);
+  // ---------- Vermögensrechnung ----------
+  // Jedes Konto mit Regel (rendite | zins) rechnet sich ab dem Startjahr selbst:
+  // Ende = (Anfang + Rentenpunkte-Flüsse) × (1 + Satz) + 12 × Sparrate + Überschuss + Ereignisse.
+  // Konten mit Regel „plan“ behalten ihre eingetragenen Werte. Start ist das letzte Jahr mit Ist, sonst rechnung.ab.
+  let rechenCache = { sig: null, wert: null };
+  function letztesVermoegenIst(d) { const l = Object.keys(d.jahre).filter(y => d.jahre[y].vermoegen).map(Number); return l.length ? Math.max(...l) : null; }
+  function kontoSatz(d, k) {
+    const r = k.regel || {}, V = d.vermoegen;
+    if (r.art === 'rendite') return (istZahl(k.rendite) ? k.rendite : V.rendite || 0) * (istZahl(r.faktor) ? r.faktor : 1);
+    if (r.art === 'zins') return ((istZahl(r.satz) ? r.satz : V.zinssatz || 0) - (r.abzug || 0)) * (istZahl(r.netto) ? r.netto : 1);
+    return 0;
+  }
+  const regelKonto = k => k.regel && (k.regel.art === 'rendite' || k.regel.art === 'zins');
+  function vermoegenRechnung(d) {
+    const V = d.vermoegen;
+    if (!V.rechnung || !V.rechnung.aktiv || !istZahl(V.rechnung.ab)) return null;
+    const sig = JSON.stringify([V, d.positionen, d.einstellungen, Object.keys(d.jahre).map(y => [y, d.jahre[y].status, d.jahre[y].ist, d.jahre[y].vermoegen])]);
+    if (rechenCache.sig === sig) return rechenCache.wert;
+    const la = letztesVermoegenIst(d), start = la != null && la >= V.rechnung.ab ? la : V.rechnung.ab;
+    const bis = Math.max(start, ...vermoegenJahre(d));
+    const stand = {}, zerlegung = {}, rp = V.rentenpunkte;
+    stand[start] = {}; V.konten.forEach(k => { const i = kontoIst(d, k, start); stand[start][k.id] = i != null ? i : wert(k, start); });
+    // Stand eines Kontos am Ende eines Jahres: gerechnet, sonst Ist, sonst eingetragener Wert
+    const standEnde = (id, yy) => {
+      if (stand[yy] && id in stand[yy]) return stand[yy][id] || 0;
+      const k = konto(d, id); if (!k) return 0; const i = kontoIst(d, k, yy); return (i != null ? i : wert(k, yy)) || 0;
+    };
+    for (let y = start + 1; y <= bis; y++) {
+      const vorher = stand[y - 1], z = {}, s = {};
+      V.konten.forEach(k => { z[k.id] = { anfang: vorher[k.id], rentenpunkte: 0, satz: 0, rendite: 0, sparrate: 0, ueberschuss: 0, ereignisse: 0, details: [] }; });
+      kaeufeJahr(d, y).forEach(x => {
+        if (rp.vonKonto && z[rp.vonKonto] && x.betrag) { z[rp.vonKonto].rentenpunkte -= x.betrag; z[rp.vonKonto].details.push(['Rentenpunkte-Kauf', -x.betrag]); }
+        if (rp.erstattungKonto && z[rp.erstattungKonto] && x.erstattung) { z[rp.erstattungKonto].rentenpunkte += x.erstattung; z[rp.erstattungKonto].details.push(['Steuererstattung Rentenpunkte', x.erstattung]); }
+      });
+      (V.ereignisse || []).filter(e => e.jahr === y).forEach(e => {
+        const b = e.ganz ? standEnde(e.von, istZahl(e.standJahr) && e.standJahr < y ? e.standJahr : y - 1) : (e.betrag || 0), t = e.text || 'Ereignis';
+        if (e.von && z[e.von]) { z[e.von].ereignisse -= b; z[e.von].details.push([t, -b]); }
+        if (e.nach && z[e.nach]) { z[e.nach].ereignisse += b; z[e.nach].details.push([t, b]); }
+      });
+      if (V.ueberschussKonto && z[V.ueberschussKonto]) {
+        const j = d.jahre[y], u = jahresSumme(d, y, j && j.ist ? 'ist' : 'plan');
+        if (u.vollstaendig) { const w = r2(12 * Math.max(0, u.uebrigMonat - (d.einstellungen.giroReserve || 0))); z[V.ueberschussKonto].ueberschuss = w; }
+      }
+      V.konten.forEach(k => {
+        const x = z[k.id];
+        if (!regelKonto(k)) { s[k.id] = wert(k, y); x.plan = true; return; }
+        const spar = 12 * ((k.sparrate && istZahl(k.sparrate[y])) ? k.sparrate[y] : 0);
+        if (x.anfang == null && !x.rentenpunkte && !x.ereignisse && !spar && !x.ueberschuss) { s[k.id] = null; return; }
+        const basis = (x.anfang || 0) + x.rentenpunkte;
+        x.satz = kontoSatz(d, k); x.rendite = r2(basis * x.satz); x.sparrate = r2(spar);
+        s[k.id] = r2(basis + x.rendite + x.sparrate + x.ueberschuss + x.ereignisse);
+      });
+      stand[y] = s; zerlegung[y] = z;
+    }
+    const wertR = { start, stand, zerlegung };
+    rechenCache = { sig, wert: wertR };
+    return wertR;
+  }
+  // Planwert eines Kontos: aus der Rechnung (Regelkonten nach dem Startjahr), sonst eingetragener Wert
+  function kontoPlan(d, k, jahr) {
+    if (regelKonto(k)) { const R = vermoegenRechnung(d); if (R && jahr > R.start) { const v = R.stand[jahr] && R.stand[jahr][k.id]; return istZahl(v) ? v : null; } }
+    return wert(k, jahr);
+  }
   function kontoIst(d, k, jahr) { const j = d.jahre[jahr]; const v = j && j.vermoegen && j.vermoegen.werte[k.id]; return istZahl(v) ? v : null; }
   // Stand eines Kontos: im abgeschlossenen Jahr das Ist, sonst der Plan
-  function kontoStand(d, k, jahr) { const i = kontoIst(d, k, jahr); return i != null ? i : wert(k, jahr); }
+  function kontoStand(d, k, jahr) { const i = kontoIst(d, k, jahr); return i != null ? i : kontoPlan(d, k, jahr); }
   function vermoegenJahre(d) {
     const s = new Set(jahresListe(d));
     d.vermoegen.konten.forEach(k => Object.keys(k.werte).forEach(y => { if (istZahl(k.werte[y])) s.add(+y); }));
@@ -334,7 +398,7 @@
   function vermoegenSumme(d, jahr, quelle) {
     let summe = 0, depot = 0, mit = 0;
     d.vermoegen.konten.forEach(k => {
-      const v = quelle === 'plan' ? wert(k, jahr) : quelle === 'ist' ? kontoIst(d, k, jahr) : kontoStand(d, k, jahr);
+      const v = quelle === 'plan' ? kontoPlan(d, k, jahr) : quelle === 'excel' ? wert(k, jahr) : quelle === 'ist' ? kontoIst(d, k, jahr) : kontoStand(d, k, jahr);
       if (v == null) return; mit++; summe += v; if (k.depotwert) depot += v;
     });
     return { summe: r2(summe), depot: r2(depot), vollstaendig: mit > 0 };
@@ -369,8 +433,8 @@
   function vermoegenAbschlussVorschlag(d, jahr) {
     const ent = (d.jahre[jahr] && d.jahre[jahr].entwurfVermoegen) || {};
     const konten = d.vermoegen.konten.map(k => {
-      const plan = wert(k, jahr), e = ent[k.id] || {};
-      return { id: k.id, name: k.name, plan, ist: e.ist !== undefined ? e.ist : plan, fort: e.fort || 'nein' };
+      const plan = kontoPlan(d, k, jahr), e = ent[k.id] || {};
+      return { id: k.id, name: k.name, plan, regel: regelKonto(k), ist: e.ist !== undefined ? e.ist : plan, fort: e.fort || 'nein' };
     });
     const kaeufe = kaeufeJahr(d, jahr).map(x => { const e = ent[x.id] || {}; return Object.assign({}, x, { betrag: e.betrag !== undefined ? e.betrag : x.betrag, punkte: e.punkte !== undefined ? e.punkte : x.punkte, erstattung: e.erstattung !== undefined ? e.erstattung : x.erstattung, planBetrag: x.betrag, planPunkte: x.punkte }); });
     return { konten, kaeufe };
@@ -378,14 +442,14 @@
   function vermoegenAbschliessen(d, jahr, v, datum, folge) {
     const j = d.jahre[jahr] || (d.jahre[jahr] = {});
     const werte = {}, plan = {};
-    d.vermoegen.konten.forEach(k => { const p = wert(k, jahr); if (p != null) plan[k.id] = p; });
+    d.vermoegen.konten.forEach(k => { const p = kontoPlan(d, k, jahr); if (p != null) plan[k.id] = p; });
     (v.konten || []).forEach(e => {
       const k = konto(d, e.id); if (!k || !istZahl(e.ist)) return;
       werte[k.id] = r2(e.ist);
       // Beim erneuten Abschluss (nach Wiederöffnen) zählt nur die Änderung gegenüber dem früheren Ist
       const frueher = j.vermoegen && j.vermoegen.werte[k.id];
       const p = istZahl(frueher) ? frueher : j.vermoegenPlan ? j.vermoegenPlan.werte[k.id] : plan[k.id];
-      if (e.fortschreiben && e.fortschreiben !== 'nein' && istZahl(p) && p !== e.ist) folge['konto:' + k.id] = kontoFolgejahre(d, k, jahr, p, e.ist, e.fortschreiben);
+      if (!regelKonto(k) && e.fortschreiben && e.fortschreiben !== 'nein' && istZahl(p) && p !== e.ist) folge['konto:' + k.id] = kontoFolgejahre(d, k, jahr, p, e.ist, e.fortschreiben);
     });
     (v.kaeufe || []).forEach(e => {
       const x = d.vermoegen.rentenpunkte.kaeufe.find(y => y.id === e.id); if (!x) return;
@@ -396,7 +460,7 @@
     j.vermoegen = { datum, werte };
     delete j.entwurfVermoegen;
   }
-  function kontoAnlegen(d, name) { const k = { id: neueId('k'), name: norm(name) || 'Neues Konto', notiz: '', depotwert: false, werte: {}, textwerte: {} }; d.vermoegen.konten.push(k); return k; }
+  function kontoAnlegen(d, name) { const k = { id: neueId('k'), name: norm(name) || 'Neues Konto', notiz: '', depotwert: false, werte: {}, textwerte: {}, regel: { art: 'plan' }, sparrate: {} }; d.vermoegen.konten.push(k); return k; }
   function kontoLoeschen(d, id) { d.vermoegen.konten = d.vermoegen.konten.filter(k => k.id !== id); }
   function kaufSpeichern(d, x) {
     const rp = d.vermoegen.rentenpunkte;
@@ -487,7 +551,8 @@
     const alt = { vermoegen: JSON.parse(JSON.stringify(d.vermoegen)) };
     if (neu.vermoegen && neu.vermoegen.konten.length) {
       d.vermoegen.konten = neu.vermoegen.konten;
-      d.vermoegen.rendite = neu.vermoegen.rendite;
+      ['rendite', 'zinssatz', 'ueberschussKonto', 'ereignisse', 'rechnung'].forEach(f => { d.vermoegen[f] = neu.vermoegen[f]; });
+      ['vonKonto', 'erstattungKonto'].forEach(f => { d.vermoegen.rentenpunkte[f] = neu.vermoegen.rentenpunkte[f]; });
       const ist = alt.vermoegen.rentenpunkte.kaeufe.filter(x => x.ist), istJahre = new Set(ist.map(x => x.jahr));
       d.vermoegen.rentenpunkte.kaeufe = ist.concat(neu.vermoegen.rentenpunkte.kaeufe.filter(x => !istJahre.has(x.jahr))).sort((a, b) => a.jahr - b.jahr);
       if (istZahl(neu.vermoegen.rentenpunkte.rentenwert)) d.vermoegen.rentenpunkte.rentenwert = neu.vermoegen.rentenpunkte.rentenwert;
@@ -525,7 +590,7 @@
     protokollGruppen, autoKennzahlen, abschlussVorschlag, folgejahreAnpassen, jahrAbschliessen, letztesAbgeschlossen, jahrOeffnen, momentaufnahme,
     KATEGORIEN, UNTERARTEN, STATUS, kategorienFuer, vorschlaege, eintragSpeichern, eintragLoeschen,
     monateVergangen, prognose, prognoseSumme, prognoseStandSpeichern, letztePrognose,
-    konto, kontoIst, kontoStand, vermoegenJahre, vermoegenSumme, kontoRendite, kontoFolgejahre, kaeufeJahr, rentenpunkteSumme, rentenpunktePrognose,
+    konto, kontoIst, kontoStand, kontoPlan, kontoSatz, regelKonto, vermoegenRechnung, letztesVermoegenIst, vermoegenJahre, vermoegenSumme, kontoRendite, kontoFolgejahre, kaeufeJahr, rentenpunkteSumme, rentenpunktePrognose,
     vermoegenAbschlussVorschlag, vermoegenUebernehmen, kontoAnlegen, kontoLoeschen, kaufSpeichern, kaufLoeschen,
     planungsVergleich, planFestschreiben, positionAnlegen, positionLoeschen, idsAngleichen, planErsetzen, unterschiede
   };
