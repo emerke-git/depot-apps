@@ -1,0 +1,284 @@
+// Import des bisherigen Finanzen-Excel. Die Struktur wird aus der Datei selbst gelesen:
+// Der Cashflow-Block hängt an der Zeile „Übrig …“ und ihrer SUMME-Formel, Unterblöcke an den
+// Summenzeilen, auf die eine Cashflow-Zeile verweist. Protokolle sind Tabs „Autokosten JJ“,
+// „Gesundheit JJ“ und „Urlaub JJ“ mit der Kopfzeile „Datum“. Es stehen keine Inhalte im Code.
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./kern.js'));
+  else root.ExcelImport = factory(root.Kern);
+})(typeof self !== 'undefined' ? self : this, function (Kern) {
+  'use strict';
+
+  const MONATE = ['januar', 'februar', 'märz', 'april', 'mai', 'juni', 'juli', 'august', 'september', 'oktober', 'november', 'dezember'];
+
+  function blatt(ws, XLSX) {
+    const ref = ws['!ref'] ? XLSX.utils.decode_range(ws['!ref']) : { s: { r: 0, c: 0 }, e: { r: -1, c: -1 } };
+    const zelle = (r, c) => ws[XLSX.utils.encode_cell({ r, c })];
+    const v = (r, c) => { const z = zelle(r, c); return z ? z.v : null; };
+    const f = (r, c) => { const z = zelle(r, c); return z && z.f ? String(z.f) : null; };
+    return { ref, zelle, v, f, maxR: ref.e.r, maxC: ref.e.c };
+  }
+  const text = x => typeof x === 'string' ? Kern.norm(x) : '';
+  const spalteNr = s => s.replace(/\$/g, '').split('').reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0) - 1;
+  const jahrZahl = x => typeof x === 'number' && Number.isInteger(x) && x >= 2000 && x <= 2100;
+
+  function isoDatum(v, XLSX) {
+    if (v instanceof Date) return new Date(v.getTime() - v.getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
+    if (typeof v === 'number' && v > 20000 && v < 80000) { const p = XLSX.SSF.parse_date_code(v); return p ? [p.y, String(p.m).padStart(2, '0'), String(p.d).padStart(2, '0')].join('-') : null; }
+    return null;
+  }
+  // Freie Datumsangaben wie „April“, „23.6-15.7.2026“ oder „19.01.2026 02.02.2026“: erstes erkennbares Datum
+  function freiesDatum(s, jahr) {
+    s = Kern.norm(s).toLowerCase(); if (!s) return null;
+    // Erstes Tag.Monat; Jahr aus der Angabe selbst (z. B. am Ende eines Zeitraums), sonst Tab-Jahr
+    const m = s.match(/(\d{1,2})\.(\d{1,2})\.?/), y = s.match(/\b(20\d{2})\b/);
+    if (m && (y || jahr)) return (y ? y[1] : jahr) + '-' + m[2].padStart(2, '0') + '-' + m[1].padStart(2, '0');
+    const i = MONATE.findIndex(n => s.startsWith(n.slice(0, 3)));
+    if (i >= 0 && jahr) return jahr + '-' + String(i + 1).padStart(2, '0') + '-01';
+    return null;
+  }
+
+  // ---------- Cashflow-Block ----------
+  function findeUebrig(b) {
+    for (let r = 0; r <= b.maxR; r++) for (let c = 0; c <= b.maxC; c++) {
+      if (!/^übrig/i.test(text(b.v(r, c)))) continue;
+      for (let cc = c + 1; cc <= b.maxC; cc++) {
+        const m = (b.f(r, cc) || '').match(/^SUM\(\$?([A-Z]+)\$?(\d+):\$?([A-Z]+)\$?(\d+)\)$/i);
+        if (m && spalteNr(m[1]) === cc) return { r, labelC: c, ersteC: cc, von: +m[2] - 1, bis: +m[4] - 1 };
+      }
+    }
+    return null;
+  }
+  // Jahresspalten aus der Kopfzeile über dem Block; nach rechts fortsetzen, solange die Übrig-Zeile Formeln hat
+  function jahresSpalten(b, u) {
+    for (let r = u.von - 1; r >= Math.max(0, u.von - 4); r--) {
+      const l = [];
+      for (let c = u.ersteC; c <= b.maxC; c++) if (jahrZahl(b.v(r, c))) l.push({ c, jahr: b.v(r, c) });
+      if (l.length >= 2) {
+        let letzte = l[l.length - 1];
+        for (let c = letzte.c + 1; c <= b.maxC && /^SUM\(/i.test(b.f(u.r, c) || ''); c++) { letzte = { c, jahr: letzte.jahr + 1 }; l.push(letzte); }
+        // Leere Jahre am Ende weglassen (nur Nullen oder keine Werte im ganzen Block)
+        const leer = s => { for (let rr = u.von; rr <= u.bis; rr++) { const x = b.v(rr, s.c); if (typeof x === 'number' && x !== 0) return false; } return true; };
+        while (l.length > 1 && leer(l[l.length - 1])) l.pop();
+        return l;
+      }
+    }
+    return [];
+  }
+  // Verweis einer Cashflow-Zeile auf eine Summenzeile (Unterblock)
+  function unterblock(b, r, spalten) {
+    for (const s of spalten) {
+      const fo = b.f(r, s.c); if (!fo) continue;
+      const m = fo.match(/\$?([A-Z]+)\$?(\d+)(\s*\/\s*12)?/i); if (!m) continue;
+      const zr = +m[2] - 1; if (zr === r) continue;
+      const sm = (b.f(zr, spalteNr(m[1])) || '').match(/^SUM\(\$?[A-Z]+\$?(\d+):\$?[A-Z]+\$?(\d+)\)$/i);
+      if (!sm) continue;
+      return { summenZeile: zr, von: +sm[1] - 1, bis: +sm[2] - 1, jaehrlich: !!m[3], negativ: /^\s*(0\s*)?-/.test(fo) };
+    }
+    return null;
+  }
+  function notizen(b, r, labelC, ersteC) {
+    const l = []; for (let c = labelC + 1; c < ersteC; c++) { const t = text(b.v(r, c)); if (t) l.push(t); } return l.join(' · ');
+  }
+  function zeilenWerte(b, r, spalten, faktor) {
+    const werte = {}, textwerte = {};
+    spalten.forEach(s => {
+      const x = b.v(r, s.c);
+      if (typeof x === 'number' && isFinite(x)) werte[s.jahr] = Kern.r2(x * faktor);
+      else if (typeof x === 'string' && Kern.norm(x)) textwerte[s.jahr] = Kern.norm(x);
+    });
+    return { werte, textwerte };
+  }
+  const nameOhneVerweis = s => Kern.norm(String(s).replace(/\s*s\.\s*u\.?\s*$/i, ''));
+
+  function cashflow(d, b, bericht) {
+    const u = findeUebrig(b);
+    if (!u) { bericht.fehler.push('Keine Zeile „Übrig …“ mit SUMME-Formel gefunden. Ist das der richtige Tab?'); return null; }
+    const spalten = jahresSpalten(b, u);
+    if (!spalten.length) { bericht.fehler.push('Keine Jahreszahlen über dem Cashflow-Block gefunden.'); return null; }
+    const einnahmen = { id: 'g-ein', name: 'Einnahmen', richtung: 'ein', basis: 'monat' };
+    const ausgaben = { id: 'g-aus', name: 'Ausgaben', richtung: 'aus', basis: 'monat' };
+    const sammel = [];
+    const einzeln = [];
+    for (let r = u.von; r <= u.bis; r++) {
+      const label = text(b.v(r, u.labelC)); if (!label) continue;
+      const ub = unterblock(b, r, spalten);
+      if (ub) {
+        const g = { id: 'g-' + (sammel.length + 1), name: nameOhneVerweis(label), richtung: ub.negativ ? 'aus' : 'ein', basis: ub.jaehrlich ? 'jahr' : 'monat', zeile: r + 1 };
+        sammel.push(g);
+        for (let rr = ub.von; rr <= ub.bis; rr++) {
+          const lb = text(b.v(rr, u.labelC)); if (!lb) continue;
+          const w = zeilenWerte(b, rr, spalten, ub.jaehrlich ? 1 : 12);
+          d.positionen.push({ id: Kern.neueId('p'), name: lb, gruppe: g.id, notiz: notizen(b, rr, u.labelC, u.ersteC), werte: w.werte, textwerte: w.textwerte, zeile: rr + 1 });
+        }
+        continue;
+      }
+      const w = zeilenWerte(b, r, spalten, 12);
+      const erste = Object.keys(w.werte).map(Number).sort((a, c) => a - c).find(y => w.werte[y] !== 0);
+      const richtung = erste != null && w.werte[erste] > 0 ? 'ein' : 'aus';
+      einzeln.push({ r, label, w, richtung });
+    }
+    einzeln.forEach(z => {
+      const g = z.richtung === 'ein' ? einnahmen : ausgaben;
+      const werte = {};
+      Object.keys(z.w.werte).forEach(y => { werte[y] = z.richtung === 'ein' ? z.w.werte[y] : Kern.r2(-z.w.werte[y]); });
+      const falsch = Object.keys(werte).filter(y => werte[y] < 0).map(Number);
+      if (falsch.length) bericht.warnungen.push(`„${z.label}“ (Zeile ${z.r + 1}): Vorzeichen wechselt in ${falsch.join(', ')}. Als ${z.richtung === 'ein' ? 'Einnahme' : 'Ausgabe'} ist der Wert dort negativ.`);
+      d.positionen.push({ id: Kern.neueId('p'), name: z.label, gruppe: g.id, notiz: notizen(b, z.r, u.labelC, u.ersteC), werte, textwerte: z.w.textwerte, zeile: z.r + 1 });
+    });
+    d.gruppen = [einnahmen, ausgaben].concat(sammel);
+    // Positionen in Gruppenreihenfolge, innerhalb wie im Excel
+    const rang = {}; d.gruppen.forEach((g, i) => rang[g.id] = i);
+    d.positionen.sort((a, c) => rang[a.gruppe] - rang[c.gruppe] || a.zeile - c.zeile);
+    const texte = d.positionen.filter(p => Object.keys(p.textwerte).length);
+    if (texte.length) bericht.hinweise.push(`${texte.length} Positionen haben Textwerte (zählen nicht, als Notiz übernommen): ${texte.map(p => p.name).join(', ')}.`);
+    d.einstellungen.jahre = { von: spalten[0].jahr, bis: spalten[spalten.length - 1].jahr };
+    // Kontrolle: Excel-Wert der Übrig-Zeile je Jahr gegen die eigene Summe
+    const kontrolle = spalten.map(s => {
+      const excel = b.v(u.r, s.c); const eigen = Kern.jahresSumme(d, s.jahr, 'plan').uebrigMonat;
+      return { jahr: s.jahr, excel: typeof excel === 'number' ? Kern.r2(excel) : null, app: eigen, diff: typeof excel === 'number' ? Kern.r2(eigen - excel) : null };
+    });
+    bericht.kontrolle = kontrolle;
+    const ab = kontrolle.filter(k => k.diff != null && Math.abs(k.diff) > 2);
+    if (ab.length) bericht.warnungen.push(`Überschuss weicht in ${ab.map(k => k.jahr).join(', ')} um mehr als 2 € im Monat vom Excel ab.`);
+    else bericht.hinweise.push('Überschuss je Jahr stimmt mit dem Excel überein (Abweichung höchstens 2 € im Monat durch Abrunden im Excel).');
+    return { u, spalten };
+  }
+
+  function inflation(d, b) {
+    for (let r = 0; r <= b.maxR; r++) for (let c = 0; c <= b.maxC; c++) {
+      if (text(b.v(r, c)).toLowerCase() !== 'inflation') continue;
+      for (let rr = r - 1; rr >= Math.max(0, r - 8); rr--) {
+        const l = []; for (let cc = c + 1; cc <= b.maxC; cc++) if (jahrZahl(b.v(rr, cc))) l.push({ cc, jahr: b.v(rr, cc) });
+        if (l.length >= 2) { l.forEach(s => { const x = b.v(r, s.cc); if (typeof x === 'number' && x > -0.2 && x < 0.3) d.einstellungen.inflation[s.jahr] = x; }); return true; }
+      }
+    }
+    return false;
+  }
+
+  // ---------- Protokolle ----------
+  function kopf(b) {
+    for (let r = 0; r <= Math.min(b.maxR, 10); r++) if (text(b.v(r, 0)).toLowerCase() === 'datum') {
+      const m = {}; for (let c = 0; c <= b.maxC; c++) { const t = text(b.v(r, c)).toLowerCase(); if (t && m[t] == null) m[t] = c; }
+      const finde = (...namen) => { for (const n of namen) { if (m[n] != null) return m[n]; const k = Object.keys(m).find(x => x.startsWith(n)); if (k) return m[k]; } return null; };
+      return { r, finde };
+    }
+    return null;
+  }
+  const zahl = x => typeof x === 'number' && isFinite(x) ? x : null;
+  const UNTERART = [[/zahn/i, 'Zahnarzt'], [/blut|labor/i, 'Blut'], [/auge/i, 'Augenarzt']];
+  function unterart(e) { if (Kern.klein(e.kostenart) !== 'arztrechnung') return null; const t = e.ausgabe + ' ' + e.notiz; const u = UNTERART.find(x => x[0].test(t)); return u ? u[1] : 'Sonstige'; }
+
+  function protokoll(d, art, jahr, b, XLSX, bericht, tab) {
+    const k = kopf(b); if (!k) { bericht.warnungen.push(`Tab „${tab}“: keine Kopfzeile „Datum“ gefunden.`); return; }
+    const sp = art === 'auto' ? { art: k.finde('art'), liter: k.finde('liter'), betrag: k.finde('kosten'), notiz: k.finde('kommentar') }
+      : art === 'gesundheit' ? { ausgabe: k.finde('ausgabe'), kostenart: k.finde('kostenart'), notiz: k.finde('kommentar'), betrag: k.finde('kosten') }
+        : { status: k.finde('sta'), reise: k.finde('urlaub', 'reise'), kostenart: k.finde('kostenart'), notiz: k.finde('kommentar'), betrag: k.finde('kosten') };
+    const liste = d.protokolle[art]; let n = 0; const ohneDatum = [], ohneBetrag = [];
+    for (let r = k.r + 1; r <= b.maxR; r++) {
+      const a = b.v(r, 0);
+      if (/^ergebnis/i.test(text(a))) break;
+      const e = { id: Kern.neueId(art[0]), jahr, datum: isoDatum(a, XLSX), datumText: typeof a === 'string' ? Kern.norm(a) : '', betrag: zahl(b.v(r, sp.betrag)), notiz: text(b.v(r, sp.notiz)), zeile: r + 1 };
+      if (!e.datum && e.datumText) e.datum = freiesDatum(e.datumText, jahr);
+      if (art === 'auto') { e.art = text(b.v(r, sp.art)); e.liter = zahl(b.v(r, sp.liter)); }
+      else if (art === 'gesundheit') { e.ausgabe = text(b.v(r, sp.ausgabe)); e.kostenart = text(b.v(r, sp.kostenart)); e.unterart = unterart(e); }
+      else { e.status = text(b.v(r, sp.status)); e.reise = text(b.v(r, sp.reise)); e.kostenart = text(b.v(r, sp.kostenart)); }
+      const hatDatum = !!(e.datum || e.datumText);
+      if (e.betrag == null) { if (hatDatum) ohneBetrag.push(r + 1); continue; }
+      if (!hatDatum) { ohneDatum.push(r + 1); continue; }
+      if (!e.unterart) delete e.unterart;
+      liste.push(e); n++;
+    }
+    bericht.protokolle.push({ tab, art, jahr, anzahl: n, summe: Kern.r2(liste.filter(e => e.jahr === jahr).reduce((s, e) => s + e.betrag, 0)) });
+    if (ohneBetrag.length) bericht.warnungen.push(`Tab „${tab}“: Zeile ${ohneBetrag.join(', ')} hat ein Datum, aber keinen Betrag (nicht übernommen).`);
+    if (ohneDatum.length) bericht.hinweise.push(`Tab „${tab}“: Zeile ${ohneDatum.join(', ')} hat einen Betrag, aber kein Datum (als Platzhalter nicht übernommen).`);
+    const leer = liste.filter(e => e.jahr === jahr && /\s$/.test(String(b.v(e.zeile - 1, art === 'auto' ? sp.art : sp.kostenart) || '')));
+    if (leer.length) bericht.hinweise.push(`Tab „${tab}“: In ${leer.length} Zeilen stand ein Leerzeichen am Ende der Kategorie, die App hat es entfernt.`);
+    if (art === 'auto') km(d, jahr, b);
+  }
+  function km(d, jahr, b) {
+    const st = []; let fremd = 0;
+    for (let r = 0; r <= b.maxR; r++) for (let c = 0; c <= b.maxC; c++) {
+      const t = text(b.v(r, c)).toLowerCase();
+      if (c === 0 && t.startsWith('km-stand')) { for (let cc = b.maxC; cc > 0; cc--) { const x = b.v(r, cc); if (typeof x === 'number' && x > 1000) { st.push(x); break; } } }
+      if (t === 'km fremdbetankt') for (let rr = r + 1; rr <= b.maxR; rr++) { const x = b.v(rr, c); if (typeof x !== 'number') break; fremd += x; }
+    }
+    if (st.length >= 2) d.protokolle.km[jahr] = { start: st[0], ende: st[1], fremd };
+  }
+
+  // ---------- Standard-Zuordnung (allgemeine Wörter, keine Inhalte) ----------
+  const STOP = new Set(['und', 'der', 'die', 'das', 'mit', 'für', 'pro', 'jahr', 'monat', 'inkl', 'kosten', 'neu', 'alt', 'ohne', 'wechseln', 'nach', 'von', 'bis', 'auf']);
+  const SYN = {
+    auto: { 'tanken': ['sprit', 'tank'], 'autowäsche': ['wäsche'], 'parken': ['park'], 'versicherung': ['kasko', 'versicherung'], 'reifen': ['reifen'], 'inspektion': ['inspektion', 'tüv'], 'gebühren': ['andere', 'gebühr'], 'steuer': ['steuer'], 'schutzbrief': ['schutzbrief', 'adac'], 'instandhaltung': ['instandhaltung', 'reparatur'], 'sonstige': ['andere', 'sonstig'] },
+    gesundheit: { 'nems': ['nem'], 'medikamente': ['medikament'], 'arztrechnung / zahnarzt': ['zahn'], 'arztrechnung / blut': ['blut'], 'arztrechnung / augenarzt': ['augen'], 'arztrechnung / sonstige': ['hausarzt'], 'fasten': ['fasten'], 'erstattung': ['erstattung'], 'sonstige kosten': ['sonstige'], 'gerät': ['gerät', 'sonstige'], 'brillen': ['brille'] }
+  };
+  const woerter = s => Kern.klein(s).split(/[^a-zäöüß0-9]+/).filter(w => w.length >= 3 && !STOP.has(w));
+  function gruppeFuer(d, re) { const g = d.gruppen.find(x => re.test(x.name)); return g ? Kern.positionenVon(d, g.id) : []; }
+  function standardZuordnung(d) {
+    const kand = { auto: gruppeFuer(d, /auto/i), gesundheit: gruppeFuer(d, /gesund/i), urlaub: gruppeFuer(d, /extra|urlaub|reise/i) };
+    const fasten = kand.gesundheit.find(p => /fasten/i.test(p.name)) || d.positionen.find(p => /fasten/i.test(p.name));
+    Kern.PROTOKOLLE.forEach(art => {
+      const liste = kand[art]; if (!liste.length) return;
+      const schl = new Set(d.protokolle[art].map(e => Kern.schluessel(art, e)));
+      schl.forEach(k => {
+        if (d.zuordnung[art][k]) return;
+        let p = null;
+        if (art === 'urlaub') {
+          const eintr = d.protokolle.urlaub.filter(e => Kern.schluessel(art, e) === k);
+          if (fasten && eintr.some(e => /fast/i.test(e.notiz + ' ' + e.kostenart + ' ' + e.reise))) p = fasten;
+          else p = liste.find(x => /urlaub|reise/i.test(x.name)) || null;
+        } else {
+          const syn = SYN[art][k.toLowerCase()] || [k.toLowerCase()];
+          p = liste.find(x => syn.some(s => Kern.klein(x.name).includes(s))) || null;
+        }
+        if (p) d.zuordnung[art][k] = p.id;
+      });
+      // Einzelne Einträge, deren Kommentar eindeutig zu einer anderen Position derselben Gruppe passt
+      // Nur Auto: Gesundheit wird über Kostenart und Unterart zugeordnet (Kommentare sind dort meist Händler)
+      if (art === 'auto') d.protokolle[art].forEach(e => {
+        const w = woerter(e.notiz + ' ' + (e.ausgabe || '')); if (!w.length) return;
+        const treffer = liste.filter(x => { const pw = woerter(x.name); return w.some(a => pw.some(b => a === b || (b.length >= 4 && a.includes(b)) || (a.length >= 4 && b.includes(a)))); });
+        const ziel = d.zuordnung[art][Kern.schluessel(art, e)];
+        if (treffer.length === 1 && treffer[0].id !== ziel) e.position = treffer[0].id;
+      });
+    });
+  }
+
+  // ---------- Gesamtimport ----------
+  function importieren(wb, XLSX, dateiName) {
+    const d = Kern.leer();
+    const bericht = { datei: dateiName || '', datum: new Date().toISOString().slice(0, 10), fehler: [], warnungen: [], hinweise: [], protokolle: [], kontrolle: [] };
+    let plan = null;
+    for (const name of wb.SheetNames) {
+      const b = blatt(wb.Sheets[name], XLSX);
+      if (!plan && findeUebrig(b)) { plan = name; cashflow(d, b, bericht); if (!inflation(d, b)) bericht.hinweise.push('Keine Inflationszeile gefunden, die App rechnet mit 2 %.'); }
+    }
+    if (!plan) bericht.fehler.push('Kein Tab mit Cashflow-Block (Zeile „Übrig …“) gefunden.');
+    wb.SheetNames.forEach(name => {
+      const m = Kern.norm(name).match(/^(autokosten|auto|gesundheit|urlaub)\s*(\d{2}|\d{4})$/i); if (!m) return;
+      const art = /^auto/i.test(m[1]) ? 'auto' : m[1].toLowerCase();
+      const jahr = m[2].length === 2 ? 2000 + +m[2] : +m[2];
+      protokoll(d, art, jahr, blatt(wb.Sheets[name], XLSX), XLSX, bericht, Kern.norm(name));
+    });
+    const ignoriert = wb.SheetNames.filter(n => n !== plan && !/^(autokosten|auto|gesundheit|urlaub)\s*\d+\s*$/i.test(Kern.norm(n)));
+    if (ignoriert.length) bericht.hinweise.push('Nicht importiert: ' + ignoriert.map(n => '„' + Kern.norm(n) + '“').join(', ') + '.');
+    standardZuordnung(d);
+    d.positionen.forEach(p => delete p.zeile);
+    d.gruppen.forEach(g => delete g.zeile);
+    d.importe.push({ datum: bericht.datum, datei: bericht.datei, warnungen: bericht.warnungen.length });
+    return { daten: d, bericht };
+  }
+
+  // Protokolle aus einem neuen Import in bestehende Daten übernehmen (Plan bleibt), Jahr für Jahr ersetzen
+  function protokolleUebernehmen(ziel, quelle) {
+    Kern.PROTOKOLLE.forEach(art => {
+      const jahre = new Set(quelle.protokolle[art].map(e => e.jahr));
+      const umbenennen = id => { const p = id && Kern.position(quelle, id); const z = p && ziel.positionen.find(x => x.name === p.name); return z ? z.id : undefined; };
+      const neu = quelle.protokolle[art].map(e => { const x = Object.assign({}, e); if (x.position) { x.position = umbenennen(x.position); if (!x.position) delete x.position; } return x; });
+      ziel.protokolle[art] = ziel.protokolle[art].filter(e => !jahre.has(e.jahr)).concat(neu);
+      Object.keys(quelle.zuordnung[art]).forEach(k => { if (!ziel.zuordnung[art][k]) { const p = Kern.position(quelle, quelle.zuordnung[art][k]); const z = p && ziel.positionen.find(x => x.name === p.name); if (z) ziel.zuordnung[art][k] = z.id; } });
+    });
+    Object.assign(ziel.protokolle.km, quelle.protokolle.km);
+  }
+
+  return { importieren, protokolleUebernehmen, freiesDatum, standardZuordnung };
+});
