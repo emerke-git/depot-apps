@@ -467,6 +467,13 @@
     PROTOKOLLE.forEach(a => { d.zuordnung[a] = Object.assign({}, neu.zuordnung[a], alt.zuordnung[a]); Object.keys(d.zuordnung[a]).forEach(k => { if (!position(d, d.zuordnung[a][k])) delete d.zuordnung[a][k]; }); });
     // Vermögen: Konten mit gleichem Namen behalten ihre ID (Ist-Stände bleiben gültig),
     // Rentenpunkte-Käufe abgeschlossener Jahre bleiben, die übrigen kommen aus dem Import
+    vermoegenUebernehmen(d, neu);
+    d.importe = (alt.importe || []).concat(neu.importe || []);
+    return d;
+  }
+  // Nur das Vermögen aus einem Import übernehmen (Plan und Protokolle bleiben). Ändert d direkt.
+  function vermoegenUebernehmen(d, neu) {
+    const alt = { vermoegen: JSON.parse(JSON.stringify(d.vermoegen)) };
     if (neu.vermoegen && neu.vermoegen.konten.length) {
       d.vermoegen.konten = neu.vermoegen.konten;
       d.vermoegen.rendite = neu.vermoegen.rendite;
@@ -474,7 +481,6 @@
       d.vermoegen.rentenpunkte.kaeufe = ist.concat(neu.vermoegen.rentenpunkte.kaeufe.filter(x => !istJahre.has(x.jahr))).sort((a, b) => a.jahr - b.jahr);
       if (istZahl(neu.vermoegen.rentenpunkte.rentenwert)) d.vermoegen.rentenpunkte.rentenwert = neu.vermoegen.rentenpunkte.rentenwert;
     }
-    d.importe = (alt.importe || []).concat(neu.importe || []);
     return d;
   }
 
@@ -507,7 +513,7 @@
     KATEGORIEN, UNTERARTEN, STATUS, kategorienFuer, vorschlaege, eintragSpeichern, eintragLoeschen,
     monateVergangen, prognose, prognoseSumme, prognoseStandSpeichern, letztePrognose,
     konto, kontoIst, kontoStand, vermoegenJahre, vermoegenSumme, kontoRendite, kontoFolgejahre, kaeufeJahr, rentenpunkteSumme,
-    vermoegenAbschlussVorschlag, kontoAnlegen, kontoLoeschen, kaufSpeichern, kaufLoeschen,
+    vermoegenAbschlussVorschlag, vermoegenUebernehmen, kontoAnlegen, kontoLoeschen, kaufSpeichern, kaufLoeschen,
     planungsVergleich, planFestschreiben, positionAnlegen, positionLoeschen, idsAngleichen, planErsetzen, unterschiede
   };
 });

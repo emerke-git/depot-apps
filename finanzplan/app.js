@@ -96,7 +96,7 @@ async function excelLesen(f) {
     <h2 style="margin-top:14px">Abweichungen zum aktuellen Stand (Jahreswerte)</h2>
     ${diff.length ? '<ul class="liste">' + diff.slice(0, 300).map(zeile).join('') + (diff.length > 300 ? `<li>… und ${diff.length - 300} weitere</li>` : '') + '</ul>' : '<p class="muted">Keine Abweichungen.</p>'}
     <p class="hinweis">Abgeschlossene Jahre, festgeschriebene Pläne, Einstellungen und deine Zuordnungen bleiben erhalten. Ersetzt wird nur, was du unten wählst.</p>
-    <div class="btns" style="margin-top:12px"><button class="b" data-aktion="import-alles">Plan, Vermögen und Protokolle ersetzen</button><button class="b sec" data-aktion="import-protokolle">Nur Protokolle übernehmen</button><button class="b sec" data-aktion="dialog-zu">Abbrechen</button></div>`);
+    <div class="btns" style="margin-top:12px"><button class="b" data-aktion="import-alles">Plan, Vermögen und Protokolle ersetzen</button><button class="b sec" data-aktion="import-vermoegen">Nur Vermögen übernehmen</button><button class="b sec" data-aktion="import-protokolle">Nur Protokolle übernehmen</button><button class="b sec" data-aktion="dialog-zu">Abbrechen</button></div>`);
 }
 function berichtHtml(b) {
   const l = (t, a, k) => a && a.length ? `<p class="hinweis ${k}"><b>${t}</b></p><ul class="liste">${a.map(x => '<li>' + esc(x) + '</li>').join('')}</ul>` : '';
@@ -669,6 +669,7 @@ document.addEventListener('click', ev => {
     'backup-laden': () => { const i = $('f-daten'); i.onchange = async () => { const f = i.files[0]; i.value = ''; if (!f) return; try { const j = JSON.parse(await f.text()); Kern.normalisieren(j); if (!confirm('Den Stand auf dem Pi durch dieses Backup ersetzen?')) return; laden(j, 'Backup'); geaendert(); } catch (e) { toast(e.message); } }; i.click(); },
     'bericht': () => { const b = letzterBericht || d.importe[d.importe.length - 1]; dialog('<h2>Prüfbericht</h2>' + berichtHtml(b) + '<div class="btns" style="margin-top:12px"><button class="b sec" data-aktion="dialog-zu">Schließen</button></div>'); },
     'import-alles': () => { d = Kern.planErsetzen(d, bereit); bereit = null; dialogZu(); laden(d, meta.quelle); geaendert(); toast('Plan und Protokolle ersetzt'); },
+    'import-vermoegen': () => { Kern.vermoegenUebernehmen(d, bereit); bereit = null; dialogZu(); geaendert(); toast('Vermögen übernommen, Plan und Protokolle unverändert'); },
     'import-protokolle': () => { ExcelImport.protokolleUebernehmen(d, bereit); bereit = null; dialogZu(); geaendert(); toast('Protokolle übernommen'); },
     'vergessen': async () => { await Datei.vergessen(); toast('Verbindung vergessen'); }
   };
