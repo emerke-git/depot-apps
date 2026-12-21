@@ -275,7 +275,7 @@ function topfDetail(D, topf) {
       <dt>Anteil am Depot</dt><dd>${pct(L.anteile[topf])} <span class="muted">(Plan ${m.jahr}: ${pct(planAnteil, 0)})</span></dd>
       <dt>Dividenden p.a.</dt><dd>${eur(z.dividenden)} <span class="muted">(${pct(z.dividenden / L.werte[topf], 2)})</span></dd>
       <dt>Gesamtrendite seit Kauf (IZF p.a.)</dt><dd>${pct(z.izf)}</dd>
-      <dt>Rendite seit Jahresbeginn (YTD)</dt><dd>${pct(z.izfYtd)}</dd>
+      <dt>IZF seit Jahresbeginn (YTD p.a.)</dt><dd>${pct(z.izfYtd)}</dd>
       <dt>IZF 3 Jahre p.a.</dt><dd>${pct(z.izf3)}</dd>
       <dt>Positionen</dt><dd>${pos.length}</dd>
       ${sp && sp.monat && sp.monat[topf] != null ? `<dt>Sparrate ${sp.von === sp.bis ? sp.von : sp.von + '–' + sp.bis}</dt><dd>${eur(sp.monat[topf])} im Monat</dd>` : ''}
@@ -301,7 +301,7 @@ function toepfeUeberblick(D) {
       <div class="muted" style="margin-top:6px">Plan 31.12.${m.jahr}</div>${stapelBalken(planW)}
       <div class="muted" style="margin-top:6px">Fortschreibung Ende ${Kern.endJahr(plan)} (${pct(plan.rendite.ziel)})</div>${stapelBalken(ende)}</div>
     <div class="card"><h2>Töpfe am ${datum(L.datum)}</h2><div class="scroll"><table>
-      <tr><th>Topf</th><th>Wert</th><th>Anteil</th><th>Plan ${m.jahr}</th><th>IZF seit Kauf</th><th>YTD</th><th>3 J.</th><th>5 J.</th></tr>
+      <tr><th>Topf</th><th>Wert</th><th>Anteil</th><th>Plan ${m.jahr}</th><th>IZF seit Kauf</th><th>YTD p.a.</th><th>3 J.</th><th>5 J.</th></tr>
       ${Kern.TOEPFE.map(t => { const z = L.toepfe[t] || {}; return `<tr><td><i style="display:inline-block;width:10px;height:10px;border-radius:3px;background:${FARBE[t]};margin-right:6px"></i>${t}</td><td>${eur(L.werte[t])}</td><td>${pct(L.anteile[t])}</td><td>${pct(planW[t], 0)}</td><td>${pct(z.izf)}</td><td>${pct(z.izfYtd)}</td><td>${pct(z.izf3)}</td><td>${pct(z.izf5)}</td></tr>`; }).join('')}
       <tr><td><b>Summe</b></td><td><b>${eur(L.wert)}</b></td><td></td><td></td><td></td><td></td><td></td><td></td></tr></table></div>
       <dl class="kv" style="margin-top:12px">
@@ -309,7 +309,7 @@ function toepfeUeberblick(D) {
         <dt>Prognose ${Kern.uebergabeJahr(plan)}</dt><dd>${pct(D.prog.untergrenze.einkommen)} / ${pct(D.prog.ziel.einkommen)} ${tag(imKorridor(D.prog.ziel.einkommen, plan.einkommenKorridor), 'Korridor ' + pct(plan.einkommenKorridor[0], 0) + '–' + pct(plan.einkommenKorridor[1], 0))}</dd>
         <dt>Einzelaktien-Anteil</dt><dd>${pct(L.anteile.Dividendenaktien)} ${schwelle() ? tag(null, (L.anteile.Dividendenaktien < schwelle().wert ? 'unter ' : 'ab ') + pct(schwelle().wert, 0)) : ''}</dd>
       </dl>
-      <p class="muted">IZF seit Kauf, 3 J. und 5 J. sind Jahresrenditen (p.a.). YTD ist die geldgewichtete Rendite seit dem letzten Stichtag des Vorjahres, nicht hochgerechnet; sie erscheint ab dem ersten Jahres-Stichtag. Die IZF der Dividenden-Töpfe ist wegen der kurzen Haltedauer noch wenig aussagekräftig.</p></div>`;
+      <p class="muted">Alle IZF-Werte sind Jahresrenditen (p.a.), YTD wie in Parqet auf ein Jahr hochgerechnet; zu Jahresbeginn schwankt er daher stark. YTD erscheint ab dem ersten Jahres-Stichtag. Die IZF der Dividenden-Töpfe ist wegen der kurzen Haltedauer noch wenig aussagekräftig.</p></div>`;
 }
 
 function dividenden(D) {
@@ -483,7 +483,7 @@ function stichtagAusBestand(b) {
   frueherV.filter(z => z.datum <= vjEnde).forEach(z => basisV[z.block] = z);
   const verlauf = Kern.TOEPFE.map(t => {
     const ps = positionen.filter(p => p.block === t), wert = ps.reduce((x, p) => x + p.wert, 0), div = ps.reduce((x, p) => x + (p.dividende || 0), 0), lv = letztV[t] || {};
-    const bv = basisV[t], izfYtd = bv ? Kern.izfZeitraum({ datum: bv.datum, wert: bv.wert }, cf[t], { datum: tag, wert }) : null;
+    const bv = basisV[t], izfYtd = bv ? Kern.izfZeitraum({ datum: bv.datum, wert: bv.wert }, cf[t], { datum: tag, wert }, { proJahr: true }) : null;
     return { datum: tag, block: t, wert, anteil: summe ? wert / summe : 0, divRendite: wert ? div / wert : null, dividenden: div, divWachstum: lv.divWachstum != null ? lv.divWachstum : null,
       izf: izf(cf[t], wert), izfYtd, izf3: lv.izf3 != null ? lv.izf3 : null, izf5: lv.izf5 != null ? lv.izf5 : null, bemerkung: 'Parqet-Abruf (App)' };
   });

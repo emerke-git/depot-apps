@@ -275,13 +275,14 @@
     return (lo + hi) / 2;
   }
 
-  // Rendite eines Zeitraums (z. B. seit Jahresbeginn), geldgewichtet und nicht annualisiert:
+  // Rendite eines Zeitraums (z. B. seit Jahresbeginn), geldgewichtet; opts.proJahr: als IZF p.a. hochgerechnet (wie Parqet), sonst für den Zeitraum:
   // Startwert als Kauf am Startdatum, Zahlungsströme dazwischen (Kauf negativ, Verkauf/Dividende positiv), Endwert am Enddatum.
-  function izfZeitraum(start, zahlungen, ende) {
+  function izfZeitraum(start, zahlungen, ende, opts) {
     if (!start || !ende || !(start.wert > 0) || ende.wert == null || ende.datum <= start.datum) return null;
     const z = [{ datum: start.datum, betrag: -start.wert }].concat((zahlungen || []).filter(x => x.datum > start.datum && x.datum <= ende.datum), [{ datum: ende.datum, betrag: ende.wert }])
       .sort((a, b) => a.datum < b.datum ? -1 : a.datum > b.datum ? 1 : 0);
     const r = xirr(z); if (r == null) return null;
+    if (opts && opts.proJahr) return r;
     const jahre = (d(ende.datum) - d(start.datum)) / 864e5 / 365;
     return Math.pow(1 + r, jahre) - 1;
   }
