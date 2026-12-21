@@ -376,6 +376,13 @@
         if (e.von && z[e.von]) { z[e.von].ereignisse -= b; z[e.von].verzinst -= b * anteil; z[e.von].details.push([t, -b, false, m]); }
         if (e.nach && z[e.nach]) { z[e.nach].ereignisse += b; z[e.nach].verzinst += b * anteil; z[e.nach].details.push([t, b, false, m]); }
       });
+      // Kapitalentnahme: Einnahme-Positionen mit Quellkonto werden monatlich vom Konto abgezogen (anteilig verzinst)
+      const jq = d.jahre[y] && d.jahre[y].ist ? 'ist' : 'plan';
+      d.positionen.forEach(p => {
+        const g = gruppe(d, p.gruppe); if (!p.quelle || !z[p.quelle] || !g || g.richtung !== 'ein') return;
+        const v = wertAus(d, p, y, jq); if (!istZahl(v) || !v) return;
+        z[p.quelle].ereignisse -= v; z[p.quelle].verzinst -= v * 6.5 / 12; z[p.quelle].details.push(['Entnahme: ' + p.name, -v, false, 'monatlich']);
+      });
       if (V.ueberschussKonto && z[V.ueberschussKonto]) {
         const j = d.jahre[y], u = jahresSumme(d, y, j && j.ist ? 'ist' : 'plan');
         if (u.vollstaendig) { const w = r2(12 * Math.max(0, u.uebrigMonat - (d.einstellungen.giroReserve || 0))); z[V.ueberschussKonto].ueberschuss = w; }
@@ -560,6 +567,8 @@
     idsAngleichen(alt, neu);
     const d = JSON.parse(JSON.stringify(alt));
     d.gruppen = neu.gruppen; d.positionen = neu.positionen; d.protokolle = neu.protokolle;
+    // In der App gesetzte Quellkonten (Kapitalentnahme) bleiben erhalten
+    d.positionen.forEach(p => { const a = alt.positionen.find(x => x.id === p.id); if (a && a.quelle && !p.quelle) p.quelle = a.quelle; });
     d.einstellungen.inflation = Object.assign({}, alt.einstellungen.inflation, neu.einstellungen.inflation);
     d.einstellungen.jahre = { von: Math.min(alt.einstellungen.jahre.von || 9999, neu.einstellungen.jahre.von), bis: Math.max(alt.einstellungen.jahre.bis || 0, neu.einstellungen.jahre.bis) };
     PROTOKOLLE.forEach(a => { d.zuordnung[a] = Object.assign({}, neu.zuordnung[a], alt.zuordnung[a]); Object.keys(d.zuordnung[a]).forEach(k => { if (!position(d, d.zuordnung[a][k])) delete d.zuordnung[a][k]; }); });
