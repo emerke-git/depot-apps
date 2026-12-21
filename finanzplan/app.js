@@ -245,7 +245,7 @@ function editor(id) {
       ${jahre.map(y => `<tr><td class="l">${y}${d.jahre[y] && d.jahre[y].status === 'abgeschlossen' ? ' <span class="klein">abgeschl.</span>' : ''}</td><td><input data-ed="wert" data-jahr="${y}" inputmode="decimal" value="${edWert(Kern.wert(p, y))}"></td><td class="l klein" data-ed-anders="${y}">${edAnders(Kern.wert(p, y))}</td>${mitText ? `<td class="l klein">${esc(p.textwerte[y] || '')}</td>` : ''}</tr>`).join('')}
     </table></div>
     <p class="klein">Leeres Feld = kein Wert in diesem Jahr. Abgeschlossene Jahre behalten ihr Ist, hier änderst du nur den Plan. Änderungen gelten erst mit „Speichern“, das X oben rechts verwirft sie.</p>
-    <div class="btns" style="margin-top:12px"><button class="b" data-aktion="ed-speichern">Speichern</button><button class="b sec" data-aktion="dialog-zu">Abbrechen</button><button class="b sec" data-aktion="ed-loeschen">Position löschen</button></div>`);
+    <div class="btns" style="margin-top:12px"><button class="b" data-aktion="ed-speichern">Speichern</button><button class="b sec" data-aktion="dialog-zu">Abbrechen</button></div><details class="mehr"><summary>Mehr</summary><div class="btns"><button class="b sec gefahr" data-aktion="ed-loeschen">Position löschen</button></div></details>`);
 }
 function editorFeld(el) {
   const p = Kern.position(d, editorId); if (!p) return;
@@ -351,7 +351,7 @@ function ereignisEditor(id) {
     <label class="f"><span>Monat (leer = zum Jahresende, ohne Zins/Rendite im Jahr)</span><select data-ev="monat"><option value="">Jahresende</option>${MONATE.map((n, i) => `<option value="${i + 1}"${e.monat === i + 1 ? ' selected' : ''}>${n}</option>`).join('')}</select></label>
     <label class="check"><input type="checkbox" data-ev="ganz"${e.ganz ? ' checked' : ''}> ganzer Stand des Von-Kontos</label>
     ${e.ganz ? `<label class="f"><span>Stand vom Ende des Jahres (leer = Vorjahr)</span><input data-ev="standJahr" inputmode="numeric" placeholder="${e.jahr - 1}" value="${e.standJahr || ''}"></label>` : `<label class="f"><span>Betrag €</span><input data-ev="betrag" inputmode="decimal" value="${dez(e.betrag)}"></label>`}
-    <div class="btns" style="margin-top:12px"><button class="b" data-aktion="ed-speichern">Speichern</button><button class="b sec" data-aktion="dialog-zu">Abbrechen</button><button class="b sec" data-aktion="ereignis-loeschen">Löschen</button></div>`);
+    <div class="btns" style="margin-top:12px"><button class="b" data-aktion="ed-speichern">Speichern</button><button class="b sec" data-aktion="dialog-zu">Abbrechen</button></div><details class="mehr"><summary>Mehr</summary><div class="btns"><button class="b sec gefahr" data-aktion="ereignis-loeschen">Löschen</button></div></details>`);
 }
 function ereignisFeld(el) {
   const e = d.vermoegen.ereignisse.find(x => x.id === editorId); if (!e) return;
@@ -374,11 +374,11 @@ function kontoEditor(id) {
     <label class="f"><span>Entwicklung</span><select data-ko="art"><option value="plan"${r.art === 'plan' ? ' selected' : ''}>feste Werte (wie eingetragen)</option><option value="rendite"${r.art === 'rendite' ? ' selected' : ''}>mit Rendite rechnen (Depot)</option><option value="zins"${r.art === 'zins' ? ' selected' : ''}>mit Zins nach Steuer rechnen (Tagesgeld)</option></select></label></div>
     ${r.art === 'rendite' ? `<div class="row2"><label class="f"><span>Eigene Rendite, % (leer = ${pct(d.vermoegen.rendite)} %)</span><input data-ko="rendite" inputmode="decimal" value="${pct(k.rendite)}"></label><label class="f"><span>Faktor auf die Rendite (z. B. 2 für Krypto)</span><input data-ko="faktor" inputmode="decimal" value="${dez(r.faktor == null ? 1 : r.faktor)}"></label></div>` : ''}
     ${r.art === 'zins' ? `<div class="row2"><label class="f"><span>Eigener Zinssatz, % (leer = ${pct(d.vermoegen.zinssatz)} %)</span><input data-ko="satz" inputmode="decimal" value="${pct(r.satz)}"></label><label class="f"><span>Abzug vom Zinssatz, %-Punkte</span><input data-ko="abzug" inputmode="decimal" value="${pct(r.abzug || 0)}"></label><label class="f"><span>Netto nach Steuer, % vom Zins</span><input data-ko="netto" inputmode="decimal" value="${pct(r.netto == null ? 1 : r.netto)}"></label></div><p class="klein">Zins nach Steuer: ${dez(Kern.r2(Kern.kontoSatz(d, k) * 100))} % pro Jahr.</p>` : ''}
-    <div class="scroll"><table><tr><th class="l">Ende</th><th>Planwert</th>${regel ? '<th>Sparrate / Monat</th><th>Rechnung</th>' : ''}<th>Ist</th><th class="l">Notiz</th></tr>
-      ${jahre.map(y => { const i = Kern.kontoIst(d, k, y); return `<tr><td class="l">${y}</td><td><input data-ko="wert" data-jahr="${y}" inputmode="decimal" value="${Kern.wert(k, y) == null ? '' : String(Kern.wert(k, y)).replace('.', ',')}"></td>${regel ? `<td><input data-ko="sparrate" data-jahr="${y}" inputmode="decimal" value="${dez(k.sparrate && k.sparrate[y])}"></td><td>${R && y > R.start ? eur(Kern.kontoPlan(d, k, y)) : ''}</td>` : ''}<td>${i == null ? '' : eur(i)}</td><td class="l"><input data-ko="textwert" data-jahr="${y}" value="${esc((k.textwerte || {})[y] || '')}" style="min-width:12em"></td></tr>`; }).join('')}
+    <div class="scroll"><table><tr><th class="l">Ende</th>${regel ? '<th>Sparrate / Monat</th><th>Soll (berechnet)</th>' : ''}<th>Planwert</th><th>Ist</th><th class="l">Notiz</th></tr>
+      ${jahre.map(y => { const i = Kern.kontoIst(d, k, y); return `<tr><td class="l">${y}</td>${regel ? `<td><input data-ko="sparrate" data-jahr="${y}" inputmode="decimal" value="${dez(k.sparrate && k.sparrate[y])}"></td><td>${R && y > R.start ? eur(Kern.kontoPlan(d, k, y)) : ''}</td>` : ''}<td><input data-ko="wert" data-jahr="${y}" inputmode="decimal" value="${Kern.wert(k, y) == null ? '' : String(Kern.wert(k, y)).replace('.', ',')}"></td><td>${i == null ? '' : eur(i)}</td><td class="l"><input data-ko="textwert" data-jahr="${y}" value="${esc((k.textwerte || {})[y] || '')}" style="min-width:12em"></td></tr>`; }).join('')}
     </table></div>
     <p class="klein">${regel ? `Stände zum 31.12. Die App rechnet ab ${R ? 'Ende ' + R.start : 'dem Startjahr'} selbst. Der Planwert zählt nur im Startjahr als Anfangsstand, solange es dort kein Ist gibt. Spätere Planwerte dienen nur zum Vergleich und dürfen leer bleiben. ` : 'Planwerte zum 31.12., sie sind die Planung für dieses Konto. '}Das Ist trägst du beim Jahresabschluss ein. Änderungen gelten erst mit „Speichern“.</p>
-    <div class="btns" style="margin-top:12px"><button class="b" data-aktion="ed-speichern">Speichern</button><button class="b sec" data-aktion="dialog-zu">Abbrechen</button><button class="b sec" data-aktion="konto-loeschen">Konto löschen</button></div>`);
+    <div class="btns" style="margin-top:12px"><button class="b" data-aktion="ed-speichern">Speichern</button><button class="b sec" data-aktion="dialog-zu">Abbrechen</button></div><details class="mehr"><summary>Mehr</summary><div class="btns"><button class="b sec gefahr" data-aktion="konto-loeschen">Konto löschen</button></div></details>`);
 }
 function kontoFeld(el) {
   const k = Kern.konto(d, editorId); if (!k) return;
@@ -433,7 +433,7 @@ function weitereEditor(id) {
   dialog(`<h2>Beitragspunkte bearbeiten</h2>
     <div class="row2"><label class="f"><span>Text</span><input data-rpw="text" value="${esc(x.text || '')}"></label><label class="f"><span>Punkte</span><input data-rpw="punkte" inputmode="decimal" value="${dez(x.punkte)}"></label></div>
     <label class="f"><span>Kommentar</span><textarea data-rpw="notiz" rows="3">${esc(x.notiz || '')}</textarea></label>
-    <div class="btns" style="margin-top:12px"><button class="b" data-aktion="ed-speichern">Speichern</button><button class="b sec" data-aktion="dialog-zu">Abbrechen</button><button class="b sec" data-aktion="weitere-loeschen">Löschen</button></div>`);
+    <div class="btns" style="margin-top:12px"><button class="b" data-aktion="ed-speichern">Speichern</button><button class="b sec" data-aktion="dialog-zu">Abbrechen</button></div><details class="mehr"><summary>Mehr</summary><div class="btns"><button class="b sec gefahr" data-aktion="weitere-loeschen">Löschen</button></div></details>`);
 }
 function kaufStart(id, sicherung) { editorSicherung = sicherung || { daten: JSON.stringify(d), ungespeichert }; kaufEditor(id); }
 function kaufEditor(id) {
@@ -445,7 +445,7 @@ function kaufEditor(id) {
     <div class="row2">${feld('betrag', 'Betrag €', true)}${feld('punkte', 'Gekaufte Rentenpunkte', true)}</div>
     <div class="row2">${feld('erstattung', 'Steuererstattung €', true)}<label class="f"><span>€ je Punkt</span><input disabled data-rp-preis value="${x.punkte ? nf2.format(x.betrag / x.punkte) : ''}"></label></div>
     <label class="f"><span>Kommentar</span><textarea data-rp="notiz" data-id="${x.id}" rows="3">${esc(x.notiz || '')}</textarea></label>
-    <div class="btns" style="margin-top:12px"><button class="b" data-aktion="ed-speichern">Speichern</button><button class="b sec" data-aktion="dialog-zu">Abbrechen</button><button class="b sec" data-aktion="kauf-loeschen" data-id="${x.id}">Kauf löschen</button></div>`);
+    <div class="btns" style="margin-top:12px"><button class="b" data-aktion="ed-speichern">Speichern</button><button class="b sec" data-aktion="dialog-zu">Abbrechen</button></div><details class="mehr"><summary>Mehr</summary><div class="btns"><button class="b sec gefahr" data-aktion="kauf-loeschen" data-id="${x.id}">Kauf löschen</button></div></details>`);
 }
 function rpFeld(el) {
   const x = d.vermoegen.rentenpunkte.kaeufe.find(k => k.id === el.dataset.id); if (!x) return;
