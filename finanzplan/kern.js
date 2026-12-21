@@ -529,7 +529,15 @@
       (neu.protokolle[a] || []).forEach(e => { if (e.position && pMap[e.position]) e.position = pMap[e.position]; });
     });
     const kAlt = {}; ((alt.vermoegen && alt.vermoegen.konten) || []).forEach(k => kAlt[k.name] = k.id);
-    ((neu.vermoegen && neu.vermoegen.konten) || []).forEach(k => { if (kAlt[k.name]) k.id = kAlt[k.name]; });
+    const kMap = {}, NV = neu.vermoegen;
+    ((NV && NV.konten) || []).forEach(k => { if (kAlt[k.name] && kAlt[k.name] !== k.id) { kMap[k.id] = kAlt[k.name]; k.id = kAlt[k.name]; } });
+    // Verweise auf Konten (Ereignisse, Überschuss, Rentenpunkte) mit umbenennen
+    if (NV && Object.keys(kMap).length) {
+      const um = id => (id && kMap[id]) || id;
+      (NV.ereignisse || []).forEach(e => { e.von = um(e.von); e.nach = um(e.nach); });
+      NV.ueberschussKonto = um(NV.ueberschussKonto);
+      if (NV.rentenpunkte) { NV.rentenpunkte.vonKonto = um(NV.rentenpunkte.vonKonto); NV.rentenpunkte.erstattungKonto = um(NV.rentenpunkte.erstattungKonto); }
+    }
     return pMap;
   }
   // Neuer Plan aus dem Import, bisherige Jahresstände, Einstellungen und eigene Zuordnungen bleiben
