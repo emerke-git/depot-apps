@@ -286,7 +286,11 @@
           const zahl = t.match(/^(\d+(?:\.\d+)?)$/);
           if (zahl) { offen.push({ jahr: sp.jahr, konto: k, betrag: v * +zahl[1] }); return; }
           const z = /^[A-Z]+\d+$/.test(t) ? zerlege(t) : null;
-          if (z && z.r !== k.zeile - 1 && kontoZeile[z.r] && v > 0) ereignisse.push({ id: Kern.neueId('e'), jahr: sp.jahr, von: kontoZeile[z.r].id, nach: k.id, ganz: true, betrag: null, text: kontoZeile[z.r].name + ' → ' + k.name });
+          if (z && z.r !== k.zeile - 1 && kontoZeile[z.r] && v > 0) {
+            const e = { id: Kern.neueId('e'), jahr: sp.jahr, von: kontoZeile[z.r].id, nach: k.id, ganz: true, betrag: null, text: kontoZeile[z.r].name + ' → ' + k.name };
+            const q = spalten.find(x => x.c === z.c); if (q && q.jahr < sp.jahr - 1) e.standJahr = q.jahr; // Stand eines früheren Jahres
+            ereignisse.push(e);
+          }
         });
       });
     });
@@ -296,6 +300,15 @@
       if (genutzt.has(i) || a.betrag >= 0) return;
       const j = offen.findIndex((x, jj) => !genutzt.has(jj) && x.jahr === a.jahr && x.betrag === -a.betrag && x.konto !== a.konto);
       if (j >= 0) { genutzt.add(i); genutzt.add(j); ereignisse.push({ id: Kern.neueId('e'), jahr: a.jahr, von: a.konto.id, nach: offen[j].konto.id, ganz: false, betrag: -a.betrag, text: 'Umbuchung ' + a.konto.name + ' → ' + offen[j].konto.name }); }
+    });
+    // Abgang größer als ein einzelner Zugang im selben Jahr: Umbuchung plus Rest als Abgang (z. B. Steuer)
+    offen.forEach((a, i) => {
+      if (genutzt.has(i) || a.betrag >= 0) return;
+      const kand = offen.map((x, jj) => jj).filter(jj => !genutzt.has(jj) && offen[jj].jahr === a.jahr && offen[jj].betrag > 0 && offen[jj].betrag < -a.betrag && offen[jj].konto !== a.konto);
+      if (kand.length !== 1) return;
+      const j = kand[0], zu = offen[j].betrag, rest = Kern.r2(-a.betrag - zu); genutzt.add(i); genutzt.add(j);
+      ereignisse.push({ id: Kern.neueId('e'), jahr: a.jahr, von: a.konto.id, nach: offen[j].konto.id, ganz: false, betrag: zu, text: 'Umbuchung ' + a.konto.name + ' → ' + offen[j].konto.name });
+      ereignisse.push({ id: Kern.neueId('e'), jahr: a.jahr, von: a.konto.id, nach: null, ganz: false, betrag: rest, text: 'Abgang ' + a.konto.name + ' (z. B. Steuer)' });
     });
     offen.forEach((a, i) => { if (genutzt.has(i)) return; ereignisse.push({ id: Kern.neueId('e'), jahr: a.jahr, von: a.betrag < 0 ? a.konto.id : null, nach: a.betrag > 0 ? a.konto.id : null, ganz: false, betrag: Math.abs(a.betrag), text: (a.betrag < 0 ? 'Abgang ' : 'Zugang ') + a.konto.name }); });
     V.ereignisse = ereignisse.sort((a, c) => a.jahr - c.jahr);

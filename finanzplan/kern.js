@@ -345,6 +345,11 @@
     const bis = Math.max(start, ...vermoegenJahre(d));
     const stand = {}, zerlegung = {}, rp = V.rentenpunkte;
     stand[start] = {}; V.konten.forEach(k => { const i = kontoIst(d, k, start); stand[start][k.id] = i != null ? i : wert(k, start); });
+    // Stand eines Kontos am Ende eines Jahres: gerechnet, sonst Ist, sonst eingetragener Wert
+    const standEnde = (id, yy) => {
+      if (stand[yy] && id in stand[yy]) return stand[yy][id] || 0;
+      const k = konto(d, id); if (!k) return 0; const i = kontoIst(d, k, yy); return (i != null ? i : wert(k, yy)) || 0;
+    };
     for (let y = start + 1; y <= bis; y++) {
       const vorher = stand[y - 1], z = {}, s = {};
       V.konten.forEach(k => { z[k.id] = { anfang: vorher[k.id], rentenpunkte: 0, satz: 0, rendite: 0, sparrate: 0, ueberschuss: 0, ereignisse: 0, details: [] }; });
@@ -353,7 +358,7 @@
         if (rp.erstattungKonto && z[rp.erstattungKonto] && x.erstattung) { z[rp.erstattungKonto].rentenpunkte += x.erstattung; z[rp.erstattungKonto].details.push(['Steuererstattung Rentenpunkte', x.erstattung]); }
       });
       (V.ereignisse || []).filter(e => e.jahr === y).forEach(e => {
-        const b = e.ganz ? (vorher[e.von] || 0) : (e.betrag || 0), t = e.text || 'Ereignis';
+        const b = e.ganz ? standEnde(e.von, istZahl(e.standJahr) && e.standJahr < y ? e.standJahr : y - 1) : (e.betrag || 0), t = e.text || 'Ereignis';
         if (e.von && z[e.von]) { z[e.von].ereignisse -= b; z[e.von].details.push([t, -b]); }
         if (e.nach && z[e.nach]) { z[e.nach].ereignisse += b; z[e.nach].details.push([t, b]); }
       });
