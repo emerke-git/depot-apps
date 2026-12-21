@@ -596,7 +596,8 @@ function renderEinst() {
       <label class="f"><span>Planjahre bis</span><input data-param="bis" inputmode="numeric" value="${e.jahre.bis || ''}"><small>Neue Jahre bleiben leer, bis du sie im Jahresplan füllst.</small></label>
       <label class="f"><span>Markieren ab Abweichung %</span><input data-param="schwelleProzent" inputmode="decimal" value="${String(Kern.r2(e.schwelleProzent * 100)).replace('.', ',')}"></label>
       <label class="f"><span>und ab Abweichung € pro Jahr</span><input data-param="schwelleBetrag" inputmode="decimal" value="${e.schwelleBetrag}"></label></div>
-      <details><summary>Inflation je Jahr</summary><div class="scroll"><table>${jahre.map(y => `<tr><td class="l">${y}</td><td><input data-inflation="${y}" inputmode="decimal" value="${String(Kern.r2(Kern.inflation(d, y) * 100)).replace('.', ',')}"> %</td></tr>`).join('')}</table></div></details></div>
+      <label class="f"><span>Inflation, % pro Jahr (Standard)</span><input data-param="inflationStandard" inputmode="decimal" value="${pct(Kern.istZahl(e.inflationStandard) ? e.inflationStandard : 0.02)}"><small>Gilt für alle Jahre ohne eigenen Wert.</small></label>
+      <details><summary>Abweichende Inflation je Jahr (${Object.keys(e.inflation).filter(y => Kern.istZahl(e.inflation[y])).length})</summary><div class="scroll"><table>${jahre.map(y => `<tr><td class="l">${y}</td><td><input data-inflation="${y}" inputmode="decimal" placeholder="${pct(Kern.inflation(d, 9999))}" value="${Kern.istZahl(e.inflation[y]) ? pct(e.inflation[y]) : ''}"> %</td></tr>`).join('')}</table></div><p class="klein">Leer = Standard.</p></details></div>
     <div class="card"><h2>Vermögensrechnung</h2><div class="row2">
       <label class="f"><span>Rendite pro Jahr (Konten ohne eigene), %</span><input data-vr="rendite" inputmode="decimal" value="${pct(d.vermoegen.rendite)}"></label>
       <label class="f"><span>Zinssatz Tagesgeld vor Steuer, %</span><input data-vr="zinssatz" inputmode="decimal" value="${pct(d.vermoegen.zinssatz)}"></label>
@@ -884,10 +885,12 @@ document.addEventListener('change', ev => {
   if (t.dataset.param) {
     const e = d.einstellungen, v = betrag(t.value); if (v == null || Number.isNaN(v)) return toast('Bitte eine Zahl eingeben.');
     if (t.dataset.param === 'bis') { const b = Math.round(v); if (b < (e.jahre.von || b)) return toast('Liegt vor dem ersten Planjahr.'); e.jahre.bis = b; }
-    else if (t.dataset.param === 'schwelleProzent') e.schwelleProzent = v / 100; else e[t.dataset.param] = v;
+    else if (t.dataset.param === 'schwelleProzent') e.schwelleProzent = v / 100;
+    else if (t.dataset.param === 'inflationStandard') { e.inflationStandard = v / 100; Object.keys(e.inflation).forEach(y => { if (Math.abs(e.inflation[y] - e.inflationStandard) < 1e-9) delete e.inflation[y]; }); }   // gleiche Jahreswerte folgen künftig dem Standard
+    else e[t.dataset.param] = v;
     return geaendert();
   }
-  if (t.dataset.inflation) { const v = betrag(t.value); if (v == null || Number.isNaN(v)) return; d.einstellungen.inflation[t.dataset.inflation] = v / 100; return geaendert(); }
+  if (t.dataset.inflation) { const v = betrag(t.value); if (Number.isNaN(v)) return toast('Bitte eine Zahl eingeben.'); if (v == null) delete d.einstellungen.inflation[t.dataset.inflation]; else d.einstellungen.inflation[t.dataset.inflation] = v / 100; return geaendert(); }
   if (t.dataset.gruppe) { const g = Kern.gruppe(d, t.dataset.gruppe); if (g && Kern.norm(t.value)) { g.name = Kern.norm(t.value); geaendert(); } }
 });
 $('btn-einst').addEventListener('click', () => { if (d) zeige('einst'); });

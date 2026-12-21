@@ -14,7 +14,7 @@
   function leer() {
     return {
       app: 'finanzplan', version: VERSION, gespeichert: null,
-      einstellungen: { jahre: { von: null, bis: null }, inflation: {}, ampelGelb: 250, schwelleProzent: 0.1, schwelleBetrag: 300, giroReserve: 350 },
+      einstellungen: { jahre: { von: null, bis: null }, inflation: {}, inflationStandard: 0.02, ampelGelb: 250, schwelleProzent: 0.1, schwelleBetrag: 300, giroReserve: 350 },
       gruppen: [], positionen: [], jahre: {},
       protokolle: { auto: [], gesundheit: [], urlaub: [], km: {} },
       zuordnung: { auto: {}, gesundheit: {}, urlaub: {} },
@@ -105,7 +105,7 @@
     return l;
   }
 
-  function inflation(d, jahr) { const v = d.einstellungen.inflation[jahr]; return istZahl(v) ? v : 0.02; }
+  function inflation(d, jahr) { const e = d.einstellungen, v = e.inflation[jahr]; return istZahl(v) ? v : istZahl(e.inflationStandard) ? e.inflationStandard : 0.02; }
 
   // ---------- Zeilen-Editor: Werte ab einem Jahr setzen ----------
   // art: 'konstant' (alle Folgejahre gleich), 'inflation' (je Jahr mit Inflation), 'prozent' (je Jahr + p)
