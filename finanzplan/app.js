@@ -283,6 +283,7 @@ function standardAbschlussJahr() {
 // ---------- Vermögen ----------
 const pct = v => v == null ? '' : String(Kern.r2(v * 100)).replace('.', ',');
 const punkteText = v => v == null ? '–' : new Intl.NumberFormat('de-DE', { minimumFractionDigits: 4, maximumFractionDigits: 4 }).format(v);
+const MONATE = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
 const kontoName = id => { const k = id && Kern.konto(d, id); return k ? k.name : 'extern'; };
 const kontoWahl = (attr, wert, leerText) => `<select ${attr}><option value="">${leerText}</option>${d.vermoegen.konten.map(k => `<option value="${k.id}"${k.id === wert ? ' selected' : ''}>${esc(k.name)}</option>`).join('')}</select>`;
 const regelText = k => { const r = k.regel || {}; if (r.art === 'rendite') return 'Rendite ' + dez(Kern.r2(Kern.kontoSatz(d, k) * 100)) + ' %'; if (r.art === 'zins') return 'Zins nach Steuer ' + dez(Kern.r2(Kern.kontoSatz(d, k) * 100)) + ' %'; return ''; };
@@ -312,9 +313,9 @@ function renderVermoegen() {
       ${!excel ? `<tr><td class="l klein">Abweichung zu den Excel-Werten</td>${jahre.map(y => { const a = Kern.vermoegenSumme(d, y).summe - Kern.vermoegenSumme(d, y, 'excel').summe; return `<td class="klein">${R && y > R.start && !zu(y) && Math.abs(a) >= 1 ? eur(a) : ''}</td>`; }).join('')}</tr>` : ''}
     </table></div>` : '<p class="muted">Noch keine Konten. Importiere das Finanzen-Excel erneut oder lege ein Konto an.</p>'}
     <div class="btns" style="margin-top:12px"><button class="b sec" data-aktion="konto-neu">+ Konto</button></div></div>
-    ${R ? `<div class="card"><h2>Ereignisse</h2><p class="klein" style="margin-top:0">Umschichtungen, Auszahlungen und Zuflüsse je Jahr. „Ganzer Stand“ überträgt den Stand des Vorjahres oder eines gewählten Jahres. Ohne Gegenkonto fließt Geld von außen zu oder nach außen ab. Ereignisse werden zum Jahresende gebucht, außer sie sind als „zu Jahresbeginn“ markiert.</p>
+    ${R ? `<div class="card"><h2>Ereignisse</h2><p class="klein" style="margin-top:0">Umschichtungen, Auszahlungen und Zuflüsse je Jahr. „Ganzer Stand“ überträgt den Stand des Vorjahres oder eines gewählten Jahres. Ohne Gegenkonto fließt Geld von außen zu oder nach außen ab. Mit Monat wird ein Ereignis zum Monatsanfang gebucht und Zins oder Rendite anteilig gerechnet, ohne Monat zum Jahresende.</p>
       <div class="scroll"><table><tr><th class="l">Jahr</th><th class="l">Ereignis</th><th>Betrag</th></tr>
-      ${ereignisse.map(e => `<tr class="klick" data-aktion="ereignis" data-id="${e.id}"><td class="l">${e.jahr}${e.jahresbeginn ? '<div class="klein muted">Anfang</div>' : ''}</td><td class="l">${esc(e.text || '')}${(() => { const t = e.text || '', namen = [e.von, e.nach].filter(Boolean).map(kontoName); return t && namen.every(n => t.includes(n)) ? '' : `<div class="klein muted">${esc(kontoName(e.von) + ' → ' + kontoName(e.nach))}</div>`; })()}</td><td>${e.ganz ? 'ganzer Stand' + (e.standJahr ? ` (Ende ${e.standJahr})` : '') : eur(e.betrag)}</td></tr>`).join('') || '<tr><td class="l muted" colspan="4">Keine</td></tr>'}
+      ${ereignisse.map(e => `<tr class="klick" data-aktion="ereignis" data-id="${e.id}"><td class="l">${e.jahr}${e.monat ? `<div class="klein muted">${MONATE[e.monat - 1]}</div>` : ''}</td><td class="l">${esc(e.text || '')}${(() => { const t = e.text || '', namen = [e.von, e.nach].filter(Boolean).map(kontoName); return t && namen.every(n => t.includes(n)) ? '' : `<div class="klein muted">${esc(kontoName(e.von) + ' → ' + kontoName(e.nach))}</div>`; })()}</td><td>${e.ganz ? 'ganzer Stand' + (e.standJahr ? ` (Ende ${e.standJahr})` : '') : eur(e.betrag)}</td></tr>`).join('') || '<tr><td class="l muted" colspan="4">Keine</td></tr>'}
       </table></div><div class="btns" style="margin-top:10px"><button class="b sec" data-aktion="ereignis-neu">+ Ereignis</button></div></div>` : ''}`;
 }
 function rechnungAn() {
@@ -330,7 +331,7 @@ function zerlegung(id, y) {
     ${zeile((k.regel.art === 'zins' ? 'Zinsen nach Steuer ' : 'Rendite ') + dez(Kern.r2(z.satz * 100)) + ' %', z.rendite)}
     ${z.sparrate ? zeile('Sparrate (12 × ' + nf2.format(z.sparrate / 12) + ' €)', z.sparrate) : ''}
     ${z.ueberschuss ? zeile('Überschuss aus dem Cashflow', z.ueberschuss) : ''}
-    ${z.details.filter(x => !x[2]).map(x => zeile(esc(x[0]), x[1])).join('')}
+    ${z.details.filter(x => !x[2]).map(x => zeile(esc(x[0]) + (x[3] ? ` <span class="muted">(ab ${MONATE[x[3] - 1]}, ${13 - x[3]} Monate verzinst)</span>` : ''), x[1])).join('')}
     ${zeile('Ende ' + y, R.stand[y][id], true)}
     ${Kern.istZahl(Kern.wert(k, y)) ? zeile('zum Vergleich: Excel-Wert', Kern.wert(k, y)) : ''}
   </table><div class="btns" style="margin-top:12px"><button class="b sec" data-aktion="dialog-zu">Schließen</button></div>`);
@@ -341,7 +342,7 @@ function ereignisEditor(id) {
   dialog(`<h2>Ereignis bearbeiten</h2>
     <div class="row2"><label class="f"><span>Jahr</span><input data-ev="jahr" inputmode="numeric" value="${e.jahr}"></label><label class="f"><span>Text</span><input data-ev="text" value="${esc(e.text || '')}"></label>
     <label class="f"><span>Von Konto</span>${kontoWahl('data-ev="von"', e.von, 'extern (Zufluss von außen)')}</label><label class="f"><span>Nach Konto</span>${kontoWahl('data-ev="nach"', e.nach, 'extern (Abfluss nach außen)')}</label></div>
-    <label class="check"><input type="checkbox" data-ev="jahresbeginn"${e.jahresbeginn ? ' checked' : ''}> zu Jahresbeginn (vor Zins/Rendite und vor dem Rentenpunkte-Kauf)</label>
+    <label class="f"><span>Monat (leer = zum Jahresende, ohne Zins/Rendite im Jahr)</span><select data-ev="monat"><option value="">Jahresende</option>${MONATE.map((n, i) => `<option value="${i + 1}"${e.monat === i + 1 ? ' selected' : ''}>${n}</option>`).join('')}</select></label>
     <label class="check"><input type="checkbox" data-ev="ganz"${e.ganz ? ' checked' : ''}> ganzer Stand des Von-Kontos</label>
     ${e.ganz ? `<label class="f"><span>Stand vom Ende des Jahres (leer = Vorjahr)</span><input data-ev="standJahr" inputmode="numeric" placeholder="${e.jahr - 1}" value="${e.standJahr || ''}"></label>` : `<label class="f"><span>Betrag €</span><input data-ev="betrag" inputmode="decimal" value="${dez(e.betrag)}"></label>`}
     <div class="btns" style="margin-top:12px"><button class="b" data-aktion="ed-speichern">Speichern</button><button class="b sec" data-aktion="dialog-zu">Abbrechen</button><button class="b sec" data-aktion="ereignis-loeschen">Löschen</button></div>`);
@@ -352,7 +353,7 @@ function ereignisFeld(el) {
   if (f === 'text') e.text = Kern.norm(el.value);
   else if (f === 'von' || f === 'nach') e[f] = el.value || null;
   else if (f === 'ganz') { e.ganz = el.checked; return ereignisEditor(editorId); }
-  else if (f === 'jahresbeginn') { if (el.checked) e.jahresbeginn = true; else delete e.jahresbeginn; }
+  else if (f === 'monat') { if (el.value) e.monat = +el.value; else delete e.monat; }
   else if (f === 'standJahr') { const v = el.value.trim() ? Math.round(betrag(el.value)) : null; if (v != null && !(v >= 2000 && v < e.jahr)) return toast('Bitte ein Jahr vor dem Ereignisjahr eingeben.'); if (v == null || v === e.jahr - 1) delete e.standJahr; else e.standJahr = v; }
   else { const v = betrag(el.value); if (Number.isNaN(v) || (f === 'jahr' && !(v >= 2000 && v <= 2100))) return toast('Bitte eine gültige Zahl eingeben.'); e[f] = f === 'jahr' ? Math.round(v) : Kern.r2(Math.abs(v || 0)); }
 }

@@ -352,17 +352,17 @@
     };
     for (let y = start + 1; y <= bis; y++) {
       const vorher = stand[y - 1], z = {}, s = {};
-      V.konten.forEach(k => { z[k.id] = { anfang: vorher[k.id], rentenpunkte: 0, vorab: 0, satz: 0, rendite: 0, sparrate: 0, ueberschuss: 0, ereignisse: 0, details: [] }; });
+      V.konten.forEach(k => { z[k.id] = { anfang: vorher[k.id], rentenpunkte: 0, verzinst: 0, satz: 0, rendite: 0, sparrate: 0, ueberschuss: 0, ereignisse: 0, details: [] }; });
       kaeufeJahr(d, y).forEach(x => {
         if (rp.vonKonto && z[rp.vonKonto] && x.betrag) { z[rp.vonKonto].rentenpunkte -= x.betrag; z[rp.vonKonto].details.push(['Rentenpunkte-Kauf', -x.betrag, true]); }
         if (rp.erstattungKonto && z[rp.erstattungKonto] && x.erstattung) { z[rp.erstattungKonto].rentenpunkte += x.erstattung; z[rp.erstattungKonto].details.push(['Steuererstattung Rentenpunkte', x.erstattung, true]); }
       });
       (V.ereignisse || []).filter(e => e.jahr === y).forEach(e => {
         const b = e.ganz ? standEnde(e.von, istZahl(e.standJahr) && e.standJahr < y ? e.standJahr : y - 1) : (e.betrag || 0), t = e.text || 'Ereignis';
-        // Ereignis zu Jahresbeginn: wird vor der Verzinsung gebucht, sonst danach
-        const f = e.jahresbeginn ? 'vorab' : 'ereignisse', vor = !!e.jahresbeginn;
-        if (e.von && z[e.von]) { z[e.von][f] -= b; z[e.von].details.push([t, -b, vor]); }
-        if (e.nach && z[e.nach]) { z[e.nach][f] += b; z[e.nach].details.push([t, b, vor]); }
+        // Mit Monat: Buchung zum Monatsanfang, Zins/Rendite anteilig für die restlichen Monate. Ohne Monat: zum Jahresende
+        const m = istZahl(e.monat) && e.monat >= 1 && e.monat <= 12 ? e.monat : null, anteil = m ? (13 - m) / 12 : 0;
+        if (e.von && z[e.von]) { z[e.von].ereignisse -= b; z[e.von].verzinst -= b * anteil; z[e.von].details.push([t, -b, false, m]); }
+        if (e.nach && z[e.nach]) { z[e.nach].ereignisse += b; z[e.nach].verzinst += b * anteil; z[e.nach].details.push([t, b, false, m]); }
       });
       if (V.ueberschussKonto && z[V.ueberschussKonto]) {
         const j = d.jahre[y], u = jahresSumme(d, y, j && j.ist ? 'ist' : 'plan');
@@ -372,9 +372,9 @@
         const x = z[k.id];
         if (!regelKonto(k)) { s[k.id] = wert(k, y); x.plan = true; return; }
         const spar = 12 * ((k.sparrate && istZahl(k.sparrate[y])) ? k.sparrate[y] : 0);
-        if (x.anfang == null && !x.rentenpunkte && !x.vorab && !x.ereignisse && !spar && !x.ueberschuss) { s[k.id] = null; return; }
-        const basis = (x.anfang || 0) + x.vorab + x.rentenpunkte;
-        x.satz = kontoSatz(d, k); x.rendite = r2(basis * x.satz); x.sparrate = r2(spar);
+        if (x.anfang == null && !x.rentenpunkte && !x.ereignisse && !spar && !x.ueberschuss) { s[k.id] = null; return; }
+        const basis = (x.anfang || 0) + x.rentenpunkte;
+        x.satz = kontoSatz(d, k); x.rendite = r2((basis + x.verzinst) * x.satz); x.sparrate = r2(spar);
         s[k.id] = r2(basis + x.rendite + x.sparrate + x.ueberschuss + x.ereignisse);
       });
       stand[y] = s; zerlegung[y] = z;
