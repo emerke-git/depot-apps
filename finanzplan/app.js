@@ -235,7 +235,7 @@ function editor(id) {
     <div class="leiste" style="margin-bottom:6px"><span class="klein">Eingabe</span><div class="seg"><button data-aktion="ed-einheit" data-wert="monat"${edEinheit === 'monat' ? ' class="on"' : ''}>pro Monat</button><button data-aktion="ed-einheit" data-wert="jahr"${edEinheit === 'jahr' ? ' class="on"' : ''}>pro Jahr</button></div></div>
     <label class="f"><span>Name</span><input data-ed="name" value="${esc(p.name)}"></label>
     <div class="row2"><label class="f"><span>Gruppe</span><select data-ed="gruppe">${d.gruppen.map(g => `<option value="${g.id}"${g.id === p.gruppe ? ' selected' : ''}>${esc(g.name)}</option>`).join('')}</select></label>
-    <label class="f"><span>Notiz</span><input data-ed="notiz" value="${esc(p.notiz || '')}"></label>
+    <label class="f"><span>Notiz</span><input data-ed="notiz" list="dl-pos-notiz" autocomplete="off" value="${esc(p.notiz || '')}">${vorschlagListe('dl-pos-notiz', d.positionen.map(x => x.notiz))}</label>
     ${(Kern.gruppe(d, p.gruppe) || {}).richtung === 'ein' && d.vermoegen.konten.length ? `<label class="f"><span>Kommt aus Konto (Kapitalentnahme)</span>${kontoWahl('data-ed="quelle"', p.quelle, 'nein, laufende Einnahme')}<small>Der Betrag wird in der Vermögensrechnung monatlich von diesem Konto abgezogen.</small></label>` : ''}
     <label class="f"><span>Prognose aus Protokoll</span><select data-ed="verteilung"><option value="">automatisch</option><option value="laufend"${p.verteilung === 'laufend' ? ' selected' : ''}>laufend hochrechnen (z. B. Tanken)</option><option value="einmalig"${p.verteilung === 'einmalig' ? ' selected' : ''}>einmalig fällig (z. B. Versicherung)</option></select><small>Nur für Positionen, die über ein Protokoll erfasst werden.</small></label></div>
     <div class="card" style="background:var(--bg)"><h2>Ab einem Jahr für alle Folgejahre</h2>
@@ -291,6 +291,8 @@ const pct = v => v == null ? '' : String(Kern.r2(v * 100)).replace('.', ',');
 const pct3 = v => v == null ? '' : String(Math.round(v * 1e5) / 1e3).replace('.', ',');
 const punkteText = v => v == null ? '–' : new Intl.NumberFormat('de-DE', { minimumFractionDigits: 4, maximumFractionDigits: 4 }).format(v);
 const MONATE = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
+// Type-ahead: Vorschläge aus gleichartigen Feldern, häufigste zuerst
+const vorschlagListe = (id, werte) => { const n = {}; werte.forEach(v => { v = (v || '').trim(); if (v) n[v] = (n[v] || 0) + 1; }); return `<datalist id="${id}">${Object.keys(n).sort((a, b) => n[b] - n[a] || a.localeCompare(b)).slice(0, 40).map(v => `<option value="${esc(v)}">`).join('')}</datalist>`; };
 const kontoName = id => { const k = id && Kern.konto(d, id); return k ? k.name : 'extern'; };
 const kontoWahl = (attr, wert, leerText) => `<select ${attr}><option value="">${leerText}</option>${d.vermoegen.konten.map(k => `<option value="${k.id}"${k.id === wert ? ' selected' : ''}>${esc(k.name)}</option>`).join('')}</select>`;
 const regelText = k => { const r = k.regel || {}; if (r.art === 'rendite') return 'Rendite ' + dez(Kern.r2(Kern.kontoSatz(d, k) * 100)) + ' %'; if (r.art === 'zins') return 'Zins nach Steuer ' + dez(Kern.r2(Kern.kontoSatz(d, k) * 100)) + ' %'; return ''; };
@@ -346,7 +348,7 @@ function ereignisStart(id, sicherung) { editorSicherung = sicherung || { daten: 
 function ereignisEditor(id) {
   editorId = id; const e = d.vermoegen.ereignisse.find(x => x.id === id); if (!e) return dialogZu();
   dialog(`<h2>Ereignis bearbeiten</h2>
-    <div class="row2"><label class="f"><span>Jahr</span><input data-ev="jahr" inputmode="numeric" value="${e.jahr}"></label><label class="f"><span>Text</span><input data-ev="text" value="${esc(e.text || '')}"></label>
+    <div class="row2"><label class="f"><span>Jahr</span><input data-ev="jahr" inputmode="numeric" value="${e.jahr}"></label><label class="f"><span>Text</span><input data-ev="text" list="dl-ev" autocomplete="off" value="${esc(e.text || '')}">${vorschlagListe('dl-ev', d.vermoegen.ereignisse.map(x => x.text))}</label>
     <label class="f"><span>Von Konto</span>${kontoWahl('data-ev="von"', e.von, 'extern (Zufluss von außen)')}</label><label class="f"><span>Nach Konto</span>${kontoWahl('data-ev="nach"', e.nach, 'extern (Abfluss nach außen)')}</label></div>
     <label class="f"><span>Monat (leer = zum Jahresende, ohne Zins/Rendite im Jahr)</span><select data-ev="monat"><option value="">Jahresende</option>${MONATE.map((n, i) => `<option value="${i + 1}"${e.monat === i + 1 ? ' selected' : ''}>${n}</option>`).join('')}</select></label>
     <label class="check"><input type="checkbox" data-ev="ganz"${e.ganz ? ' checked' : ''}> ganzer Stand des Von-Kontos</label>
@@ -369,14 +371,14 @@ function kontoEditor(id) {
   const jahre = Kern.vermoegenJahre(d), r = k.regel || { art: 'plan' }, regel = Kern.regelKonto(k), R = Kern.vermoegenRechnung(d);
   dialog(`<h2>Konto bearbeiten</h2>
     <label class="f"><span>Name</span><input data-ko="name" value="${esc(k.name)}"></label>
-    <label class="f"><span>Notiz</span><input data-ko="notiz" value="${esc(k.notiz || '')}"></label>
+    <label class="f"><span>Notiz</span><input data-ko="notiz" list="dl-ko-notiz" autocomplete="off" value="${esc(k.notiz || '')}">${vorschlagListe('dl-ko-notiz', d.vermoegen.konten.map(x => x.notiz))}</label>
     <div class="row2"><label class="check"><input type="checkbox" data-ko="depotwert"${k.depotwert ? ' checked' : ''}> zählt zum Depotwert</label>
     <label class="f"><span>Entwicklung</span><select data-ko="art"><option value="plan"${r.art === 'plan' ? ' selected' : ''}>feste Werte (wie eingetragen)</option><option value="rendite"${r.art === 'rendite' ? ' selected' : ''}>mit Rendite rechnen (Depot)</option><option value="zins"${r.art === 'zins' ? ' selected' : ''}>mit Zins nach Steuer rechnen (Tagesgeld)</option></select></label></div>
     ${r.art === 'rendite' ? `<div class="row2"><label class="f"><span>Eigene Rendite, % (leer = ${pct(d.vermoegen.rendite)} %)</span><input data-ko="rendite" inputmode="decimal" value="${pct(k.rendite)}"></label><label class="f"><span>Faktor auf die Rendite (z. B. 2 für Krypto)</span><input data-ko="faktor" inputmode="decimal" value="${dez(r.faktor == null ? 1 : r.faktor)}"></label></div>` : ''}
     ${r.art === 'zins' ? `<div class="row2"><label class="f"><span>Eigener Zinssatz, % (leer = ${pct(d.vermoegen.zinssatz)} %)</span><input data-ko="satz" inputmode="decimal" value="${pct(r.satz)}"></label><label class="f"><span>Abzug vom Zinssatz, %-Punkte</span><input data-ko="abzug" inputmode="decimal" value="${pct(r.abzug || 0)}"></label><label class="f"><span>Netto nach Steuer, % vom Zins (leer = ${pct3(1 - (d.vermoegen.steuer || 0))} % aus den Einstellungen)</span><input data-ko="netto" inputmode="decimal" value="${r.netto == null ? '' : pct(r.netto)}"></label></div><p class="klein">Zins nach Steuer: ${dez(Kern.r2(Kern.kontoSatz(d, k) * 100))} % pro Jahr.</p>` : ''}
     <div class="scroll"><table><tr><th class="l">Ende</th>${regel ? '<th>Sparrate / Monat</th><th>Soll (berechnet)</th>' : ''}<th>Planwert</th><th>Ist</th><th class="l">Notiz</th></tr>
-      ${jahre.map(y => { const i = Kern.kontoIst(d, k, y); return `<tr><td class="l">${y}</td>${regel ? `<td><input data-ko="sparrate" data-jahr="${y}" inputmode="decimal" value="${dez(k.sparrate && k.sparrate[y])}"></td><td>${R && y > R.start ? eur(Kern.kontoPlan(d, k, y)) : ''}</td>` : ''}<td><input data-ko="wert" data-jahr="${y}" inputmode="decimal" value="${Kern.wert(k, y) == null ? '' : String(Kern.wert(k, y)).replace('.', ',')}"></td><td>${i == null ? '' : eur(i)}</td><td class="l"><input data-ko="textwert" data-jahr="${y}" value="${esc((k.textwerte || {})[y] || '')}" style="min-width:12em"></td></tr>`; }).join('')}
-    </table></div>
+      ${jahre.map(y => { const i = Kern.kontoIst(d, k, y); return `<tr><td class="l">${y}</td>${regel ? `<td><input data-ko="sparrate" data-jahr="${y}" inputmode="decimal" value="${dez(k.sparrate && k.sparrate[y])}"></td><td>${R && y > R.start ? eur(Kern.kontoPlan(d, k, y)) : ''}</td>` : ''}<td><input data-ko="wert" data-jahr="${y}" inputmode="decimal" value="${Kern.wert(k, y) == null ? '' : String(Kern.wert(k, y)).replace('.', ',')}"></td><td>${i == null ? '' : eur(i)}</td><td class="l"><input data-ko="textwert" data-jahr="${y}" list="dl-ko-tw" autocomplete="off" value="${esc((k.textwerte || {})[y] || '')}" style="min-width:12em"></td></tr>`; }).join('')}
+    </table></div>${vorschlagListe('dl-ko-tw', d.vermoegen.konten.flatMap(x => Object.values(x.textwerte || {})))}
     <p class="klein">${regel ? `Stände zum 31.12. Die App rechnet ab ${R ? 'Ende ' + R.start : 'dem Startjahr'} selbst. Der Planwert zählt nur im Startjahr als Anfangsstand, solange es dort kein Ist gibt. Spätere Planwerte dienen nur zum Vergleich und dürfen leer bleiben. ` : 'Planwerte zum 31.12., sie sind die Planung für dieses Konto. '}Das Ist trägst du beim Jahresabschluss ein. Änderungen gelten erst mit „Speichern“.</p>
     <div class="btns" style="margin-top:12px"><button class="b" data-aktion="ed-speichern">Speichern</button><button class="b sec" data-aktion="dialog-zu">Abbrechen</button></div><details class="mehr"><summary>Mehr</summary><div class="btns"><button class="b sec gefahr" data-aktion="konto-loeschen">Konto löschen</button></div></details>`);
 }
@@ -430,7 +432,7 @@ function weitereStart(id, sicherung) { editorSicherung = sicherung || { daten: J
 function weitereEditor(id) {
   editorId = id; const x = (d.vermoegen.rentenpunkte.prognose.weitere || []).find(k => k.id === id); if (!x) return dialogZu();
   dialog(`<h2>Beitragspunkte bearbeiten</h2>
-    <div class="row2"><label class="f"><span>Text</span><input data-rpw="text" value="${esc(x.text || '')}"></label><label class="f"><span>Punkte</span><input data-rpw="punkte" inputmode="decimal" value="${dez(x.punkte)}"></label></div>
+    <div class="row2"><label class="f"><span>Text</span><input data-rpw="text" list="dl-rpw" autocomplete="off" value="${esc(x.text || '')}">${vorschlagListe('dl-rpw', d.vermoegen.rentenpunkte.prognose.weitere.map(w => w.text))}</label><label class="f"><span>Punkte</span><input data-rpw="punkte" inputmode="decimal" value="${dez(x.punkte)}"></label></div>
     <label class="f"><span>Kommentar</span><textarea data-rpw="notiz" rows="3">${esc(x.notiz || '')}</textarea></label>
     <div class="btns" style="margin-top:12px"><button class="b" data-aktion="ed-speichern">Speichern</button><button class="b sec" data-aktion="dialog-zu">Abbrechen</button></div><details class="mehr"><summary>Mehr</summary><div class="btns"><button class="b sec gefahr" data-aktion="weitere-loeschen">Löschen</button></div></details>`);
 }
