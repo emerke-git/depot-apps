@@ -290,12 +290,12 @@ function renderWechsel() {
       if (g.richtung === 'ein') { ein += si; einP += sp; } else { aus += si; ausP += sp; }
       return `<tr class="gr"><td class="l" colspan="4">${esc(g.name)}</td></tr>` + vs.filter(x => x.gruppe === g.id).map(x => {
         const v = ist(x), abw = x.plan != null && v != null && Math.abs(v - x.plan) > 0.005, fort = (ent[x.id] && ent[x.id].fort) || 'nein';
-        return `<tr${x.quelle === 'plan-ohne-eintrag' ? ' class="mark"' : ''}><td class="l">${esc(x.name)}<span class="q">${qText[x.quelle]}${x.quelle === 'protokoll' && x.plan != null ? ' · Plan ' + eur(x.plan) : ''}</span></td><td>${eur(x.plan)}</td>
-          <td><input data-ab="ist" data-id="${x.id}" inputmode="decimal" value="${v == null ? '' : String(v).replace('.', ',')}"></td>
+        return `<tr${x.quelle === 'plan-ohne-eintrag' ? ' class="mark"' : ''}><td class="l">${esc(x.name)}<span class="q">${qText[x.quelle]}${x.quelle === 'protokoll' && x.plan != null ? ' · Plan ' + eur(anz(x.plan)) : ''}</span></td><td>${eur(anz(x.plan))}</td>
+          <td><input data-ab="ist" data-id="${x.id}" inputmode="decimal" value="${eingabeWert(v)}"></td>
           <td>${abw ? `<select data-ab="fort" data-id="${x.id}"><option value="nein"${fort === 'nein' ? ' selected' : ''}>Folgejahre unverändert</option><option value="differenz"${fort === 'differenz' ? ' selected' : ''}>Differenz übernehmen</option><option value="inflation"${fort === 'inflation' ? ' selected' : ''}>ab Ist mit Inflation</option></select>` : ''}</td></tr>`;
-      }).join('') + `<tr class="sum"><td class="l">Summe</td><td>${eur(sp)}</td><td>${eur(si)}</td><td></td></tr>`;
+      }).join('') + `<tr class="sum"><td class="l">Summe</td><td>${eur(anz(sp))}</td><td>${eur(anz(si))}</td><td></td></tr>`;
     }).join('');
-    abschluss = `<p class="klein">Jahreswerte. Ist ist vorbelegt: Protokollsummen, sonst der Plan. Ändere nur, was abweicht. Bei einer Abweichung wählst du, ob die Folgejahre angepasst werden: „Differenz übernehmen“ verschiebt die geplanten Werte um dieselbe Differenz (geplante Sprünge bleiben), „ab Ist mit Inflation“ schreibt sie neu fort. Der Entwurf wird mit der Daten-Datei gespeichert.</p>
+    abschluss = `<div class="leiste">${seg('einheit', [['monat', 'pro Monat'], ['jahr', 'pro Jahr']], ui.einheit)}</div><p class="klein">Werte ${einh()}. Gespeichert werden Jahreswerte. Ist ist vorbelegt: Protokollsummen, sonst der Plan. Ändere nur, was abweicht. Bei einer Abweichung wählst du, ob die Folgejahre angepasst werden: „Differenz übernehmen“ verschiebt die geplanten Werte um dieselbe Differenz (geplante Sprünge bleiben), „ab Ist mit Inflation“ schreibt sie neu fort. Der Entwurf wird mit der Daten-Datei gespeichert.</p>
       <div class="scroll"><table><tr><th class="l">Position</th><th>Plan</th><th>Ist</th><th class="l">Folgejahre</th></tr>${zeilen}
       <tr class="sum"><td class="l">Überschuss pro Monat</td><td>${eur((einP - ausP) / 12)}</td><td>${eur((ein - aus) / 12)}</td><td></td></tr></table></div>
       <div class="btns" style="margin-top:12px"><button class="b" data-aktion="abschliessen">Jahr ${y} abschließen</button><button class="b sec" data-aktion="report" data-jahr="${y}">Report (Zwischenstand)</button><button class="b sec" data-aktion="entwurf-zurueck">Vorschläge neu laden</button></div>`;
@@ -310,11 +310,11 @@ function renderWechsel() {
     const pv = Kern.planungsVergleich(d, py), pj = d.jahre[py] || {};
     const markiert = pv.filter(x => x.markiert).length;
     const liste = ui.nurMarkiert ? pv.filter(x => x.markiert) : pv;
-    planung = `<div class="leiste">${jahrWahl('planung', py, kandidaten)}${seg('nurMarkiert', [['false', 'Alle'], ['true', 'Nur markierte (' + markiert + ')']], ui.nurMarkiert)}</div>
-      <p class="klein">Jahreswerte. Basis ist das ${pv[0] && pv[0].basisArt === 'ist' ? 'Ist' : 'Plan'} ${py - 1}. Markiert: Plan weicht um mehr als ${Math.round(d.einstellungen.schwelleProzent * 100)} % und mehr als ${eur(d.einstellungen.schwelleBetrag)} von der Basis ab. ${jahrStatus(py)}</p>
+    planung = `<div class="leiste">${jahrWahl('planung', py, kandidaten)}${seg('nurMarkiert', [['false', 'Alle'], ['true', 'Nur markierte (' + markiert + ')']], ui.nurMarkiert)}${seg('einheit', [['monat', 'pro Monat'], ['jahr', 'pro Jahr']], ui.einheit)}</div>
+      <p class="klein">Werte ${einh()}. Basis ist das ${pv[0] && pv[0].basisArt === 'ist' ? 'Ist' : 'Plan'} ${py - 1}. Markiert: Plan weicht um mehr als ${Math.round(d.einstellungen.schwelleProzent * 100)} % und mehr als ${eur(d.einstellungen.schwelleBetrag)} von der Basis ab. ${jahrStatus(py)}</p>
       <div class="scroll"><table><tr><th class="l">Position</th><th>Basis ${py - 1}</th><th>+ Inflation</th><th>Plan ${py}</th><th></th></tr>
-      ${d.gruppen.map(g => { const l = liste.filter(x => x.gruppe === g.id); return l.length ? `<tr class="gr"><td class="l" colspan="5">${esc(g.name)}</td></tr>` + l.map(x => `<tr${x.markiert ? ' class="mark"' : ''}><td class="l">${esc(x.name)}${x.grund ? `<span class="q">${esc(x.grund)}</span>` : ''}</td><td>${eur(x.basis)}</td><td>${eur(x.vorschlag)}</td>
-        <td><input data-pl="plan" data-id="${x.id}" inputmode="decimal" value="${x.plan == null ? '' : String(x.plan).replace('.', ',')}"></td>
+      ${d.gruppen.map(g => { const l = liste.filter(x => x.gruppe === g.id); return l.length ? `<tr class="gr"><td class="l" colspan="5">${esc(g.name)}</td></tr>` + l.map(x => `<tr${x.markiert ? ' class="mark"' : ''}><td class="l">${esc(x.name)}${x.grund ? `<span class="q">${esc(x.grund)}</span>` : ''}</td><td>${eur(anz(x.basis))}</td><td>${eur(anz(x.vorschlag))}</td>
+        <td><input data-pl="plan" data-id="${x.id}" inputmode="decimal" value="${eingabeWert(x.plan)}"></td>
         <td>${x.vorschlag != null ? `<button class="b sec" style="padding:4px 8px;font-size:13px" data-aktion="pl-vorschlag" data-id="${x.id}" data-wert="${x.vorschlag}">übernehmen</button>` : ''}</td></tr>`).join('') : ''; }).join('')}
       </table></div>
       <div class="btns" style="margin-top:12px"><button class="b" data-aktion="festschreiben">Plan ${py} festschreiben</button><button class="b sec" data-aktion="neue-position">+ Position</button><button class="b sec" data-aktion="view-plan-jahr" data-jahr="${py}">Alle Jahre der Positionen bearbeiten</button></div>
@@ -580,11 +580,11 @@ document.addEventListener('change', ev => {
   if (t.dataset.ed) return editorFeld(t);
   if (t.dataset.ab) {
     const y = ui.abschlussJahr, ent = entwurf(y), x = ent[t.dataset.id] || (ent[t.dataset.id] = {});
-    if (t.dataset.ab === 'ist') { const v = betrag(t.value); if (Number.isNaN(v)) return toast('Bitte eine Zahl eingeben.'); x.ist = v == null ? null : Kern.r2(v); }
+    if (t.dataset.ab === 'ist') { const v = ausEingabe(t.value); if (Number.isNaN(v)) return toast('Bitte eine Zahl eingeben.'); x.ist = v; }
     else x.fort = t.value;
     return geaendert();
   }
-  if (t.dataset.pl) { const p = Kern.position(d, t.dataset.id), v = betrag(t.value); if (Number.isNaN(v)) return toast('Bitte eine Zahl eingeben.'); if (v == null) delete p.werte[ui.planungJahr]; else p.werte[ui.planungJahr] = Kern.r2(v); return geaendert(); }
+  if (t.dataset.pl) { const p = Kern.position(d, t.dataset.id), v = ausEingabe(t.value); if (Number.isNaN(v)) return toast('Bitte eine Zahl eingeben.'); if (v == null) delete p.werte[ui.planungJahr]; else p.werte[ui.planungJahr] = v; return geaendert(); }
   if (t.dataset.feld && t.dataset.feld.includes('|')) {
     const [, typ, art, k] = t.dataset.feld.match(/^([^|]+)\|([^|]+)\|(.*)$/) || [];
     if (typ === 'zu') { if (t.value) d.zuordnung[art][k] = t.value; else delete d.zuordnung[art][k]; }
