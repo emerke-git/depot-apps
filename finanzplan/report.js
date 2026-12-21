@@ -208,6 +208,14 @@
       const rs = Kern.rentenpunkteSumme(d);
       if (rs.renteMonat != null) { const x = ws.addRow(['Rente pro Monat aus Käufen (Rentenwert ' + String(V.rentenpunkte.rentenwert).replace('.', ',') + ' €)', null, { formula: `D${r.number}*${V.rentenpunkte.rentenwert}` }]); format(x, 3, 3, EUR2); }
     }
+    const e = Kern.rentenpunktePrognose(d);
+    if (e.auskunft != null || e.weitere) {
+      ws.addRow([]);
+      const t = ws.addRow(['Rentenpunkte-Prognose ' + (e.zieljahr ? 'Ende ' + e.zieljahr : 'bei Rentenbeginn')]); t.font = { bold: true, size: 13 };
+      [['Rentenauskunft', e.auskunft], ['+ gekaufte Punkte', e.gekauft], ['+ weitere Beitragspunkte', e.weitere], ['Summe vor Abschlag', e.vorAbschlag], ['Abschlag', -(e.vorAbschlag - e.summe)], ['Rentenpunkte nach Abschlag', e.summe]]
+        .forEach(([n, v], i) => { const r = ws.addRow([n, v]); r.getCell(2).numFmt = '0.0000'; if (i === 3 || i === 5) r.font = { bold: true }; });
+      if (e.renteMonat != null) { const r = ws.addRow(['Bruttorente pro Monat (Rentenwert heute)', e.renteMonat]); format(r, 2, 2, EUR2); }
+    }
   }
 
   async function puffer(ExcelJS, d, jahr) { return erzeugen(ExcelJS, d, jahr).xlsx.writeBuffer(); }

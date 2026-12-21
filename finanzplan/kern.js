@@ -18,7 +18,7 @@
       gruppen: [], positionen: [], jahre: {},
       protokolle: { auto: [], gesundheit: [], urlaub: [], km: {} },
       zuordnung: { auto: {}, gesundheit: {}, urlaub: {} },
-      vermoegen: { konten: [], rendite: 0.06, rentenpunkte: { kaeufe: [], rentenwert: null } },
+      vermoegen: { konten: [], rendite: 0.06, rentenpunkte: { kaeufe: [], rentenwert: null, prognose: { zieljahr: null, auskunft: null, weitere: [], abschlagMonate: 0, abschlagProzent: 0.003 } } },
       importe: []
     };
   }
@@ -36,6 +36,7 @@
     const v = d.vermoegen || {};
     o.vermoegen = Object.assign(leer().vermoegen, v);
     o.vermoegen.rentenpunkte = Object.assign(leer().vermoegen.rentenpunkte, v.rentenpunkte || {});
+    o.vermoegen.rentenpunkte.prognose = Object.assign(leer().vermoegen.rentenpunkte.prognose, (v.rentenpunkte || {}).prognose || {});
     o.vermoegen.konten.forEach(k => { k.werte = k.werte || {}; k.textwerte = k.textwerte || {}; });
     jahreBereich(o);
     return o;
@@ -355,6 +356,16 @@
     rp.kaeufe.filter(x => bis == null || x.jahr <= bis).forEach(x => { betrag += x.betrag || 0; punkte += x.punkte || 0; erstattung += x.erstattung || 0; });
     return { betrag: r2(betrag), punkte: Math.round(punkte * 1e4) / 1e4, erstattung: r2(erstattung), netto: r2(betrag - erstattung), renteMonat: istZahl(rp.rentenwert) ? r2(punkte * rp.rentenwert) : null };
   }
+  // Prognose der Rentenpunkte bei Rentenbeginn: (Auskunft + gekaufte + weitere Beitragspunkte) × (1 − Abschlag)
+  function rentenpunktePrognose(d) {
+    const rp = d.vermoegen.rentenpunkte, pr = rp.prognose, p4 = v => Math.round(v * 1e4) / 1e4;
+    const gekauft = rentenpunkteSumme(d, istZahl(pr.zieljahr) ? pr.zieljahr : null).punkte;
+    const weitere = (pr.weitere || []).reduce((t, x) => t + (istZahl(x.punkte) ? x.punkte : 0), 0);
+    const vor = (pr.auskunft || 0) + gekauft + weitere;
+    const abschlag = Math.min(1, Math.max(0, (pr.abschlagMonate || 0) * (pr.abschlagProzent || 0)));
+    const summe = vor * (1 - abschlag);
+    return { zieljahr: pr.zieljahr, auskunft: pr.auskunft, gekauft, weitere: p4(weitere), vorAbschlag: p4(vor), abschlag, summe: p4(summe), renteMonat: istZahl(rp.rentenwert) ? r2(summe * rp.rentenwert) : null };
+  }
   function vermoegenAbschlussVorschlag(d, jahr) {
     const ent = (d.jahre[jahr] && d.jahre[jahr].entwurfVermoegen) || {};
     const konten = d.vermoegen.konten.map(k => {
@@ -480,6 +491,8 @@
       const ist = alt.vermoegen.rentenpunkte.kaeufe.filter(x => x.ist), istJahre = new Set(ist.map(x => x.jahr));
       d.vermoegen.rentenpunkte.kaeufe = ist.concat(neu.vermoegen.rentenpunkte.kaeufe.filter(x => !istJahre.has(x.jahr))).sort((a, b) => a.jahr - b.jahr);
       if (istZahl(neu.vermoegen.rentenpunkte.rentenwert)) d.vermoegen.rentenpunkte.rentenwert = neu.vermoegen.rentenpunkte.rentenwert;
+      const np = neu.vermoegen.rentenpunkte.prognose;
+      if (np && (istZahl(np.auskunft) || (np.weitere || []).length)) d.vermoegen.rentenpunkte.prognose = np;
     }
     return d;
   }
@@ -512,7 +525,7 @@
     protokollGruppen, autoKennzahlen, abschlussVorschlag, folgejahreAnpassen, jahrAbschliessen, letztesAbgeschlossen, jahrOeffnen, momentaufnahme,
     KATEGORIEN, UNTERARTEN, STATUS, kategorienFuer, vorschlaege, eintragSpeichern, eintragLoeschen,
     monateVergangen, prognose, prognoseSumme, prognoseStandSpeichern, letztePrognose,
-    konto, kontoIst, kontoStand, vermoegenJahre, vermoegenSumme, kontoRendite, kontoFolgejahre, kaeufeJahr, rentenpunkteSumme,
+    konto, kontoIst, kontoStand, vermoegenJahre, vermoegenSumme, kontoRendite, kontoFolgejahre, kaeufeJahr, rentenpunkteSumme, rentenpunktePrognose,
     vermoegenAbschlussVorschlag, vermoegenUebernehmen, kontoAnlegen, kontoLoeschen, kaufSpeichern, kaufLoeschen,
     planungsVergleich, planFestschreiben, positionAnlegen, positionLoeschen, idsAngleichen, planErsetzen, unterschiede
   };
