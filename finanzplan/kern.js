@@ -386,7 +386,8 @@
         const spar = 12 * ((k.sparrate && istZahl(k.sparrate[y])) ? k.sparrate[y] : 0);
         if (x.anfang == null && !x.rentenpunkte && !x.ereignisse && !spar && !x.ueberschuss) { s[k.id] = null; return; }
         const basis = x.anfang || 0;
-        x.satz = kontoSatz(d, k); x.rendite = r2((basis + x.verzinst) * x.satz); x.sparrate = r2(spar);
+        x.satz = kontoSatz(d, k); // Sparrate zum Monatsanfang: im Mittel 6,5 von 12 Monaten verzinst
+        x.rendite = r2((basis + x.verzinst + spar * 6.5 / 12) * x.satz); x.sparrate = r2(spar);
         s[k.id] = r2(basis + x.rentenpunkte + x.rendite + x.sparrate + x.ueberschuss + x.ereignisse);
       });
       stand[y] = s; zerlegung[y] = z;

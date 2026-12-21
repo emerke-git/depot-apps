@@ -329,7 +329,7 @@ function zerlegung(id, y) {
     ${zeile('Anfang (Ende ' + (y - 1) + ')', z.anfang || 0)}
     ${z.details.filter(x => x[2]).map(x => zeile(esc(x[0]) + (x[3] === 'ohne' ? ' <span class="muted">(unverzinst)</span>' : x[3] > 1 ? ` <span class="muted">(${MONATE[x[3] - 1]}, ${x[3] - 1} Monate noch verzinst)</span>` : ''), x[1])).join('')}
     ${zeile((k.regel.art === 'zins' ? 'Zinsen nach Steuer ' : 'Rendite ') + dez(Kern.r2(z.satz * 100)) + ' %', z.rendite)}
-    ${z.sparrate ? zeile('Sparrate (12 × ' + nf2.format(z.sparrate / 12) + ' €)', z.sparrate) : ''}
+    ${z.sparrate ? zeile('Sparrate (12 × ' + nf2.format(z.sparrate / 12) + ' €)' + ' <span class="muted">(zum Monatsanfang, anteilig verzinst)</span>', z.sparrate) : ''}
     ${z.ueberschuss ? zeile('Überschuss aus dem Cashflow', z.ueberschuss) : ''}
     ${z.details.filter(x => !x[2]).map(x => zeile(esc(x[0]) + (x[3] ? ` <span class="muted">(ab ${MONATE[x[3] - 1]}, ${13 - x[3]} Monate verzinst)</span>` : ''), x[1])).join('')}
     ${zeile('Ende ' + y, R.stand[y][id], true)}
