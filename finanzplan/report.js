@@ -169,7 +169,45 @@
     format(ueb, 2, jahre.length + 1, EUR);
     jahre.forEach((y, i) => { const s = Kern.jahresSumme(d, y, 'plan'); ueb.getCell(i + 2).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: AMPEL[Kern.ampel(d, s.vollstaendig ? s.uebrigMonat : null)] } }; });
 
+    vermoegenBlatt(wb, d, jahr);
     return wb;
+  }
+
+  // Vermögen zum 31.12. des Jahres (Plan vom Jahresanfang, Ist, Abweichung), Planjahre und Rentenpunkte
+  function vermoegenBlatt(wb, d, jahr) {
+    const V = d.vermoegen; if (!V || (!V.konten.length && !V.rentenpunkte.kaeufe.length)) return;
+    const ws = wb.addWorksheet('Vermögen', { views: [{ state: 'frozen', ySplit: 2, xSplit: 1 }] });
+    const j = d.jahre[jahr] || {}, istDa = !!j.vermoegen;
+    const jahre = Kern.vermoegenJahre(d).filter(y => y >= jahr && V.konten.some(k => Kern.kontoStand(d, k, y) != null));
+    ws.columns = [{ width: 40 }, { width: 14 }, { width: 14 }, { width: 14 }].concat(jahre.slice(1).map(() => ({ width: 13 })));
+    ws.addRow([`Vermögen zum 31.12.${jahr}${istDa ? '' : ' (noch nicht abgeschlossen: Ist = Plan)'}`]).font = { bold: true, size: 13 };
+    kopfzeile(ws, ['Konto', 'Plan', 'Ist', 'Abweichung'].concat(jahre.slice(1).map(y => 'Plan ' + y)));
+    const von = ws.rowCount + 1;
+    V.konten.forEach(k => {
+      const plan = j.vermoegenPlan && Kern.istZahl(j.vermoegenPlan.werte[k.id]) ? j.vermoegenPlan.werte[k.id] : Kern.wert(k, jahr);
+      const ist = istDa ? Kern.kontoIst(d, k, jahr) : plan;
+      if (plan == null && ist == null && !jahre.slice(1).some(y => Kern.wert(k, y) != null)) return;
+      const r = ws.addRow([k.name + (k.depotwert ? ' (Depot)' : ''), plan, ist]);
+      r.getCell(4).value = { formula: `C${r.number}-B${r.number}` };
+      jahre.slice(1).forEach((y, i) => { r.getCell(5 + i).value = Kern.wert(k, y); });
+      format(r, 2, 4 + jahre.length, EUR);
+    });
+    const bis = ws.rowCount;
+    const sr = ws.addRow(['Summe']); sr.font = { bold: true };
+    for (let c = 2; c <= 3 + jahre.length; c++) { const L = spalte(c - 1); sr.getCell(c).value = { formula: `SUM(${L}${von}:${L}${bis})` }; sr.getCell(c).fill = SUMME; }
+    sr.getCell(1).fill = SUMME; format(sr, 2, 4 + jahre.length, EUR);
+    const kaeufe = V.rentenpunkte.kaeufe;
+    if (kaeufe.length) {
+      ws.addRow([]);
+      const t = ws.addRow(['Rentenpunkte']); t.font = { bold: true, size: 13 };
+      kopfzeile(ws, ['Kauf', 'Jahr', 'Betrag', 'Punkte', 'Steuererstattung', 'Status']);
+      const rv = ws.rowCount + 1;
+      kaeufe.forEach(x => { const r = ws.addRow([x.text || '', x.jahr, x.betrag, x.punkte, x.erstattung, x.ist ? 'Ist' : 'Plan']); format(r, 3, 3, EUR); r.getCell(4).numFmt = '0.0000'; format(r, 5, 5, EUR); if (x.jahr === jahr) r.font = { bold: true }; });
+      const rb = ws.rowCount;
+      const r = ws.addRow(['Summe', null, { formula: `SUM(C${rv}:C${rb})` }, { formula: `SUM(D${rv}:D${rb})` }, { formula: `SUM(E${rv}:E${rb})` }]); r.font = { bold: true }; format(r, 3, 3, EUR); r.getCell(4).numFmt = '0.0000'; format(r, 5, 5, EUR);
+      const rs = Kern.rentenpunkteSumme(d);
+      if (rs.renteMonat != null) { const x = ws.addRow(['Rente pro Monat aus Käufen (Rentenwert ' + String(V.rentenpunkte.rentenwert).replace('.', ',') + ' €)', null, { formula: `D${r.number}*${V.rentenpunkte.rentenwert}` }]); format(x, 3, 3, EUR2); }
+    }
   }
 
   async function puffer(ExcelJS, d, jahr) { return erzeugen(ExcelJS, d, jahr).xlsx.writeBuffer(); }

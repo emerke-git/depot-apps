@@ -155,6 +155,108 @@
     return false;
   }
 
+  // ---------- Vermögen ----------
+  // Block über einer Zeile „Summe“ mit SUMME(X2:X19): Konten als Zeilen. Spalten mit Stichtag 1. Januar
+  // (Datum oder Text wie „1 Jan 25“) sind der Stand zum 31.12. des Vorjahres. Andere Stichtage werden übersprungen.
+  function stichtagJahr(x, XLSX) {
+    if (x instanceof Date) { const iso = isoDatum(x, XLSX); return iso && iso.slice(5) === '01-01' && +iso.slice(0, 4) > 1990 ? +iso.slice(0, 4) - 1 : null; }
+    if (typeof x === 'number' && x > 20000 && x < 80000) { const p = XLSX.SSF.parse_date_code(x); return p && p.m === 1 && p.d === 1 ? p.y - 1 : null; }
+    const t = text(x).toLowerCase(), m = t.match(/\b1\.?\s*jan\w*\s*(\d{2}|\d{4})\b/);
+    if (m && !/prognose|soll|ziel/.test(t)) return (m[1].length === 2 ? 2000 + +m[1] : +m[1]) - 1;
+    return null;
+  }
+  function vermoegen(d, b, bericht, XLSX) {
+    let summe = null;
+    for (let r = 0; r <= b.maxR && !summe; r++) {
+      if (text(b.v(r, 0)).toLowerCase() !== 'summe') continue;
+      for (let c = 1; c <= b.maxC; c++) { const m = (b.f(r, c) || '').match(/^SUM\(\$?([A-Z]+)\$?(\d+):\$?([A-Z]+)\$?(\d+)\)$/i); if (m && spalteNr(m[1]) === c) { summe = { r, von: +m[2] - 1, bis: +m[4] - 1 }; break; } }
+    }
+    if (!summe) { bericht.hinweise.push('Kein Vermögensblock (Zeile „Summe“) gefunden.'); return; }
+    const kopfR = summe.von - 1;
+    const spalten = [], uebersprungen = [];
+    for (let c = 1; c <= b.maxC; c++) {
+      const x = b.v(kopfR, c); if (x == null || x === '') continue;
+      const y = stichtagJahr(x, XLSX);
+      const alt = x instanceof Date ? (() => { const i = isoDatum(x, XLSX); return i ? { y: +i.slice(0, 4), m: +i.slice(5, 7), d: +i.slice(8, 10) } : null; })() : typeof x === 'number' && x > 0 && x <= 20000 ? XLSX.SSF.parse_date_code(x) : null;
+      if (y == null && alt && alt.y < 1990) { const pd = alt; if (pd.m === 1 && pd.d === 1) bericht.warnungen.push(`Vermögen: Kopfzeile Spalte ${XLSX.utils.encode_col(c)} hat das Datum 1.1.${pd.y}, vermutlich ist ${pd.y + 100} gemeint. Spalte übersprungen, bitte im Excel korrigieren.`); }
+      if (y != null && spalten.some(s => s.jahr === y)) bericht.warnungen.push(`Vermögen: Stichtag 1.1.${y + 1} steht doppelt in der Kopfzeile (Spalte ${XLSX.utils.encode_col(c)}), zweite Spalte übersprungen. Bitte Kopfzeile prüfen.`);
+      else if (y != null) spalten.push({ c, jahr: y }); else if (c > 1) uebersprungen.push(b.zelle(kopfR, c).w || text(x));
+    }
+    if (!spalten.length) { bericht.hinweise.push('Vermögensblock ohne Spalten zum 1. Januar, nicht importiert.'); return; }
+    // Zeilen bis vor „Summe“; Konten ohne einen Wert in den Stichtagsspalten werden nicht übernommen
+    const konten = [], ohne = [];
+    for (let r = summe.von; r < summe.r; r++) {
+      const name = text(b.v(r, 0)); if (!name) continue;
+      const w = zeilenWerte(b, r, spalten, 1);
+      if (!Object.keys(w.werte).length) { ohne.push(name); continue; }
+      konten.push({ id: Kern.neueId('k'), name, notiz: text(b.v(r, 1)), depotwert: false, werte: w.werte, textwerte: w.textwerte, zeile: r + 1 });
+    }
+    // Depotwert: Zeile direkt unter „Summe“ mit SUMME(einzelne Zellen), letzte Stichtagsspalte
+    const dz = summe.r + 1;
+    if (/depot/i.test(text(b.v(dz, 0)))) {
+      for (let i = spalten.length - 1; i >= 0; i--) {
+        const fo = b.f(dz, spalten[i].c); if (!fo) continue;
+        const zeilen = (fo.match(/\$?[A-Z]+\$?\d+/gi) || []).map(z => +z.replace(/[^0-9]/g, ''));
+        konten.forEach(k => { k.depotwert = zeilen.includes(k.zeile); });
+        break;
+      }
+    }
+    d.vermoegen.konten = konten;
+    // Kontrolle gegen die Excel-Summe (nur Zeilen im Summenbereich)
+    const kontrolle = spalten.map(s => {
+      const excel = b.v(summe.r, s.c); const fo = (b.f(summe.r, s.c) || '').match(/(\d+):\$?[A-Z]+\$?(\d+)/);
+      const bis = fo ? +fo[2] : summe.bis + 1;
+      const app = konten.filter(k => k.zeile <= bis).reduce((t, k) => t + (k.werte[s.jahr] || 0), 0);
+      return { jahr: s.jahr, excel: typeof excel === 'number' ? Kern.r2(excel) : null, app: Kern.r2(app) };
+    });
+    const ab = kontrolle.filter(k => k.excel != null && Math.abs(k.excel - k.app) > 2);
+    if (ab.length) bericht.warnungen.push(`Vermögen: Summe weicht in ${ab.map(k => 'Ende ' + k.jahr).join(', ')} vom Excel ab.`);
+    bericht.hinweise.push(`Vermögen: ${konten.length} Konten, Stand zum Jahresende ${spalten[0].jahr} bis ${spalten[spalten.length - 1].jahr}${ab.length ? '' : ', Summen stimmen mit dem Excel überein'}.`);
+    if (ohne.length) bericht.hinweise.push('Vermögen ohne Werte zum Jahresende (nicht übernommen): ' + ohne.join(', ') + '.');
+    if (uebersprungen.length) bericht.hinweise.push('Vermögen: Spalten ohne Stichtag 1. Januar übersprungen: ' + uebersprungen.map(x => '„' + x + '“').join(', ') + '.');
+    const texte = konten.filter(k => Object.keys(k.textwerte).length);
+    if (texte.length) bericht.hinweise.push('Vermögen mit Textwerten (als Notiz übernommen): ' + texte.map(k => k.name).join(', ') + '.');
+    konten.forEach(k => delete k.zeile);
+    rendite(d, b);
+    rentenpunkte(d, b, bericht, XLSX);
+  }
+  // Rendite: Zelle mit „Rendite …“ und daneben ein Prozentwert
+  function rendite(d, b) {
+    for (let r = 0; r <= b.maxR; r++) for (let c = 0; c <= b.maxC; c++) {
+      if (!/^rendite/i.test(text(b.v(r, c)))) continue;
+      for (let cc = c + 1; cc <= Math.min(b.maxC, c + 3); cc++) { const x = b.v(r, cc); if (typeof x === 'number' && x > -0.5 && x < 0.5) { d.vermoegen.rendite = x; return; } }
+    }
+  }
+  // Rentenpunkte: Kopf „Kauf von Rentenpunkten | Betrag | … Rentenpunkte | … Rückerstattung“, darunter je Zeile ein Kauf
+  function rentenpunkte(d, b, bericht, XLSX) {
+    for (let r = 0; r <= b.maxR; r++) {
+      if (!/rentenpunkt/i.test(text(b.v(r, 0))) || !/betrag/i.test(text(b.v(r, 1)))) continue;
+      const sp = { betrag: 1, punkte: null, erstattung: null };
+      for (let c = 2; c <= Math.min(b.maxC, 6); c++) { const t = text(b.v(r, c)); if (/punkte/i.test(t) && sp.punkte == null) sp.punkte = c; else if (/erstatt/i.test(t) && sp.erstattung == null) sp.erstattung = c; }
+      const kaeufe = [];
+      for (let rr = r + 1; rr <= Math.min(b.maxR, r + 40); rr++) {
+        if (/^SUM\(/i.test(b.f(rr, 1) || '')) break;
+        const a = b.v(rr, 0), betrag = zahl(b.v(rr, 1));
+        let jahr = null, label = '';
+        const iso = isoDatum(a, XLSX);
+        if (iso) { jahr = +iso.slice(0, 4); label = iso.slice(8, 10) + '.' + iso.slice(5, 7) + '.' + iso.slice(0, 4); }
+        else { label = text(a); const m = label.match(/(\d{1,2})\.(\d{1,2})\.(\d{4}|\d{2})\b/); if (m) jahr = m[3].length === 2 ? 2000 + +m[3] : +m[3]; }
+        if (!label && betrag == null) continue;
+        if (jahr == null) { if (label || betrag) bericht.hinweise.push(`Rentenpunkte, Zeile ${rr + 1}: kein Jahr erkennbar, nicht übernommen.`); continue; }
+        const notiz = []; for (let c = 2; c <= Math.min(b.maxC, 6); c++) if (c !== sp.punkte && c !== sp.erstattung) { const t = text(b.v(rr, c)); if (t) notiz.push(t); }
+        kaeufe.push({ id: Kern.neueId('r'), jahr, text: label, betrag: Kern.r2(betrag || 0), punkte: sp.punkte != null ? Math.round((zahl(b.v(rr, sp.punkte)) || 0) * 1e4) / 1e4 : 0, erstattung: sp.erstattung != null ? Kern.r2(zahl(b.v(rr, sp.erstattung)) || 0) : 0, notiz: notiz.join(' · ') });
+      }
+      d.vermoegen.rentenpunkte.kaeufe = kaeufe;
+      // Rentenwert je Punkt: Zelle „Rentenfaktor“ oder „Rentenwert“, rechts daneben die Zahl
+      for (let rr = r; rr <= Math.min(b.maxR, r + 30); rr++) for (let c = 0; c <= Math.min(b.maxC, 6); c++) {
+        if (!/renten(faktor|wert)/i.test(text(b.v(rr, c)))) continue;
+        const x = zahl(b.v(rr, c + 1)); if (x != null && x > 0 && x < 1000) d.vermoegen.rentenpunkte.rentenwert = x;
+      }
+      if (kaeufe.length) bericht.hinweise.push(`Rentenpunkte: ${kaeufe.length} Käufe übernommen${d.vermoegen.rentenpunkte.rentenwert ? '' : ', kein Rentenwert je Punkt gefunden'}.`);
+      return;
+    }
+  }
+
   // ---------- Protokolle ----------
   function kopf(b) {
     for (let r = 0; r <= Math.min(b.maxR, 10); r++) if (text(b.v(r, 0)).toLowerCase() === 'datum') {
@@ -250,7 +352,7 @@
     let plan = null;
     for (const name of wb.SheetNames) {
       const b = blatt(wb.Sheets[name], XLSX);
-      if (!plan && findeUebrig(b)) { plan = name; cashflow(d, b, bericht); if (!inflation(d, b)) bericht.hinweise.push('Keine Inflationszeile gefunden, die App rechnet mit 2 %.'); }
+      if (!plan && findeUebrig(b)) { plan = name; cashflow(d, b, bericht); vermoegen(d, b, bericht, XLSX); if (!inflation(d, b)) bericht.hinweise.push('Keine Inflationszeile gefunden, die App rechnet mit 2 %.'); }
     }
     if (!plan) bericht.fehler.push('Kein Tab mit Cashflow-Block (Zeile „Übrig …“) gefunden.');
     wb.SheetNames.forEach(name => {
