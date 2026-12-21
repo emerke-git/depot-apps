@@ -253,9 +253,41 @@
         const x = zahl(b.v(rr, c + 1)); if (x != null && x > 0 && x < 1000) d.vermoegen.rentenpunkte.rentenwert = x;
       }
       if (kaeufe.length) bericht.hinweise.push(`Rentenpunkte: ${kaeufe.length} Käufe übernommen${d.vermoegen.rentenpunkte.rentenwert ? '' : ', kein Rentenwert je Punkt gefunden'}.`);
+      // Summenzelle der gekauften Punkte und die Formel, die sie für die Prognose nutzt
+      let sr = r + 1; while (sr <= b.maxR && !/^SUM\(/i.test(b.f(sr, 1) || '')) sr++;
+      if (sp.punkte != null && sr <= b.maxR) rentenPrognose(d, b, XLSX.utils.encode_cell({ r: sr, c: sp.punkte }), bericht);
       return;
     }
   }
+
+  // Formel der Form (Auskunft + Summe gekaufte Punkte + a*b + c …) * (1 - Monate * Prozent%)
+  function rentenPrognose(d, b, summenZelle, bericht) {
+    const ref = summenZelle.toUpperCase(), num = '(\\d+(?:\\.\\d+)?)';
+    for (let r = 0; r <= b.maxR; r++) for (let c = 0; c <= b.maxC; c++) {
+      const fo = (b.f(r, c) || '').replace(/\s|\$/g, '').toUpperCase();
+      if (!fo.includes(ref)) continue;
+      const m = fo.match(new RegExp('^\\((.+)\\)\\*\\(1-' + num + '\\*' + num + '(%?)\\)$'));
+      if (!m || /[-/]/.test(m[1])) continue;
+      const pr = { zieljahr: null, auskunft: null, weitere: [], abschlagMonate: +m[2], abschlagProzent: +m[3] / (m[4] ? 100 : 1) };
+      let ok = true;
+      m[1].split('+').forEach(t => {
+        if (t === ref) return;
+        let x;
+        if ((x = t.match(new RegExp('^' + num + '$')))) { if (pr.auskunft == null) pr.auskunft = +x[1]; else pr.weitere.push({ id: Kern.neueId('w'), text: 'Beitragspunkte', punkte: +x[1] }); }
+        else if ((x = t.match(new RegExp('^' + num + '\\*' + num + '$')))) pr.weitere.push({ id: Kern.neueId('w'), text: x[1] + ' × ' + String(+x[2]).replace('.', ','), punkte: Math.round(+x[1] * +x[2] * 1e4) / 1e4 });
+        else ok = false;
+      });
+      if (!ok) continue;
+      // Rentenbeginn aus einer Beschriftung links in der Zeile, z. B. „(1.1.2034)“ → Ende 2033
+      for (let cc = c - 1; cc >= 0 && pr.zieljahr == null; cc--) { const y = text(b.v(r, cc)).match(/1\.1\.(\d{4})/); if (y) pr.zieljahr = +y[1] - 1; }
+      d.vermoegen.rentenpunkte.prognose = pr;
+      const excel = b.v(r, c), app = Kern.rentenpunktePrognose(d).summe;
+      if (typeof excel === 'number' && Math.abs(excel - app) > 0.001) bericht.warnungen.push(`Rentenpunkte-Prognose: Excel ${excel.toFixed(4)}, App ${app.toFixed(4)}.`);
+      else bericht.hinweise.push(`Rentenpunkte-Prognose aus Zelle ${XLSX_ADR(r, c)} übernommen${typeof excel === 'number' ? ', stimmt mit dem Excel überein' : ''}.`);
+      return;
+    }
+  }
+  const XLSX_ADR = (r, c) => { let s = '', n = c + 1; while (n > 0) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s + (r + 1); };
 
   // ---------- Protokolle ----------
   function kopf(b) {

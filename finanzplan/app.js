@@ -323,24 +323,62 @@ function kontoFeld(el) {
 }
 function renderRente() {
   const rp = d.vermoegen.rentenpunkte, s = Kern.rentenpunkteSumme(d), la = Kern.letztesAbgeschlossen(d), si = la ? Kern.rentenpunkteSumme(d, la) : null;
-  const zahlFeld = (x, f) => `<input data-rp="${f}" data-id="${x.id}" inputmode="decimal" value="${x[f] == null ? '' : String(x[f]).replace('.', ',')}">`;
   $('v-plan').innerHTML = `<div class="card">${bereichWahl()}
     <div class="kpis"><div class="kpi"><b>${punkteText(s.punkte)}</b><span>Rentenpunkte gesamt (Plan)</span></div><div class="kpi"><b>${eur(s.renteMonat)}</b><span>Rente pro Monat aus Käufen, Rentenwert heute</span></div><div class="kpi"><b>${eur(s.netto)}</b><span>Einzahlung nach Steuererstattung</span></div></div>
     ${si ? `<p class="klein">Bis Ende ${la} (abgeschlossen): ${punkteText(si.punkte)} Punkte, ${eur(si.renteMonat)} Rente pro Monat.</p>` : ''}
     <div class="row2"><label class="f"><span>Rentenwert je Punkt (€ pro Monat)</span><input data-vr="rentenwert" inputmode="decimal" value="${rp.rentenwert == null ? '' : String(rp.rentenwert).replace('.', ',')}"></label></div></div>
+    ${prognoseRenteHtml()}
     <div class="card"><div class="scroll"><table class="tab-rp"><tr><th class="l">Jahr</th><th class="l">Datum / Text</th><th>Betrag</th><th>Punkte</th><th>€ je Punkt</th><th>Steuererstattung</th><th></th></tr>
-      ${rp.kaeufe.map(x => `<tr${x.ist ? ' class="ist"' : ''}><td class="l">${zahlFeld(x, 'jahr')}</td><td class="l"><input data-rp="text" data-id="${x.id}" value="${esc(x.text || '')}">${x.notiz ? `<span class="q">${esc(x.notiz)}</span>` : ''}</td><td>${zahlFeld(x, 'betrag')}</td><td>${zahlFeld(x, 'punkte')}</td><td>${x.punkte ? eur(x.betrag / x.punkte) : '–'}</td><td>${zahlFeld(x, 'erstattung')}</td><td>${x.ist ? '<span class="tag ok">Ist</span>' : `<button class="b sec" style="padding:4px 8px" data-aktion="kauf-loeschen" data-id="${x.id}" title="Löschen">×</button>`}</td></tr>`).join('')}
+      ${rp.kaeufe.map(x => `<tr class="klick${x.ist ? ' ist' : ''}" data-aktion="kauf" data-id="${x.id}"><td class="l">${x.jahr}</td><td class="l">${esc(x.text || '–')}${x.notiz ? `<span class="q">${esc(x.notiz)}</span>` : ''}</td><td>${eur(x.betrag)}</td><td>${punkteText(x.punkte)}</td><td>${x.punkte ? eur(x.betrag / x.punkte) : '–'}</td><td>${eur(x.erstattung)}</td><td>${x.ist ? '<span class="tag ok">Ist</span>' : '<span class="tag">Plan</span>'}</td></tr>`).join('')}
       <tr class="sum"><td class="l" colspan="2">Summe</td><td>${eur(s.betrag)}</td><td>${punkteText(s.punkte)}</td><td></td><td>${eur(s.erstattung)}</td><td></td></tr>
     </table></div>
-    <p class="klein">Die Steuererstattung steht in dem Jahr, in dem sie ankommt. „Ist“ setzt der Jahresabschluss, das Ist änderst du dort (Wieder öffnen).</p>
+    <p class="klein">Tippe auf eine Zeile, um den Kauf zu bearbeiten. Die Steuererstattung steht in dem Jahr, in dem sie ankommt. „Ist“ setzt der Jahresabschluss.</p>
     <div class="btns" style="margin-top:12px"><button class="b sec" data-aktion="kauf-neu">+ Kauf</button></div></div>`;
+}
+const dez = v => v == null ? '' : String(v).replace('.', ',');
+function prognoseRenteHtml() {
+  const pr = d.vermoegen.rentenpunkte.prognose, e = Kern.rentenpunktePrognose(d);
+  const ende = pr.zieljahr ? 'Ende ' + pr.zieljahr : 'bei Rentenbeginn';
+  return `<div class="card"><h2>Rentenpunkte ${ende}</h2>
+    <div class="kpis"><div class="kpi"><b>${punkteText(e.summe)}</b><span>Rentenpunkte nach Abschlag</span></div><div class="kpi"><b>${eur(e.renteMonat)}</b><span>Bruttorente pro Monat, Rentenwert heute</span></div></div>
+    <div class="row2"><label class="f"><span>Rentenbeginn nach Ende Jahr</span><input data-rpp="zieljahr" inputmode="numeric" value="${pr.zieljahr || ''}"></label>
+    <label class="f"><span>Punkte laut Rentenauskunft</span><input data-rpp="auskunft" inputmode="decimal" value="${dez(pr.auskunft)}"></label></div>
+    <div class="scroll"><table><tr><th class="l">Weitere Beitragspunkte bis Rentenbeginn</th><th>Punkte</th></tr>
+      ${(pr.weitere || []).map(x => `<tr class="klick" data-aktion="weitere" data-id="${x.id}"><td class="l">${esc(x.text || '–')}${x.notiz ? `<span class="q">${esc(x.notiz)}</span>` : ''}</td><td>${punkteText(x.punkte)}</td></tr>`).join('') || '<tr><td class="l muted" colspan="2">Keine</td></tr>'}
+    </table></div>
+    <div class="btns" style="margin:8px 0 12px"><button class="b sec" data-aktion="weitere-neu">+ Beitragspunkte</button></div>
+    <div class="row2"><label class="f"><span>Abschlag: Monate vor Regelaltersgrenze</span><input data-rpp="abschlagMonate" inputmode="numeric" value="${dez(pr.abschlagMonate)}"></label>
+    <label class="f"><span>Abschlag je Monat, %</span><input data-rpp="abschlagProzent" inputmode="decimal" value="${dez(Kern.r2(pr.abschlagProzent * 1e4) / 100)}"></label></div>
+    <table><tr><td class="l">Rentenauskunft</td><td>${punkteText(e.auskunft)}</td></tr><tr><td class="l">+ gekaufte Punkte${pr.zieljahr ? ' bis ' + pr.zieljahr : ''}</td><td>${punkteText(e.gekauft)}</td></tr><tr><td class="l">+ weitere Beitragspunkte</td><td>${punkteText(e.weitere)}</td></tr>
+      <tr class="sum"><td class="l">Summe vor Abschlag</td><td>${punkteText(e.vorAbschlag)}</td></tr><tr><td class="l">− Abschlag ${dez(Kern.r2(e.abschlag * 100))} %</td><td>${punkteText(e.vorAbschlag - e.summe)}</td></tr>
+      <tr class="sum"><td class="l">Rentenpunkte ${ende}</td><td>${punkteText(e.summe)}</td></tr></table></div>`;
+}
+function weitereStart(id, sicherung) { editorSicherung = sicherung || { daten: JSON.stringify(d), ungespeichert }; weitereEditor(id); }
+function weitereEditor(id) {
+  editorId = id; const x = (d.vermoegen.rentenpunkte.prognose.weitere || []).find(k => k.id === id); if (!x) return dialogZu();
+  dialog(`<h2>Beitragspunkte bearbeiten</h2>
+    <div class="row2"><label class="f"><span>Text</span><input data-rpw="text" value="${esc(x.text || '')}"></label><label class="f"><span>Punkte</span><input data-rpw="punkte" inputmode="decimal" value="${dez(x.punkte)}"></label></div>
+    <label class="f"><span>Kommentar</span><textarea data-rpw="notiz" rows="3">${esc(x.notiz || '')}</textarea></label>
+    <div class="btns" style="margin-top:12px"><button class="b" data-aktion="ed-speichern">Speichern</button><button class="b sec" data-aktion="dialog-zu">Abbrechen</button><button class="b sec" data-aktion="weitere-loeschen">Löschen</button></div>`);
+}
+function kaufStart(id, sicherung) { editorSicherung = sicherung || { daten: JSON.stringify(d), ungespeichert }; kaufEditor(id); }
+function kaufEditor(id) {
+  editorId = id; const x = d.vermoegen.rentenpunkte.kaeufe.find(k => k.id === id); if (!x) return dialogZu();
+  const feld = (f, label, dezimal) => `<label class="f"><span>${label}</span><input data-rp="${f}" data-id="${x.id}"${dezimal ? ' inputmode="decimal"' : ''} value="${x[f] == null ? '' : esc(dezimal ? String(x[f]).replace('.', ',') : String(x[f]))}"></label>`;
+  dialog(`<h2>Rentenpunkte-Kauf bearbeiten</h2>
+    ${x.ist ? '<p class="hinweis">Ist-Wert aus dem Jahresabschluss. Änderungen hier korrigieren das Ist direkt.</p>' : ''}
+    <div class="row2">${feld('jahr', 'Jahr', true)}${feld('text', 'Datum / Text')}</div>
+    <div class="row2">${feld('betrag', 'Betrag €', true)}${feld('punkte', 'Gekaufte Rentenpunkte', true)}</div>
+    <div class="row2">${feld('erstattung', 'Steuererstattung €', true)}<label class="f"><span>€ je Punkt</span><input disabled data-rp-preis value="${x.punkte ? nf2.format(x.betrag / x.punkte) : ''}"></label></div>
+    <label class="f"><span>Kommentar</span><textarea data-rp="notiz" data-id="${x.id}" rows="3">${esc(x.notiz || '')}</textarea></label>
+    <div class="btns" style="margin-top:12px"><button class="b" data-aktion="ed-speichern">Speichern</button><button class="b sec" data-aktion="dialog-zu">Abbrechen</button><button class="b sec" data-aktion="kauf-loeschen" data-id="${x.id}">Kauf löschen</button></div>`);
 }
 function rpFeld(el) {
   const x = d.vermoegen.rentenpunkte.kaeufe.find(k => k.id === el.dataset.id); if (!x) return;
   const f = el.dataset.rp;
-  if (f === 'text') x.text = Kern.norm(el.value);
+  if (f === 'text' || f === 'notiz') x[f] = Kern.norm(el.value);
   else { const v = betrag(el.value); if (Number.isNaN(v) || (f === 'jahr' && (v == null || v < 2000 || v > 2100))) return toast('Bitte eine gültige Zahl eingeben.'); x[f] = f === 'jahr' ? Math.round(v) : f === 'punkte' ? Math.round((v || 0) * 1e4) / 1e4 : Kern.r2(v || 0); if (f === 'jahr') d.vermoegen.rentenpunkte.kaeufe.sort((a, b) => a.jahr - b.jahr); }
-  geaendert();
+  const pr = $('dialog-inhalt').querySelector('[data-rp-preis]'); if (pr) pr.value = x.punkte ? nf2.format(x.betrag / x.punkte) : '';
 }
 function entwurfV(y) { const j = d.jahre[y] || (d.jahre[y] = {}); return j.entwurfVermoegen || (j.entwurfVermoegen = {}); }
 function vermoegenAbschlussHtml(y) {
@@ -657,8 +695,12 @@ document.addEventListener('click', ev => {
     'konto': () => kontoStart(t.dataset.id),
     'konto-neu': () => { const sich = { daten: JSON.stringify(d), ungespeichert }; const k = Kern.kontoAnlegen(d, 'Neues Konto'); kontoStart(k.id, sich); },
     'konto-loeschen': () => { const k = Kern.konto(d, editorId); if (k && confirm(`„${k.name}“ löschen? Ist-Stände abgeschlossener Jahre bleiben in der Datei, zählen aber nicht mehr.`)) { Kern.kontoLoeschen(d, editorId); editorSicherung = null; dialogZu(); geaendert(); } },
-    'kauf-neu': () => { const l = d.vermoegen.rentenpunkte.kaeufe; Kern.kaufSpeichern(d, { jahr: l.length ? l[l.length - 1].jahr + 1 : aktJahr(), text: '', betrag: 0, punkte: 0 }); geaendert(); },
-    'kauf-loeschen': () => { if (confirm('Kauf löschen?')) { Kern.kaufLoeschen(d, t.dataset.id); geaendert(); } },
+    'kauf': () => kaufStart(t.dataset.id),
+    'weitere': () => weitereStart(t.dataset.id),
+    'weitere-neu': () => { const sich = { daten: JSON.stringify(d), ungespeichert }, pr = d.vermoegen.rentenpunkte.prognose; const x = { id: Kern.neueId('w'), text: 'Beitragspunkte', punkte: 0 }; (pr.weitere = pr.weitere || []).push(x); weitereStart(x.id, sich); },
+    'weitere-loeschen': () => { const pr = d.vermoegen.rentenpunkte.prognose; pr.weitere = pr.weitere.filter(x => x.id !== editorId); editorSicherung = null; dialogZu(); geaendert(); },
+    'kauf-neu': () => { const sich = { daten: JSON.stringify(d), ungespeichert }, l = d.vermoegen.rentenpunkte.kaeufe; const x = Kern.kaufSpeichern(d, { jahr: l.length ? l[l.length - 1].jahr + 1 : aktJahr(), text: '', betrag: 0, punkte: 0 }); kaufStart(x.id, sich); },
+    'kauf-loeschen': () => { if (confirm('Kauf löschen?')) { Kern.kaufLoeschen(d, t.dataset.id); editorSicherung = null; dialogZu(); geaendert(); } },
     'entwurf-zurueck': () => { if (confirm('Deine Eingaben für dieses Jahr verwerfen und die Vorschläge neu laden?')) { const j = d.jahre[ui.abschlussJahr] || {}; delete j.entwurf; delete j.entwurfVermoegen; geaendert(); } },
     'jahr-oeffnen': () => { if (confirm(`Jahr ${ui.abschlussJahr} wieder öffnen? Die Ist-Werte bleiben als Vorbelegung erhalten. Folgejahre, die beim Abschluss angepasst wurden, werden nicht zurückgesetzt.`)) { const j = d.jahre[ui.abschlussJahr]; Kern.jahrOeffnen(d, ui.abschlussJahr); j.entwurf = {}; Object.keys(j.ist.werte).forEach(id => j.entwurf[id] = { ist: j.ist.werte[id] }); delete j.ist; geaendert(); } },
     'festschreiben': () => { const y = ui.planungJahr; const j = d.jahre[y]; if (j && j.planStand && j.planStand.datum && !confirm(`Plan ${y} wurde am ${datum(j.planStand.datum)} schon festgeschrieben. Mit dem aktuellen Stand ersetzen?`)) return; Kern.planFestschreiben(d, y, heute()); geaendert(); toast(`Plan ${y} festgeschrieben`); },
@@ -695,6 +737,17 @@ document.addEventListener('change', ev => {
   if (t.dataset.ed) return editorFeld(t);
   if (t.dataset.ko) return kontoFeld(t);
   if (t.dataset.rp) return rpFeld(t);
+  if (t.dataset.rpw) {
+    const x = (d.vermoegen.rentenpunkte.prognose.weitere || []).find(k => k.id === editorId); if (!x) return;
+    if (t.dataset.rpw === 'punkte') { const v = betrag(t.value); if (Number.isNaN(v)) return toast('Bitte eine Zahl eingeben.'); x.punkte = v == null ? 0 : Math.round(v * 1e4) / 1e4; } else x[t.dataset.rpw] = Kern.norm(t.value);
+    return;
+  }
+  if (t.dataset.rpp) {
+    const pr = d.vermoegen.rentenpunkte.prognose, f = t.dataset.rpp, v = betrag(t.value);
+    if (Number.isNaN(v)) return toast('Bitte eine Zahl eingeben.');
+    pr[f] = f === 'abschlagProzent' ? (v || 0) / 100 : f === 'zieljahr' ? (v ? Math.round(v) : null) : f === 'auskunft' ? v : (v || 0);
+    return geaendert();
+  }
   if (t.dataset.vr) {
     const v = betrag(t.value); if (Number.isNaN(v)) return toast('Bitte eine Zahl eingeben.');
     if (t.dataset.vr === 'rendite') d.vermoegen.rendite = v == null ? 0 : v / 100; else d.vermoegen.rentenpunkte.rentenwert = v;
