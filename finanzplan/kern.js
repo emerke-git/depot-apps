@@ -336,6 +336,12 @@
     return 0;
   }
   const regelKonto = k => k.regel && (k.regel.art === 'rendite' || k.regel.art === 'zins');
+  // Monate der Zahlungen eines Rentenpunkte-Kaufs aus Datumsangaben im Text (nur Daten im Kaufjahr), sonst Januar
+  function kaufMonate(x) {
+    const ms = [], re = /(\d{1,2})\.(\d{1,2})\.(\d{4}|\d{2})(?!\d)/g; let m;
+    while ((m = re.exec(x.text || ''))) { const j = +m[3] < 100 ? 2000 + +m[3] : +m[3], mo = +m[2]; if (j === x.jahr && mo >= 1 && mo <= 12) ms.push(mo); }
+    return ms.length ? ms : [1];
+  }
   function vermoegenRechnung(d) {
     const V = d.vermoegen;
     if (!V.rechnung || !V.rechnung.aktiv || !istZahl(V.rechnung.ab)) return null;
@@ -352,15 +358,23 @@
     };
     for (let y = start + 1; y <= bis; y++) {
       const vorher = stand[y - 1], z = {}, s = {};
-      V.konten.forEach(k => { z[k.id] = { anfang: vorher[k.id], rentenpunkte: 0, satz: 0, rendite: 0, sparrate: 0, ueberschuss: 0, ereignisse: 0, details: [] }; });
+      V.konten.forEach(k => { z[k.id] = { anfang: vorher[k.id], rentenpunkte: 0, verzinst: 0, satz: 0, rendite: 0, sparrate: 0, ueberschuss: 0, ereignisse: 0, details: [] }; });
       kaeufeJahr(d, y).forEach(x => {
-        if (rp.vonKonto && z[rp.vonKonto] && x.betrag) { z[rp.vonKonto].rentenpunkte -= x.betrag; z[rp.vonKonto].details.push(['Rentenpunkte-Kauf', -x.betrag]); }
-        if (rp.erstattungKonto && z[rp.erstattungKonto] && x.erstattung) { z[rp.erstattungKonto].rentenpunkte += x.erstattung; z[rp.erstattungKonto].details.push(['Steuererstattung Rentenpunkte', x.erstattung]); }
+        // Kauf: Monat aus dem Datum im Text, Zins/Rendite fehlt anteilig ab diesem Monat; ohne Datum zum Jahresbeginn.
+        // Steuererstattung: unverzinst
+        if (rp.vonKonto && z[rp.vonKonto] && x.betrag) {
+          const ms = kaufMonate(x), anteil = ms.reduce((s, m) => s + (13 - m) / 12, 0) / ms.length;
+          z[rp.vonKonto].rentenpunkte -= x.betrag; z[rp.vonKonto].verzinst -= x.betrag * anteil;
+          z[rp.vonKonto].details.push(['Rentenpunkte-Kauf', -x.betrag, true, ms.length === 1 ? ms[0] : null]);
+        }
+        if (rp.erstattungKonto && z[rp.erstattungKonto] && x.erstattung) { z[rp.erstattungKonto].rentenpunkte += x.erstattung; z[rp.erstattungKonto].details.push(['Steuererstattung Rentenpunkte', x.erstattung, true, 'ohne']); }
       });
       (V.ereignisse || []).filter(e => e.jahr === y).forEach(e => {
         const b = e.ganz ? standEnde(e.von, istZahl(e.standJahr) && e.standJahr < y ? e.standJahr : y - 1) : (e.betrag || 0), t = e.text || 'Ereignis';
-        if (e.von && z[e.von]) { z[e.von].ereignisse -= b; z[e.von].details.push([t, -b]); }
-        if (e.nach && z[e.nach]) { z[e.nach].ereignisse += b; z[e.nach].details.push([t, b]); }
+        // Mit Monat: Buchung zum Monatsanfang, Zins/Rendite anteilig für die restlichen Monate. Ohne Monat: zum Jahresende
+        const m = istZahl(e.monat) && e.monat >= 1 && e.monat <= 12 ? e.monat : null, anteil = m ? (13 - m) / 12 : 0;
+        if (e.von && z[e.von]) { z[e.von].ereignisse -= b; z[e.von].verzinst -= b * anteil; z[e.von].details.push([t, -b, false, m]); }
+        if (e.nach && z[e.nach]) { z[e.nach].ereignisse += b; z[e.nach].verzinst += b * anteil; z[e.nach].details.push([t, b, false, m]); }
       });
       if (V.ueberschussKonto && z[V.ueberschussKonto]) {
         const j = d.jahre[y], u = jahresSumme(d, y, j && j.ist ? 'ist' : 'plan');
@@ -371,9 +385,10 @@
         if (!regelKonto(k)) { s[k.id] = wert(k, y); x.plan = true; return; }
         const spar = 12 * ((k.sparrate && istZahl(k.sparrate[y])) ? k.sparrate[y] : 0);
         if (x.anfang == null && !x.rentenpunkte && !x.ereignisse && !spar && !x.ueberschuss) { s[k.id] = null; return; }
-        const basis = (x.anfang || 0) + x.rentenpunkte;
-        x.satz = kontoSatz(d, k); x.rendite = r2(basis * x.satz); x.sparrate = r2(spar);
-        s[k.id] = r2(basis + x.rendite + x.sparrate + x.ueberschuss + x.ereignisse);
+        const basis = x.anfang || 0;
+        x.satz = kontoSatz(d, k); // Sparrate zum Monatsanfang: im Mittel 6,5 von 12 Monaten verzinst
+        x.rendite = r2((basis + x.verzinst + spar * 6.5 / 12) * x.satz); x.sparrate = r2(spar);
+        s[k.id] = r2(basis + x.rentenpunkte + x.rendite + x.sparrate + x.ueberschuss + x.ereignisse);
       });
       stand[y] = s; zerlegung[y] = z;
     }
