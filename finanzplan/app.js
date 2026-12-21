@@ -139,7 +139,7 @@ function renderUebersicht() {
   const istJ = !!(d.jahre[y] && d.jahre[y].ist);
   const s = Kern.jahresSumme(d, y, istJ ? 'ist' : 'plan');
   const amp = Kern.ampel(d, s.uebrigMonat);
-  const band = Kern.ampelBand(d, y, 20);
+  const band = Kern.ampelBand(d, Kern.erstesOffenesJahr(d) || y, 20);   // rolliert: ab dem ersten offenen Jahr
   const vj = y - 1, la = Kern.letztesAbgeschlossen(d);
   const schritte = [];
   if (new Date().getMonth() < 11 && jahre.includes(vj) && !(d.jahre[vj] && d.jahre[vj].status === 'abgeschlossen')) schritte.push(`Jahr ${vj} ist noch nicht abgeschlossen.`);
@@ -150,7 +150,7 @@ function renderUebersicht() {
   <div class="card hero"><div class="label">Überschuss pro Monat ${y} (${istJ ? 'Ist' : 'Plan'})</div>
     <div class="ampel"><div class="dot ${amp}"></div><div class="big">${eur(s.uebrigMonat)}</div></div>
     <div class="sub">Einnahmen ${eur(s.ein / 12)} · Ausgaben ${eur(s.aus / 12)} pro Monat · ${jahrStatus(y)}</div></div>
-  <div class="card"><h2>Ampel für die nächsten 20 Jahre</h2>
+  <div class="card"><h2>Ampel für 20 Jahre ab ${band[0].jahr}</h2>
     <div class="band">${band.map(b => `<div class="amp ${b.ampel}" title="${b.jahr}"><b>${String(b.jahr).slice(2)}</b>${b.uebrigMonat == null ? '–' : z(nf0.format(Math.round(b.uebrigMonat)))}</div>`).join('')}</div>
     <p class="klein">Überschuss pro Monat nach Plan. Rot: Verlust, gelb: unter ${eur(d.einstellungen.ampelGelb)}, grün: ab ${eur(d.einstellungen.ampelGelb)}. Grau: keine Planwerte. Ein negativer Überschuss ist nur eine Warnung: eine Tagesgeld-Entnahme planst du selbst als Einnahme.</p></div>
   ${schritte.length ? `<div class="card"><h2>Nächste Schritte</h2><ul class="liste">${schritte.map(t => '<li>' + esc(t) + '</li>').join('')}</ul><div class="btns" style="margin-top:10px"><button class="b" data-aktion="view" data-v="wechsel">Zum Jahreswechsel</button></div></div>` : ''}
@@ -179,7 +179,7 @@ function renderPlan() {
         Kern.positionenVon(d, g.id).filter(p => jahre.some(j => Kern.positionSichtbar(p, j))).map(p => `<tr class="klick" data-aktion="editor" data-id="${p.id}"><td class="l">${esc(p.name)}</td>${jahre.map(j => `<td>${eur(anz(Kern.wert(p, j)))}</td>`).join('')}</tr>`).join('') +
         `<tr class="sum"><td class="l">Summe</td>${jahre.map(j => `<td>${eur(anz(Kern.jahresSumme(d, j, 'plan').gruppen[g.id]))}</td>`).join('')}</tr>`).join('')}
       <tr class="sum"><td class="l">Überschuss pro Monat</td>${jahre.map(j => { const s = Kern.jahresSumme(d, j, 'plan'); return `<td><span class="tag ${{ rot: 'bad', gelb: 'warn', gruen: 'ok' }[Kern.ampel(d, s.uebrigMonat)] || ''}">${eur(s.uebrigMonat)}</span></td>`; }).join('')}</tr>
-    </table></div></div>`;
+    </table></div><div class="btns" style="margin-top:12px"><button class="b sec" data-aktion="neue-position">+ Position</button></div></div>`;
   } else {
     const vj = jahre.includes(y - 1) ? y - 1 : null;
     const sp = mitIst ? ['Plan 1.1.', 'Ist', 'Abweichung'] : ['Plan ' + y, vj ? (d.jahre[vj] && d.jahre[vj].ist ? 'Ist ' : 'Plan ') + vj : 'Vorjahr', 'Änderung'];
