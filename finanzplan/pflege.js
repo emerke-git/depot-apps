@@ -51,7 +51,7 @@
     vm.columns = [{ width: 8 }, { width: 36 }, { width: 10 }, { width: 10 }, { width: 28 }].concat(vj.map(() => ({ width: 12 })));
     kopf(vm, ['ID', 'Konto', 'Depotwert', 'Rendite %', 'Notiz'].concat(vj));
     d.vermoegen.konten.forEach(k => {
-      const r = vm.addRow([k.id, k.name, k.depotwert ? 'ja' : 'nein', Kern.istZahl(k.rendite) ? Kern.r2(k.rendite * 100) : null, k.notiz || ''].concat(vj.map(y => Kern.wert(k, y))));
+      const r = vm.addRow([k.id, k.name, k.depotwert ? 'ja' : 'nein', Kern.istZahl(k.rendite) ? Math.round(k.rendite * 1e8) / 1e6 : null, k.notiz || ''].concat(vj.map(y => Kern.wert(k, y))));
       r.getCell(1).font = { color: GRAU, size: 9 };
       for (let c = 6; c < 6 + vj.length; c++) r.getCell(c).numFmt = '#,##0.00';
     });
