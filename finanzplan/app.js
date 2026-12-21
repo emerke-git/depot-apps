@@ -232,6 +232,7 @@ function editor(id) {
     <label class="f"><span>Name</span><input data-ed="name" value="${esc(p.name)}"></label>
     <div class="row2"><label class="f"><span>Gruppe</span><select data-ed="gruppe">${d.gruppen.map(g => `<option value="${g.id}"${g.id === p.gruppe ? ' selected' : ''}>${esc(g.name)}</option>`).join('')}</select></label>
     <label class="f"><span>Notiz</span><input data-ed="notiz" value="${esc(p.notiz || '')}"></label>
+    ${(Kern.gruppe(d, p.gruppe) || {}).richtung === 'ein' && d.vermoegen.konten.length ? `<label class="f"><span>Kommt aus Konto (Kapitalentnahme)</span>${kontoWahl('data-ed="quelle"', p.quelle, 'nein, laufende Einnahme')}<small>Der Betrag wird in der Vermögensrechnung monatlich von diesem Konto abgezogen.</small></label>` : ''}
     <label class="f"><span>Prognose aus Protokoll</span><select data-ed="verteilung"><option value="">automatisch</option><option value="laufend"${p.verteilung === 'laufend' ? ' selected' : ''}>laufend hochrechnen (z. B. Tanken)</option><option value="einmalig"${p.verteilung === 'einmalig' ? ' selected' : ''}>einmalig fällig (z. B. Versicherung)</option></select><small>Nur für Positionen, die über ein Protokoll erfasst werden.</small></label></div>
     <div class="card" style="background:var(--bg)"><h2>Ab einem Jahr für alle Folgejahre</h2>
       <div class="row2"><label class="f"><span>Ab Jahr</span><select data-ed="ab">${jahre.map(y => `<option${y === start ? ' selected' : ''}>${y}</option>`).join('')}</select></label>
@@ -251,6 +252,7 @@ function editorFeld(el) {
   const f = el.dataset.ed;
   if (f === 'name') p.name = Kern.norm(el.value) || p.name;
   else if (f === 'notiz') p.notiz = el.value.trim();
+  else if (f === 'quelle') { if (el.value) p.quelle = el.value; else delete p.quelle; }
   else if (f === 'verteilung') { if (el.value) p.verteilung = el.value; else delete p.verteilung; }
   else if (f === 'gruppe') { p.gruppe = el.value; d.positionen = d.positionen.filter(x => x !== p); const i = d.positionen.map(x => x.gruppe).lastIndexOf(p.gruppe); d.positionen.splice(i + 1, 0, p); }
   else if (f === 'wert') { const v = edAus(el.value); if (Number.isNaN(v)) { toast('Bitte eine Zahl eingeben.'); return; } if (v == null) delete p.werte[el.dataset.jahr]; else p.werte[el.dataset.jahr] = v; }
@@ -331,7 +333,7 @@ function zerlegung(id, y) {
     ${zeile((k.regel.art === 'zins' ? 'Zinsen nach Steuer ' : 'Rendite ') + dez(Kern.r2(z.satz * 100)) + ' %', z.rendite)}
     ${z.sparrate ? zeile('Sparrate (12 × ' + nf2.format(z.sparrate / 12) + ' €)' + ' <span class="muted">(zum Monatsanfang, anteilig verzinst)</span>', z.sparrate) : ''}
     ${z.ueberschuss ? zeile('Überschuss aus dem Cashflow', z.ueberschuss) : ''}
-    ${z.details.filter(x => !x[2]).map(x => zeile(esc(x[0]) + (x[3] ? ` <span class="muted">(ab ${MONATE[x[3] - 1]}, ${13 - x[3]} Monate verzinst)</span>` : ''), x[1])).join('')}
+    ${z.details.filter(x => !x[2]).map(x => zeile(esc(x[0]) + (x[3] === 'monatlich' ? ' <span class="muted">(monatlich, anteilig verzinst)</span>' : x[3] ? ` <span class="muted">(ab ${MONATE[x[3] - 1]}, ${13 - x[3]} Monate verzinst)</span>` : ''), x[1])).join('')}
     ${zeile('Ende ' + y, R.stand[y][id], true)}
     ${Kern.istZahl(Kern.wert(k, y)) ? zeile('zum Vergleich: Excel-Wert', Kern.wert(k, y)) : ''}
   </table><div class="btns" style="margin-top:12px"><button class="b sec" data-aktion="dialog-zu">Schließen</button></div>`);
