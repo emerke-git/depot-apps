@@ -2,7 +2,7 @@
 'use strict';
 const $ = id => document.getElementById(id);
 let d = null, meta = {}, ungespeichert = false, speicherFehler = false, modus = 'datei', letzterBericht = null, bereit = null;
-const ui = { view: 'uebersicht', erfArt: 'auto', progJahr: null, planJahr: null, einheit: 'monat', alleJahre: false, abschlussJahr: null, planungJahr: null, nurMarkiert: false, protArt: 'auto', protJahr: null, verborgen: false, planBereich: 'cashflow' };
+const ui = { view: 'uebersicht', erfArt: 'auto', progJahr: null, planJahr: null, einheit: 'monat', alleJahre: false, abschlussJahr: null, planungJahr: null, nurMarkiert: false, protArt: 'auto', protJahr: null, verborgen: false, planBereich: 'cashflow', alteEreignisse: false };
 const heute = () => new Date().toISOString().slice(0, 10);
 const aktJahr = () => new Date().getFullYear();
 
@@ -300,6 +300,9 @@ function renderVermoegen() {
   };
   const summe = y => excel ? Kern.vermoegenSumme(d, y, 'excel') : Kern.vermoegenSumme(d, y);
   const ereignisse = (V.ereignisse || []).slice().sort((a, b) => a.jahr - b.jahr);
+  // Ereignisse bis zum Startjahr der Rechnung (letztes Ist) sind erledigt und standardmäßig ausgeblendet
+  const erledigt = R ? ereignisse.filter(e => e.jahr <= R.start).length : 0;
+  const sichtbar = ui.alteEreignisse || !R ? ereignisse : ereignisse.filter(e => e.jahr > R.start);
   $('v-plan').innerHTML = `<div class="card">${bereichWahl()}
     ${R ? `<div class="leiste">${seg('vermAnsicht', [['rechnung', 'Rechnung'], ['excel', 'Excel-Werte']], excel ? 'excel' : 'rechnung')}</div>` : ''}
     <p class="klein" style="margin:6px 0 0">Stand zum 31.12. Fett: Ist. ${R ? `Konten mit Regel rechnet die App ab Ende ${R.start}: Anfang × (1 + Rendite oder Zins) + Sparrate + Überschuss + Rentenpunkte + Ereignisse. Tippe auf einen gerechneten Wert für die Zerlegung, auf ein Konto für Regel und Werte.` : 'Tippe auf ein Konto, um Werte, Notiz und Rendite zu ändern.'} * = Notiz im Excel.</p>
@@ -316,8 +319,9 @@ function renderVermoegen() {
     </table></div>` : '<p class="muted">Noch keine Konten. Importiere das Finanzen-Excel erneut oder lege ein Konto an.</p>'}
     <div class="btns" style="margin-top:12px"><button class="b sec" data-aktion="konto-neu">+ Konto</button></div></div>
     ${R ? `<div class="card"><h2>Ereignisse</h2><p class="klein" style="margin-top:0">Umschichtungen, Auszahlungen und Zuflüsse je Jahr. „Ganzer Stand“ überträgt den Stand des Vorjahres oder eines gewählten Jahres. Ohne Gegenkonto fließt Geld von außen zu oder nach außen ab. Mit Monat wird ein Ereignis zum Monatsanfang gebucht und Zins oder Rendite anteilig gerechnet, ohne Monat zum Jahresende.</p>
+      ${erledigt ? `<div class="leiste">${seg('alteEreignisse', [['false', 'Offene'], ['true', 'Alle, auch erledigte (' + erledigt + ')']], ui.alteEreignisse)}</div>` : ''}
       <div class="scroll"><table><tr><th class="l">Jahr</th><th class="l">Ereignis</th><th>Betrag</th></tr>
-      ${ereignisse.map(e => `<tr class="klick" data-aktion="ereignis" data-id="${e.id}"><td class="l">${e.jahr}${e.monat ? `<div class="klein muted">${MONATE[e.monat - 1]}</div>` : ''}</td><td class="l">${esc(e.text || '')}${(() => { const t = e.text || '', namen = [e.von, e.nach].filter(Boolean).map(kontoName); return t && namen.every(n => t.includes(n)) ? '' : `<div class="klein muted">${esc(kontoName(e.von) + ' → ' + kontoName(e.nach))}</div>`; })()}</td><td>${e.ganz ? 'ganzer Stand' + (e.standJahr ? ` (Ende ${e.standJahr})` : '') : eur(e.betrag)}</td></tr>`).join('') || '<tr><td class="l muted" colspan="4">Keine</td></tr>'}
+      ${sichtbar.map(e => `<tr class="klick" data-aktion="ereignis" data-id="${e.id}"><td class="l">${e.jahr}${e.monat ? `<div class="klein muted">${MONATE[e.monat - 1]}</div>` : ''}</td><td class="l">${esc(e.text || '')}${(() => { const t = e.text || '', namen = [e.von, e.nach].filter(Boolean).map(kontoName); return t && namen.every(n => t.includes(n)) ? '' : `<div class="klein muted">${esc(kontoName(e.von) + ' → ' + kontoName(e.nach))}</div>`; })()}</td><td>${e.ganz ? 'ganzer Stand' + (e.standJahr ? ` (Ende ${e.standJahr})` : '') : eur(e.betrag)}</td></tr>`).join('') || '<tr><td class="l muted" colspan="4">Keine</td></tr>'}
       </table></div><div class="btns" style="margin-top:10px"><button class="b sec" data-aktion="ereignis-neu">+ Ereignis</button></div></div>` : ''}`;
 }
 function rechnungAn() {
