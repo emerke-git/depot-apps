@@ -2,7 +2,7 @@
 'use strict';
 const $ = id => document.getElementById(id);
 let d = null, meta = {}, ungespeichert = false, speicherFehler = false, modus = 'datei', letzterBericht = null, bereit = null;
-const ui = { view: 'uebersicht', planJahr: null, einheit: 'monat', alleJahre: false, abschlussJahr: null, planungJahr: null, nurMarkiert: false, protArt: 'auto', protJahr: null, verborgen: false };
+const ui = { view: 'uebersicht', erfArt: 'auto', progJahr: null, planJahr: null, einheit: 'monat', alleJahre: false, abschlussJahr: null, planungJahr: null, nurMarkiert: false, protArt: 'auto', protJahr: null, verborgen: false };
 const heute = () => new Date().toISOString().slice(0, 10);
 const aktJahr = () => new Date().getFullYear();
 
@@ -106,8 +106,8 @@ function berichtHtml(b) {
 }
 
 // ---------- Dialog ----------
-function dialog(html) { $('dialog-inhalt').innerHTML = html; $('dialog').classList.add('on'); }
-function dialogZu() { $('dialog').classList.remove('on'); $('dialog-inhalt').innerHTML = ''; editorId = null; }
+function dialog(html) { $('dialog-inhalt').innerHTML = '<button class="dlg-x" data-aktion="dialog-zu" aria-label="Schließen ohne Speichern" title="Schließen ohne Speichern">×</button>' + html; $('dialog').classList.add('on'); }
+function dialogZu() { $('dialog').classList.remove('on'); $('dialog-inhalt').innerHTML = ''; editorId = null; if (editorSicherung) editorVerwerfen(); }
 
 // ---------- Bausteine ----------
 function jahrStatus(y) {
@@ -190,47 +190,70 @@ function renderPlan() {
 }
 
 // ---------- Zeilen-Editor ----------
-let editorId = null;
+// Änderungen im Editor gelten erst mit „Speichern“; X, Esc oder „Abbrechen“ verwerfen sie.
+let editorId = null, editorSicherung = null, edEinheit = 'monat';
+const edAnz = v => v == null ? null : edEinheit === 'monat' ? v / 12 : v;
+const edEinh = () => edEinheit === 'monat' ? 'pro Monat' : 'pro Jahr';
+const edWert = v => v == null ? '' : String(Kern.r2(edAnz(v))).replace('.', ',');
+const edAus = s => { const n = betrag(s); return n == null || isNaN(n) ? n : Kern.r2(edEinheit === 'monat' ? n * 12 : n); };
+const edAnders = v => v == null || isNaN(v) ? '' : edEinheit === 'monat' ? '= ' + eur2(v) + ' pro Jahr' : '= ' + eur2(v / 12) + ' pro Monat';
+function editorStart(id, sicherung) {
+  editorSicherung = sicherung || { daten: JSON.stringify(d), ungespeichert };
+  const p = Kern.position(d, id), g = p && Kern.gruppe(d, p.gruppe);
+  edEinheit = g && g.basis === 'jahr' ? 'jahr' : 'monat';
+  editor(id);
+}
+function editorVerwerfen() {
+  const s = editorSicherung; editorSicherung = null; if (!s) return;
+  d = Kern.normalisieren(JSON.parse(s.daten)); ungespeichert = s.ungespeichert; hinweis(); render();
+}
+function editorSpeichern() {
+  const s = editorSicherung; editorSicherung = null; dialogZu();
+  if (s && s.daten !== JSON.stringify(d)) { geaendert(); toast('Gespeichert'); } else render();
+}
 function editor(id) {
   editorId = id; const p = Kern.position(d, id); if (!p) return dialogZu();
   const jahre = Kern.jahresListe(d), bis = jahre[jahre.length - 1] || aktJahr();
   const bisListe = []; for (let y = jahre[0] || aktJahr(); y <= Math.max(bis, aktJahr()) + 30; y++) bisListe.push(y);
   const start = jahre.includes(aktJahr() + 1) ? aktJahr() + 1 : jahre[0];
+  const mitText = jahre.some(y => p.textwerte && p.textwerte[y]);
   dialog(`<h2>Position bearbeiten</h2>
+    <div class="leiste" style="margin-bottom:6px"><span class="klein">Eingabe</span><div class="seg"><button data-aktion="ed-einheit" data-wert="monat"${edEinheit === 'monat' ? ' class="on"' : ''}>pro Monat</button><button data-aktion="ed-einheit" data-wert="jahr"${edEinheit === 'jahr' ? ' class="on"' : ''}>pro Jahr</button></div></div>
     <label class="f"><span>Name</span><input data-ed="name" value="${esc(p.name)}"></label>
     <div class="row2"><label class="f"><span>Gruppe</span><select data-ed="gruppe">${d.gruppen.map(g => `<option value="${g.id}"${g.id === p.gruppe ? ' selected' : ''}>${esc(g.name)}</option>`).join('')}</select></label>
-    <label class="f"><span>Notiz</span><input data-ed="notiz" value="${esc(p.notiz || '')}"></label></div>
+    <label class="f"><span>Notiz</span><input data-ed="notiz" value="${esc(p.notiz || '')}"></label>
+    <label class="f"><span>Prognose aus Protokoll</span><select data-ed="verteilung"><option value="">automatisch</option><option value="laufend"${p.verteilung === 'laufend' ? ' selected' : ''}>laufend hochrechnen (z. B. Tanken)</option><option value="einmalig"${p.verteilung === 'einmalig' ? ' selected' : ''}>einmalig fällig (z. B. Versicherung)</option></select><small>Nur für Positionen, die über ein Protokoll erfasst werden.</small></label></div>
     <div class="card" style="background:var(--bg)"><h2>Ab einem Jahr für alle Folgejahre</h2>
       <div class="row2"><label class="f"><span>Ab Jahr</span><select data-ed="ab">${jahre.map(y => `<option${y === start ? ' selected' : ''}>${y}</option>`).join('')}</select></label>
-      <label class="f"><span>Wert ${einh()}</span><input data-ed="startwert" inputmode="decimal" placeholder="Wert im Startjahr"></label>
+      <label class="f"><span>Wert ${edEinh()}</span><input data-ed="startwert" inputmode="decimal" placeholder="Wert im Startjahr"><small data-ed-anders="start"></small></label>
       <label class="f"><span>Danach</span><select data-ed="art"><option value="konstant">gleich bleibend</option><option value="inflation">mit Inflation</option><option value="prozent">um % pro Jahr</option></select></label>
       <label class="f"><span>% pro Jahr (nur bei „um %“)</span><input data-ed="prozent" inputmode="decimal" placeholder="z. B. 6,5"></label>
       <label class="f"><span>Bis Jahr</span><select data-ed="bis">${bisListe.map(y => `<option${y === bis ? ' selected' : ''}>${y}</option>`).join('')}</select></label></div>
       <button class="b" data-aktion="ed-fortschreiben">Anwenden</button></div>
-    <div class="scroll"><table><tr><th class="l">Jahr</th><th>Wert ${einh()}</th><th class="l">Text im Excel</th></tr>
-      ${jahre.map(y => `<tr><td class="l">${y}${d.jahre[y] && d.jahre[y].status === 'abgeschlossen' ? ' <span class="klein">abgeschl.</span>' : ''}</td><td><input data-ed="wert" data-jahr="${y}" inputmode="decimal" value="${eingabeWert(Kern.wert(p, y))}"></td><td class="l klein">${esc(p.textwerte[y] || '')}</td></tr>`).join('')}
+    <div class="scroll"><table><tr><th class="l">Jahr</th><th>Wert ${edEinh()}</th><th class="l">Umgerechnet</th>${mitText ? '<th class="l">Text im Excel</th>' : ''}</tr>
+      ${jahre.map(y => `<tr><td class="l">${y}${d.jahre[y] && d.jahre[y].status === 'abgeschlossen' ? ' <span class="klein">abgeschl.</span>' : ''}</td><td><input data-ed="wert" data-jahr="${y}" inputmode="decimal" value="${edWert(Kern.wert(p, y))}"></td><td class="l klein" data-ed-anders="${y}">${edAnders(Kern.wert(p, y))}</td>${mitText ? `<td class="l klein">${esc(p.textwerte[y] || '')}</td>` : ''}</tr>`).join('')}
     </table></div>
-    <p class="klein">Leeres Feld = kein Wert in diesem Jahr. Abgeschlossene Jahre behalten ihr Ist, hier änderst du nur den Plan.</p>
-    <div class="btns" style="margin-top:12px"><button class="b" data-aktion="dialog-zu">Fertig</button><button class="b sec" data-aktion="ed-loeschen">Position löschen</button></div>`);
+    <p class="klein">Leeres Feld = kein Wert in diesem Jahr. Abgeschlossene Jahre behalten ihr Ist, hier änderst du nur den Plan. Änderungen gelten erst mit „Speichern“, das X oben rechts verwirft sie.</p>
+    <div class="btns" style="margin-top:12px"><button class="b" data-aktion="ed-speichern">Speichern</button><button class="b sec" data-aktion="dialog-zu">Abbrechen</button><button class="b sec" data-aktion="ed-loeschen">Position löschen</button></div>`);
 }
 function editorFeld(el) {
   const p = Kern.position(d, editorId); if (!p) return;
   const f = el.dataset.ed;
   if (f === 'name') p.name = Kern.norm(el.value) || p.name;
   else if (f === 'notiz') p.notiz = el.value.trim();
+  else if (f === 'verteilung') { if (el.value) p.verteilung = el.value; else delete p.verteilung; }
   else if (f === 'gruppe') { p.gruppe = el.value; d.positionen = d.positionen.filter(x => x !== p); const i = d.positionen.map(x => x.gruppe).lastIndexOf(p.gruppe); d.positionen.splice(i + 1, 0, p); }
-  else if (f === 'wert') { const v = ausEingabe(el.value); if (Number.isNaN(v)) { toast('Bitte eine Zahl eingeben.'); return; } if (v == null) delete p.werte[el.dataset.jahr]; else p.werte[el.dataset.jahr] = v; }
+  else if (f === 'wert') { const v = edAus(el.value); if (Number.isNaN(v)) { toast('Bitte eine Zahl eingeben.'); return; } if (v == null) delete p.werte[el.dataset.jahr]; else p.werte[el.dataset.jahr] = v; }
   else return;
-  geaendert();
 }
 function editorFortschreiben() {
   const p = Kern.position(d, editorId); const q = s => $('dialog-inhalt').querySelector(`[data-ed="${s}"]`);
-  const v = ausEingabe(q('startwert').value); if (v == null || Number.isNaN(v)) return toast('Bitte einen Startwert eingeben.');
+  const v = edAus(q('startwert').value); if (v == null || Number.isNaN(v)) return toast('Bitte einen Startwert eingeben.');
   const art = q('art').value, pr = betrag(q('prozent').value);
   if (art === 'prozent' && (pr == null || isNaN(pr))) return toast('Bitte % pro Jahr eingeben.');
   const ab = +q('ab').value, bis = +q('bis').value; if (bis < ab) return toast('„Bis Jahr“ liegt vor „Ab Jahr“.');
   Kern.fortschreiben(d, p, ab, v, art, (pr || 0) / 100, bis);
-  geaendert(); editor(editorId); toast(`Werte ${ab} bis ${bis} gesetzt`);
+  editor(editorId); toast(`Werte ${ab} bis ${bis} gesetzt (noch nicht gespeichert)`);
 }
 function neuePosition() {
   dialog(`<h2>Neue Position</h2><label class="f"><span>Name</span><input data-np="name"></label>
@@ -259,7 +282,7 @@ function renderWechsel() {
   } else {
     const vs = Kern.abschlussVorschlag(d, y), ent = entwurf(y);
     const ist = x => ent[x.id] && ent[x.id].ist !== undefined ? ent[x.id].ist : x.vorschlag;
-    const qText = { protokoll: 'aus Protokoll', plan: 'Plan', 'plan-ohne-eintrag': 'Plan, kein Protokolleintrag' };
+    const qText = { protokoll: 'aus Protokoll', plan: 'Plan', prognose: 'letzte Prognose', 'plan-ohne-eintrag': 'Plan, kein Protokolleintrag' };
     const sum = (g, f) => vs.filter(x => x.gruppe === g.id).reduce((s, x) => s + (f(x) || 0), 0);
     let ein = 0, aus = 0, einP = 0, ausP = 0;
     const zeilen = d.gruppen.map(g => {
@@ -322,7 +345,7 @@ function renderProtokolle() {
   const ak = art === 'auto' && y ? Kern.autoKennzahlen(d, y) : null;
   const kat = e => art === 'auto' ? e.art : art === 'gesundheit' ? (e.kostenart + (e.unterart ? ' / ' + e.unterart : '')) : e.reise + (e.kostenart ? ' · ' + e.kostenart : '');
   $('v-protokolle').innerHTML = `<div class="card"><div class="leiste">${seg('protArt', Kern.PROTOKOLLE.map(a => [a, PROT[a]]), art)}${y ? jahrWahl('prot', y, jahre) : ''}</div>
-    <p class="klein" style="margin-bottom:0">Phase 1: Protokolle kommen aus dem Excel-Import. Die Schnelleingabe folgt in Phase 2.</p></div>
+    <p class="klein" style="margin-bottom:0">Neue Einträge erfasst du unter „Erfassen“. Hier ordnest du Kategorien und einzelne Einträge den Planpositionen zu.</p></div>
     ${ak ? `<div class="card"><div class="tiles"><div class="tile"><div class="v">${eur(ak.summe)}</div><div class="l">Kosten ${y}</div></div><div class="tile"><div class="v">${eur(ak.proMonat)}</div><div class="l">pro Monat</div></div>
       <div class="tile"><div class="v">${ak.euroProKm == null ? '–' : z(nf2.format(ak.euroProKm) + ' €')}</div><div class="l">pro km${ak.km ? ' (' + nf0.format(ak.km) + ' km)' : ''}</div></div>
       <div class="tile"><div class="v">${ak.verbrauch == null ? '–' : z(nf2.format(ak.verbrauch))}</div><div class="l">l/100 km</div></div><div class="tile"><div class="v">${ak.euroProLiter == null ? '–' : z(nf2.format(ak.euroProLiter) + ' €')}</div><div class="l">pro Liter</div></div></div></div>` : ''}
@@ -344,6 +367,8 @@ function renderEinst() {
       <p class="muted">In Chrome und Edge speichert die App jede Änderung sofort in die Datei. Auf iPhone und iPad öffnet „Speichern“ das Teilen-Menü: „In Dateien sichern“ wählen und die alte Datei ersetzen. Solange das nicht passiert ist, siehst du oben den Hinweis „Ungespeicherte Änderungen“.</p></div>
     <div class="card"><h2>Finanzen-Excel</h2><p class="muted" style="margin-top:0">Erneuter Import: Die App zeigt alle Abweichungen und fragt, bevor sie etwas ersetzt. Öffne ein geändertes Excel vorher einmal in Excel und speichere es, damit die Formeln neu berechnet sind.</p>
       <div class="btns"><button class="b" data-aktion="excel-import">Excel importieren</button>${letzterBericht || imp ? '<button class="b sec" data-aktion="bericht">Prüfbericht des letzten Imports</button>' : ''}</div></div>
+    <div class="card"><h2>Pflege-Excel</h2><p class="muted" style="margin-top:0">Plan und Protokolle als Excel exportieren, in Excel bearbeiten und wieder einlesen. Vor dem Übernehmen siehst du jede Änderung.</p>
+      <div class="btns"><button class="b" data-aktion="pflege-export">Pflege-Excel exportieren</button><button class="b sec" data-aktion="pflege-import">Pflege-Excel einlesen</button></div></div>
     <div class="card"><h2>Report</h2><div class="row2"><label class="f"><span>Jahr</span><select data-feld="reportJahr">${jahre.map(y => `<option${y === standardAbschlussJahr() ? ' selected' : ''}>${y}</option>`).join('')}</select></label><div></div></div>
       <button class="b" data-aktion="report">Excel-Report erzeugen</button><p class="klein">Übersicht, Plan-Ist, Protokolle und alle Planjahre. Bei einem offenen Jahr ist das Ist ein Vorschlag aus Protokollen und Plan.</p></div>
     <div class="card"><h2>Regeln</h2>
@@ -369,6 +394,119 @@ async function report(jahr) {
 }
 let reportBlob = null;
 
+// ---------- Erfassen (Schnelleingabe) ----------
+const ERF_LEER = () => ({ id: null, datum: heute(), kat: null, unterart: null, reise: '', status: 'bezahlt', betrag: '', liter: '', notiz: '', ausgabe: '', erstattung: false });
+let erf = ERF_LEER();
+const ERF_NAME = { auto: 'Auto', gesundheit: 'Gesundheit', urlaub: 'Urlaub' };
+function renderErfassen() {
+  const art = ui.erfArt || (ui.erfArt = 'auto');
+  const kats = Kern.kategorienFuer(d, art);
+  if (!erf.kat && art !== 'urlaub') erf.kat = kats[0];
+  if (!erf.kat && art === 'urlaub') erf.kat = 'Hotel';
+  const chips = (feld, liste, wert) => `<div class="chips">${liste.map(k => `<button data-aktion="erf-chip" data-feld="${feld}" data-wert="${esc(k)}"${Kern.klein(k) === Kern.klein(wert) ? ' class="on"' : ''}>${esc(k)}</button>`).join('')}</div>`;
+  const liste = (id, werte) => `<datalist id="${id}">${werte.slice(0, 40).map(v => `<option value="${esc(v)}">`).join('')}</datalist>`;
+  const tanken = art === 'auto' && Kern.klein(erf.kat) === 'tanken';
+  const b = betrag(erf.betrag), l = betrag(erf.liter);
+  const proLiter = tanken && b && l ? ' · ' + nf2.format(b / l).replace(/(\d)$/, '$1') + ' €/l' : '';
+  const y = +erf.datum.slice(0, 4);
+  const letzte = (d.protokolle[art] || []).slice().sort((a, c) => String(c.datum || '').localeCompare(String(a.datum || ''))).slice(0, 15);
+  const kat = e => art === 'auto' ? e.art : art === 'gesundheit' ? e.kostenart + (e.unterart ? ' / ' + e.unterart : '') : e.reise + ' · ' + e.kostenart;
+  const summe = Kern.eintraegeJahr(d, art, y).reduce((s, e) => s + (e.betrag || 0), 0);
+  $('v-erfassen').innerHTML = `<div class="card">
+    <div class="leiste">${seg('erfArt', Kern.PROTOKOLLE.map(a => [a, ERF_NAME[a]]), art)}${erf.id ? '<span class="tag warn">Eintrag bearbeiten</span>' : ''}</div>
+    <div style="margin-top:14px">
+    <div class="feldkopf">Betrag in €${proLiter}</div>
+    <input class="gross" data-erf="betrag" inputmode="decimal" placeholder="0,00" value="${esc(erf.betrag)}" autocomplete="off">
+    ${art !== 'urlaub' ? `<label class="check" style="margin-top:8px"><input type="checkbox" data-erf="erstattung"${erf.erstattung ? ' checked' : ''}> Erstattung oder Gutschrift (zählt negativ)</label>` : '<div style="height:12px"></div>'}
+    ${art === 'urlaub' ? `<label class="f"><span>Reise</span><input data-erf="reise" list="dl-reise" value="${esc(erf.reise)}" placeholder="z. B. Ort oder Anlass" autocomplete="off"></label>${liste('dl-reise', Kern.vorschlaege(d, 'urlaub', 'reise'))}` : ''}
+    <div class="feldkopf">${art === 'urlaub' ? 'Kostenart' : 'Kategorie'}</div>${chips('kat', kats, erf.kat)}
+    ${art === 'gesundheit' && Kern.klein(erf.kat) === 'arztrechnung' ? `<div class="feldkopf">Arzt</div>${chips('unterart', Kern.UNTERARTEN, erf.unterart || 'Sonstige')}` : ''}
+    ${art === 'urlaub' ? `<div class="feldkopf">Status</div>${chips('status', Kern.STATUS, erf.status)}` : ''}
+    ${tanken ? `<label class="f"><span>Liter</span><input data-erf="liter" inputmode="decimal" value="${esc(erf.liter)}" autocomplete="off"></label>` : ''}
+    ${art === 'gesundheit' ? `<label class="f"><span>Was</span><input data-erf="ausgabe" list="dl-ausgabe" value="${esc(erf.ausgabe)}" autocomplete="off"></label>${liste('dl-ausgabe', Kern.vorschlaege(d, 'gesundheit', 'ausgabe'))}` : ''}
+    <label class="f"><span>${art === 'auto' ? 'Kommentar (z. B. Tankstelle)' : art === 'gesundheit' ? 'Kommentar (z. B. Apotheke, Praxis)' : 'Kommentar'}</span><input data-erf="notiz" list="dl-notiz" value="${esc(erf.notiz)}" autocomplete="off"></label>${liste('dl-notiz', Kern.vorschlaege(d, art, 'notiz'))}
+    <div class="row2"><label class="f"><span>Datum</span><input type="date" data-erf="datum" value="${esc(erf.datum)}"></label>
+      <div class="chips" style="align-self:end"><button data-aktion="erf-tag" data-tage="0">Heute</button><button data-aktion="erf-tag" data-tage="1">Gestern</button></div></div>
+    <div class="btns"><button class="b" data-aktion="erf-speichern">${erf.id ? 'Änderung speichern' : 'Speichern'}</button>${erf.id ? '<button class="b sec" data-aktion="erf-loeschen">Löschen</button><button class="b sec" data-aktion="erf-neu">Abbrechen</button>' : ''}</div>
+    </div></div>
+    <div class="card"><div class="leiste"><h2 style="margin:0">Letzte Einträge ${ERF_NAME[art]}</h2><span class="klein">${y}: ${eur(summe)}</span></div>
+      <ul class="eintraege">${letzte.map(e => `<li data-aktion="erf-bearbeiten" data-id="${e.id}"${e.id === erf.id ? ' class="on"' : ''}><span>${e.datum ? datum(e.datum).slice(0, 6) : esc(e.datumText)} · ${esc(kat(e))}${e.notiz ? `<span class="q">${esc(e.notiz)}</span>` : ''}</span><span class="w">${eur2(e.betrag)}</span></li>`).join('') || '<li class="klein">Noch keine Einträge.</li>'}</ul>
+      <p class="klein">Tippe auf einen Eintrag, um ihn zu ändern. Alle Einträge und die Zuordnung zur Planposition findest du unter „Protokolle“.</p></div>`;
+}
+function erfSpeichern() {
+  const art = ui.erfArt, b = betrag(erf.betrag);
+  if (b == null || Number.isNaN(b) || b === 0) return toast('Bitte einen Betrag eingeben.');
+  const l = betrag(erf.liter);
+  try {
+    const e = { id: erf.id || undefined, datum: erf.datum, betrag: (erf.erstattung ? -1 : 1) * Math.abs(b), notiz: erf.notiz, liter: Number.isNaN(l) ? null : l, ausgabe: erf.ausgabe, reise: erf.reise, status: erf.status, unterart: erf.unterart };
+    e[art === 'auto' ? 'art' : 'kostenart'] = erf.kat;
+    const x = Kern.eintragSpeichern(d, art, e);
+    toast((erf.id ? 'Geändert: ' : 'Gespeichert: ') + Kern.schluessel(art, x) + ' ' + nf2.format(x.betrag) + ' €');
+    const bleibt = { datum: erf.datum, kat: erf.kat, unterart: erf.unterart, reise: art === 'urlaub' ? erf.reise : '', status: erf.status };
+    erf = Object.assign(ERF_LEER(), erf.id ? {} : bleibt);
+    geaendert();
+  } catch (err) { toast(err.message); }
+}
+
+// ---------- Prognose ----------
+function renderPrognose() {
+  const jahre = Kern.jahresListe(d), a = aktJahr();
+  if (!ui.progJahr || !jahre.includes(ui.progJahr)) ui.progJahr = jahre.includes(a) ? a : jahre[jahre.length - 1];
+  const y = ui.progJahr, jd = d.jahre[y] || {};
+  const stichtag = y === a ? heute() : y < a ? y + '-12-31' : y + '-01-01';
+  if (jd.status === 'abgeschlossen') { $('v-prognose').innerHTML = `<div class="card"><div class="leiste">${jahrWahl('prog', y, jahre)}</div><p>Jahr ${y} ist abgeschlossen. Die Prognose-Stände stehen im Report.</p>${verlauf(y)}</div>`; return; }
+  const l = Kern.prognose(d, y, stichtag), s = Kern.prognoseSumme(d, l);
+  const plan = Kern.jahresSumme(d, y, jd.planStand ? 'planStand' : 'plan');
+  const lp = Kern.letztePrognose(d, y);
+  const artText = { plan: '', laufend: 'hochgerechnet', einmalig: 'Ist bisher, mindestens Plan' };
+  $('v-prognose').innerHTML = `<div class="card"><div class="leiste">${jahrWahl('prog', y, jahre)}${seg('einheit', [['monat', 'Monat'], ['jahr', 'Jahr']], ui.einheit)}</div>
+    <div class="tiles" style="margin-top:12px"><div class="tile"><div class="v">${eur(s.uebrigMonat)}</div><div class="l">Überschuss pro Monat, Prognose</div></div>
+    <div class="tile"><div class="v">${eur(plan.uebrigMonat)}</div><div class="l">${jd.planStand ? 'Plan 1.1.' : 'Plan'}</div></div>
+    <div class="tile"><div class="v">${lp ? eur(lp.uebrigMonat) : '–'}</div><div class="l">${lp ? 'Stand vom ' + datum(lp.datum) : 'noch kein Stand gespeichert'}</div></div></div>
+    <p class="klein">Stichtag ${datum(stichtag)}. Protokollierte Positionen werden aus den Einträgen hochgerechnet, alle anderen folgen dem Plan, bis du einen eigenen Wert einträgst. Eigene Werte gelten bis zum Jahresende.</p>
+    <div class="btns"><button class="b" data-aktion="prog-speichern">Stand ${datum(stichtag)} speichern</button></div></div>
+    <div class="card"><div class="scroll"><table><tr><th class="l">Position</th><th>Plan</th><th>Ist bisher</th><th>Prognose ${einh()}</th><th>Abw.</th></tr>
+    ${d.gruppen.map(g => `<tr class="gr"><td class="l" colspan="5">${esc(g.name)}</td></tr>` + l.filter(x => x.gruppe === g.id).map(x => `<tr${x.manuell != null ? ' class="mark"' : ''}><td class="l">${esc(x.name)}<span class="q">${x.manuell != null ? 'eigener Wert · rechnerisch ' + eur(anz(x.rechnerisch)) : artText[x.art]}</span></td><td>${eur(anz(x.plan))}</td><td>${x.ist == null ? '' : eur(anz(x.ist))}</td>
+      <td><input data-prog="${x.id}" inputmode="decimal" value="${eingabeWert(x.wert)}"></td><td>${eur(anz(x.wert != null && x.plan != null ? x.wert - x.plan : null))}</td></tr>`).join('') +
+      `<tr class="sum"><td class="l">Summe</td><td>${eur(anz(plan.gruppen[g.id]))}</td><td></td><td>${eur(anz(s.gruppen[g.id] || 0))}</td><td>${eur(anz((s.gruppen[g.id] || 0) - (plan.gruppen[g.id] || 0)))}</td></tr>`).join('')}
+    </table></div><p class="klein">Feld leeren = wieder rechnerischer Wert. Markierte Zeilen haben einen eigenen Wert.</p></div>
+    <div class="card"><h2>Verlauf ${y}</h2>${verlauf(y)}</div>`;
+}
+function verlauf(y) {
+  const st = (d.jahre[y] && d.jahre[y].prognosen) || [];
+  if (!st.length) return '<p class="muted">Noch keine gespeicherten Stände. Speichere monatlich oder wöchentlich einen Stand, dann siehst du hier, wie sich die Erwartung entwickelt.</p>';
+  const plan = Kern.jahresSumme(d, y, d.jahre[y].planStand ? 'planStand' : 'plan').uebrigMonat;
+  const werte = st.map(s => s.uebrigMonat).concat([plan]), min = Math.min(0, ...werte), max = Math.max(...werte), W = 600, H = 160, P = 28;
+  const x = i => P + (st.length === 1 ? (W - 2 * P) / 2 : i * (W - 2 * P) / (st.length - 1)), yy = v => H - P - (v - min) / ((max - min) || 1) * (H - 2 * P);
+  const svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Überschuss pro Monat je Prognose-Stand"><line x1="${P}" x2="${W - P}" y1="${yy(plan)}" y2="${yy(plan)}" stroke="var(--ink2)" stroke-dasharray="4 4"/><text x="${W - P}" y="${yy(plan) - 5}" text-anchor="end" font-size="11" fill="var(--ink2)">Plan</text>
+    <polyline fill="none" stroke="var(--accent)" stroke-width="2.5" points="${st.map((s, i) => x(i) + ',' + yy(s.uebrigMonat)).join(' ')}"/>${st.map((s, i) => `<circle cx="${x(i)}" cy="${yy(s.uebrigMonat)}" r="4" fill="var(--accent)"/><text x="${x(i)}" y="${H - 8}" text-anchor="middle" font-size="11" fill="var(--ink2)">${s.datum.slice(8, 10)}.${s.datum.slice(5, 7)}.</text>`).join('')}</svg>`;
+  return `<div class="chart">${svg}</div><div class="scroll"><table><tr><th class="l">Stand</th><th>Überschuss pro Monat</th><th>zum Plan</th></tr>${st.slice().reverse().map(s => `<tr><td class="l">${datum(s.datum)}</td><td>${eur(s.uebrigMonat)}</td><td>${eur(s.uebrigMonat - plan)}</td></tr>`).join('')}</table></div>`;
+}
+
+// ---------- Pflege-Excel ----------
+async function pflegeExport() {
+  try {
+    const buf = await Pflege.exportieren(ExcelJS, d).xlsx.writeBuffer();
+    reportBlob = { blob: new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), name: 'Finanzplan-Pflege_' + heute() + '.xlsx' };
+    dialog(`<h2>Pflege-Excel ist fertig</h2><p class="muted">${esc(reportBlob.name)}. Ändere Plan und Protokolle in Excel und lies die Datei danach hier wieder ein.</p><div class="btns"><button class="b" data-aktion="report-speichern">Speichern</button><button class="b sec" data-aktion="dialog-zu">Schließen</button></div>`);
+  } catch (e) { toast('Export fehlgeschlagen: ' + e.message); }
+}
+function pflegeImport() {
+  const i = $('f-pflege'); i.onchange = async () => {
+    const f = i.files[0]; i.value = ''; if (!f) return;
+    try {
+      const wb = XLSX.read(await f.arrayBuffer(), { type: 'array', cellDates: true });
+      const r = Pflege.einlesen(wb, XLSX, d);
+      if (!r.daten) return dialog(`<h2>Pflege-Excel</h2><p class="hinweis bad">${esc(r.fehler.join(' '))}</p><div class="btns" style="margin-top:12px"><button class="b sec" data-aktion="dialog-zu">Schließen</button></div>`);
+      bereit = r.daten;
+      dialog(`<h2>Pflege-Excel: ${r.aenderungen.length} Änderungen</h2>
+        ${r.fehler.length ? `<p class="hinweis"><b>Bitte prüfen</b></p><ul class="liste">${r.fehler.map(x => '<li>' + esc(x) + '</li>').join('')}</ul>` : ''}
+        ${r.aenderungen.length ? `<ul class="liste">${r.aenderungen.slice(0, 300).map(x => '<li>' + esc(x) + '</li>').join('')}${r.aenderungen.length > 300 ? `<li>… und ${r.aenderungen.length - 300} weitere</li>` : ''}</ul>` : '<p class="muted">Keine Änderungen gefunden.</p>'}
+        <div class="btns" style="margin-top:12px">${r.aenderungen.length ? '<button class="b" data-aktion="pflege-uebernehmen">Änderungen übernehmen</button>' : ''}<button class="b sec" data-aktion="dialog-zu">Abbrechen</button></div>`);
+    } catch (e) { toast('Einlesen fehlgeschlagen: ' + e.message); }
+  }; i.click();
+}
+
 // ---------- Render ----------
 function render() {
   const da = !!d;
@@ -377,7 +515,7 @@ function render() {
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.v === ui.view));
   document.body.classList.toggle('verborgen', ui.verborgen);
   if (!da) return;
-  ({ uebersicht: renderUebersicht, plan: renderPlan, wechsel: renderWechsel, protokolle: renderProtokolle, einst: renderEinst })[ui.view]();
+  ({ uebersicht: renderUebersicht, erfassen: renderErfassen, prognose: renderPrognose, plan: renderPlan, wechsel: renderWechsel, protokolle: renderProtokolle, einst: renderEinst })[ui.view]();
 }
 function zeige(v) { ui.view = v; render(); window.scrollTo(0, 0); }
 
@@ -392,11 +530,20 @@ document.addEventListener('click', ev => {
     'view': () => zeige(t.dataset.v), 'plan-jahr': () => { ui.planJahr = +t.dataset.jahr; ui.alleJahre = false; zeige('plan'); },
     'view-plan-jahr': () => { ui.planJahr = +t.dataset.jahr; zeige('plan'); },
     'seg': () => { const f = t.dataset.feld, w = t.dataset.wert; ui[f] = w === 'true' ? true : w === 'false' ? false : w; render(); },
-    'jahr': () => { const j = +t.dataset.jahr; if (!j) return; ({ plan: () => ui.planJahr = j, abschluss: () => ui.abschlussJahr = j, planung: () => ui.planungJahr = j, prot: () => ui.protJahr = j })[t.dataset.art](); render(); },
-    'editor': () => editor(t.dataset.id), 'ed-fortschreiben': editorFortschreiben,
-    'ed-loeschen': () => { const p = Kern.position(d, editorId); if (p && confirm(`„${p.name}“ löschen? Ist-Werte abgeschlossener Jahre bleiben in der Datei, zählen aber nicht mehr.`)) { Kern.positionLoeschen(d, editorId); dialogZu(); geaendert(); } },
+    'jahr': () => { const j = +t.dataset.jahr; if (!j) return; ({ plan: () => ui.planJahr = j, abschluss: () => ui.abschlussJahr = j, planung: () => ui.planungJahr = j, prot: () => ui.protJahr = j, prog: () => ui.progJahr = j })[t.dataset.art](); render(); },
+    'erf-chip': () => { erf[t.dataset.feld] = t.dataset.wert; if (t.dataset.feld === 'kat') erf.unterart = null; render(); },
+    'erf-tag': () => { const x = new Date(); x.setDate(x.getDate() - +t.dataset.tage); erf.datum = new Date(x.getTime() - x.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); render(); },
+    'erf-speichern': erfSpeichern, 'erf-neu': () => { erf = ERF_LEER(); render(); },
+    'erf-bearbeiten': () => { const e = d.protokolle[ui.erfArt].find(x => x.id === t.dataset.id); if (!e) return; erf = Object.assign(ERF_LEER(), { id: e.id, datum: e.datum || heute(), kat: ui.erfArt === 'auto' ? e.art : e.kostenart, unterart: e.unterart || null, reise: e.reise || '', status: e.status || 'bezahlt', betrag: String(Math.abs(e.betrag)).replace('.', ','), liter: e.liter ? String(e.liter).replace('.', ',') : '', notiz: e.notiz || '', ausgabe: e.ausgabe || '', erstattung: e.betrag < 0 }); render(); window.scrollTo(0, 0); },
+    'erf-loeschen': () => { if (confirm('Eintrag löschen?')) { Kern.eintragLoeschen(d, ui.erfArt, erf.id); erf = ERF_LEER(); geaendert(); toast('Gelöscht'); } },
+    'prog-speichern': () => { try { const y = ui.progJahr, a = aktJahr(); const st = Kern.prognoseStandSpeichern(d, y, y === a ? heute() : y < a ? y + '-12-31' : y + '-01-01'); geaendert(); toast('Stand gespeichert: ' + nf0.format(Math.round(st.uebrigMonat)) + ' € pro Monat'); } catch (e) { toast(e.message); } },
+    'pflege-export': pflegeExport, 'pflege-import': pflegeImport,
+    'pflege-uebernehmen': () => { d = Kern.normalisieren(bereit); bereit = null; dialogZu(); geaendert(); toast('Änderungen übernommen'); },
+    'editor': () => editorStart(t.dataset.id), 'ed-fortschreiben': editorFortschreiben,
+    'ed-speichern': editorSpeichern, 'ed-einheit': () => { edEinheit = t.dataset.wert; editor(editorId); },
+    'ed-loeschen': () => { const p = Kern.position(d, editorId); if (p && confirm(`„${p.name}“ löschen? Ist-Werte abgeschlossener Jahre bleiben in der Datei, zählen aber nicht mehr.`)) { Kern.positionLoeschen(d, editorId); editorSicherung = null; dialogZu(); geaendert(); } },
     'neue-position': neuePosition,
-    'np-anlegen': () => { const q = s => $('dialog-inhalt').querySelector(`[data-np="${s}"]`); const p = Kern.positionAnlegen(d, q('gruppe').value, q('name').value); geaendert(); editor(p.id); },
+    'np-anlegen': () => { const q = s => $('dialog-inhalt').querySelector(`[data-np="${s}"]`); const sich = { daten: JSON.stringify(d), ungespeichert }; const p = Kern.positionAnlegen(d, q('gruppe').value, q('name').value); editorStart(p.id, sich); },
     'abschliessen': abschliessen,
     'entwurf-zurueck': () => { if (confirm('Deine Eingaben für dieses Jahr verwerfen und die Vorschläge neu laden?')) { delete (d.jahre[ui.abschlussJahr] || {}).entwurf; geaendert(); } },
     'jahr-oeffnen': () => { if (confirm(`Jahr ${ui.abschlussJahr} wieder öffnen? Die Ist-Werte bleiben als Vorbelegung erhalten. Folgejahre, die beim Abschluss angepasst wurden, werden nicht zurückgesetzt.`)) { const j = d.jahre[ui.abschlussJahr]; Kern.jahrOeffnen(d, ui.abschlussJahr); j.entwurf = {}; Object.keys(j.ist.werte).forEach(id => j.entwurf[id] = { ist: j.ist.werte[id] }); delete j.ist; geaendert(); } },
@@ -413,8 +560,23 @@ document.addEventListener('click', ev => {
   };
   if (aktionen[a]) { ev.preventDefault(); aktionen[a](); }
 });
+document.addEventListener('input', ev => {
+  const t = ev.target;
+  if (t.dataset.ed === 'wert' || t.dataset.ed === 'startwert') { const z = $('dialog-inhalt').querySelector(`[data-ed-anders="${t.dataset.ed === 'wert' ? t.dataset.jahr : 'start'}"]`); if (z) z.innerHTML = edAnders(edAus(t.value)); return; }
+  if (!t.dataset.erf || t.type === 'checkbox' || t.type === 'date') return;
+  erf[t.dataset.erf] = t.value;
+  if (t.dataset.erf === 'betrag' || t.dataset.erf === 'liter') { const k = $('v-erfassen').querySelector('.feldkopf'); const b = betrag(erf.betrag), l = betrag(erf.liter); if (k) k.textContent = 'Betrag in €' + (ui.erfArt === 'auto' && Kern.klein(erf.kat) === 'tanken' && b && l ? ' · ' + nf2.format(b / l) + ' €/l' : ''); }
+});
+document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && $('dialog').classList.contains('on')) { dialogZu(); return; } if (ev.key === 'Enter' && ev.target.dataset && ev.target.dataset.erf && ev.target.type !== 'checkbox') { ev.preventDefault(); erfSpeichern(); } });
 document.addEventListener('change', ev => {
   const t = ev.target;
+  if (t.dataset.erf) { erf[t.dataset.erf] = t.type === 'checkbox' ? t.checked : t.value; if (t.type === 'date' && !t.value) erf.datum = heute(); return; }
+  if (t.dataset.prog) {
+    const y = ui.progJahr, j = d.jahre[y] || (d.jahre[y] = {}), m = j.prognoseManuell || (j.prognoseManuell = {});
+    const v = ausEingabe(t.value); if (Number.isNaN(v)) return toast('Bitte eine Zahl eingeben.');
+    if (v == null) delete m[t.dataset.prog]; else { const x = Kern.prognose(d, y, heute()).find(z => z.id === t.dataset.prog); if (x && x.manuell == null && Math.abs(x.rechnerisch - v) < 0.6) return; m[t.dataset.prog] = v; }
+    return geaendert();
+  }
   if (t.dataset.ed) return editorFeld(t);
   if (t.dataset.ab) {
     const y = ui.abschlussJahr, ent = entwurf(y), x = ent[t.dataset.id] || (ent[t.dataset.id] = {});
