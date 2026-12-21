@@ -165,7 +165,7 @@
     if (m && !/prognose|soll|ziel/.test(t)) return (m[1].length === 2 ? 2000 + +m[1] : +m[1]) - 1;
     return null;
   }
-  function vermoegen(d, b, bericht, XLSX) {
+  function vermoegen(d, b, bericht, XLSX, cf) {
     let summe = null;
     for (let r = 0; r <= b.maxR && !summe; r++) {
       if (text(b.v(r, 0)).toLowerCase() !== 'summe') continue;
@@ -216,16 +216,96 @@
     if (uebersprungen.length) bericht.hinweise.push('Vermögen: Spalten ohne Stichtag 1. Januar übersprungen: ' + uebersprungen.map(x => '„' + x + '“').join(', ') + '.');
     const texte = konten.filter(k => Object.keys(k.textwerte).length);
     if (texte.length) bericht.hinweise.push('Vermögen mit Textwerten (als Notiz übernommen): ' + texte.map(k => k.name).join(', ') + '.');
+    const rAdr = rendite(d, b), zAdr = zinssatz(d, b);
+    const rpBlock = rentenpunkte(d, b, bericht, XLSX);
+    regeln(d, b, bericht, XLSX, { konten, spalten, cf, rAdr, zAdr, rpBlock });
     konten.forEach(k => delete k.zeile);
-    rendite(d, b);
-    rentenpunkte(d, b, bericht, XLSX);
   }
   // Rendite: Zelle mit „Rendite …“ und daneben ein Prozentwert
   function rendite(d, b) {
     for (let r = 0; r <= b.maxR; r++) for (let c = 0; c <= b.maxC; c++) {
       if (!/^rendite/i.test(text(b.v(r, c)))) continue;
-      for (let cc = c + 1; cc <= Math.min(b.maxC, c + 3); cc++) { const x = b.v(r, cc); if (typeof x === 'number' && x > -0.5 && x < 0.5) { d.vermoegen.rendite = x; return; } }
+      for (let cc = c + 1; cc <= Math.min(b.maxC, c + 3); cc++) { const x = b.v(r, cc); if (typeof x === 'number' && x > -0.5 && x < 0.5) { d.vermoegen.rendite = x; return adresse(r, cc); } }
     }
+    return null;
+  }
+  function zinssatz(d, b) {
+    for (let r = 0; r <= b.maxR; r++) for (let c = 0; c <= b.maxC; c++) {
+      if (!/^zinssatz/i.test(text(b.v(r, c)))) continue;
+      for (let cc = c + 1; cc <= Math.min(b.maxC, c + 3); cc++) { const x = b.v(r, cc); if (typeof x === 'number' && x > 0 && x < 0.3) { d.vermoegen.zinssatz = x; return adresse(r, cc); } }
+    }
+    return null;
+  }
+  const adresse = (r, c) => { let s = '', n = c + 1; while (n > 0) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s + (r + 1); };
+  const zerlege = a => { const m = a.replace(/\$/g, '').match(/^([A-Z]+)(\d+)$/); return m ? { c: spalteNr(m[1]), r: +m[2] - 1 } : null; };
+  // Oberste Ebene einer Formel in Summanden zerlegen: [{ v: +1|-1, t: 'Text' }]
+  function summanden(f) {
+    const l = []; let tiefe = 0, akt = '', vz = 1;
+    for (const ch of f) {
+      if (ch === '(') tiefe++; if (ch === ')') tiefe--;
+      if (tiefe === 0 && (ch === '+' || ch === '-')) { if (akt) l.push({ v: vz, t: akt }); else if (ch === '-') { vz = -vz; continue; } akt = ''; vz = ch === '-' ? -1 : 1; continue; }
+      akt += ch;
+    }
+    if (akt) l.push({ v: vz, t: akt });
+    return l;
+  }
+  // Regeln der Konten aus den Formeln der Planspalten: Rendite oder Zins, Sparrate, Überschuss,
+  // Rentenpunkte-Konten und feste Beträge bzw. Verweise auf andere Konten als Ereignisse
+  function regeln(d, b, bericht, XLSX, o) {
+    const V = d.vermoegen, { konten, spalten, cf, rAdr, zAdr, rpBlock } = o;
+    if (!rAdr && !zAdr) return;
+    const norm2 = f => (f || '').replace(/\s|\$/g, '').toUpperCase();
+    const hatSatz = f => (rAdr && f.includes(rAdr)) || (zAdr && f.includes(zAdr));
+    // Rechnung beginnt mit der ersten Spalte, deren Depots mit der Rendite gerechnet werden (davor: eingetragene Stände)
+    const startAdr = rAdr || zAdr;
+    const erste = spalten.find(sp => konten.some(k => norm2(b.f(k.zeile - 1, sp.c)).includes(startAdr)));
+    if (!erste) return;
+    const ab = erste.jahr - 1, planSp = spalten.filter(sp => sp.jahr > ab);
+    // Zeile des Überschusses: Formel MAX(0,12*(…-Reserve))
+    let ueZeile = null;
+    for (let r = 0; r <= b.maxR && ueZeile == null; r++) for (let c = 0; c <= b.maxC; c++) { const m = norm2(b.f(r, c)).match(/^MAX\(0,12\*\([A-Z]+\d+-(\d+(?:\.\d+)?)\)\)$/); if (m) { ueZeile = r; d.einstellungen.giroReserve = +m[1]; break; } }
+    const cfJahr = c => { const x = cf && cf.spalten.find(sp => sp.c === c); return x ? x.jahr : null; };
+    const kontoZeile = {}; konten.forEach(k => kontoZeile[k.zeile - 1] = k);
+    const ereignisse = [], offen = [];
+    konten.forEach(k => {
+      const fs = planSp.map(sp => ({ sp, f: norm2(b.f(k.zeile - 1, sp.c)) })).filter(x => x.f);
+      const alle = fs.map(x => x.f).join(' ');
+      if (rAdr && alle.includes(rAdr)) { const m = alle.match(new RegExp('(?:^|[^A-Z0-9.])(\\d+(?:\\.\\d+)?)\\*' + rAdr)); k.regel = { art: 'rendite', faktor: m ? +m[1] : 1 }; }
+      else if (zAdr && alle.includes(zAdr)) {
+        const ab2 = alle.match(new RegExp(zAdr + '-(\\d+(?:\\.\\d+)?)%')), ne = alle.match(new RegExp(zAdr + '(?:-[\\d.]+%)?\\)?\\*(\\d+(?:\\.\\d+)?)%'));
+        k.regel = { art: 'zins', abzug: ab2 ? +ab2[1] / 100 : 0, netto: ne ? +ne[1] / 100 : 1 };
+      } else { k.regel = { art: 'plan' }; k.sparrate = {}; return; }
+      k.sparrate = {};
+      fs.forEach(({ sp, f }) => {
+        (f.match(/12\*[A-Z]+\d+/g) || []).forEach(t => { const z = zerlege(t.slice(3)); const y = z && cfJahr(z.c); const v = z && b.v(z.r, z.c); if (y && typeof v === 'number' && rpBlock && z.r !== ueZeile) k.sparrate[y] = Kern.r2(v); });
+        (f.match(/[A-Z]+\d+/g) || []).forEach(a => { const z = zerlege(a); if (!z) return;
+          if (z.r === ueZeile) V.ueberschussKonto = k.id;
+          if (rpBlock && z.r >= rpBlock.von && z.r <= rpBlock.bis) { if (z.c === rpBlock.betrag) V.rentenpunkte.vonKonto = k.id; if (z.c === rpBlock.erstattung) V.rentenpunkte.erstattungKonto = k.id; }
+        });
+        summanden(f.replace(/^=/, '')).forEach(({ v, t }) => {
+          const zahl = t.match(/^(\d+(?:\.\d+)?)$/);
+          if (zahl) { offen.push({ jahr: sp.jahr, konto: k, betrag: v * +zahl[1] }); return; }
+          const z = /^[A-Z]+\d+$/.test(t) ? zerlege(t) : null;
+          if (z && z.r !== k.zeile - 1 && kontoZeile[z.r] && v > 0) ereignisse.push({ id: Kern.neueId('e'), jahr: sp.jahr, von: kontoZeile[z.r].id, nach: k.id, ganz: true, betrag: null, text: kontoZeile[z.r].name + ' → ' + k.name });
+        });
+      });
+    });
+    // Feste Beträge: gleich hohe Ab- und Zugänge im selben Jahr werden zu einer Umbuchung
+    const genutzt = new Set();
+    offen.forEach((a, i) => {
+      if (genutzt.has(i) || a.betrag >= 0) return;
+      const j = offen.findIndex((x, jj) => !genutzt.has(jj) && x.jahr === a.jahr && x.betrag === -a.betrag && x.konto !== a.konto);
+      if (j >= 0) { genutzt.add(i); genutzt.add(j); ereignisse.push({ id: Kern.neueId('e'), jahr: a.jahr, von: a.konto.id, nach: offen[j].konto.id, ganz: false, betrag: -a.betrag, text: 'Umbuchung ' + a.konto.name + ' → ' + offen[j].konto.name }); }
+    });
+    offen.forEach((a, i) => { if (genutzt.has(i)) return; ereignisse.push({ id: Kern.neueId('e'), jahr: a.jahr, von: a.betrag < 0 ? a.konto.id : null, nach: a.betrag > 0 ? a.konto.id : null, ganz: false, betrag: Math.abs(a.betrag), text: (a.betrag < 0 ? 'Abgang ' : 'Zugang ') + a.konto.name }); });
+    V.ereignisse = ereignisse.sort((a, c) => a.jahr - c.jahr);
+    V.rechnung = { aktiv: true, ab };
+    // Kontrolle: eigene Rechnung gegen die Excel-Werte je Jahr
+    const R = Kern.vermoegenRechnung(d); if (!R) return;
+    const abw = [];
+    planSp.forEach(sp => { let diff = 0; konten.forEach(k => { if (!Kern.regelKonto(k)) return; const e = Kern.wert(k, sp.jahr), a = R.stand[sp.jahr] && R.stand[sp.jahr][k.id]; if (Kern.istZahl(e) && Kern.istZahl(a)) diff += a - e; }); if (Math.abs(diff) > 1) abw.push(`Ende ${sp.jahr}: ${Math.round(diff).toLocaleString('de-DE')} €`); });
+    const nr = konten.filter(Kern.regelKonto).length;
+    bericht.hinweise.push(`Vermögensrechnung: ${nr} Konten mit Regel (Rendite oder Zins), ${V.ereignisse.length} Ereignisse aus festen Beträgen, Rechnung ab Ende ${ab}.` + (abw.length ? ` Abweichung der Rechnung zum Excel: ${abw.join(', ')}. Bitte Regeln und Ereignisse prüfen.` : ' Rechnung stimmt mit dem Excel überein.'));
   }
   // Rentenpunkte: Kopf „Kauf von Rentenpunkten | Betrag | … Rentenpunkte | … Rückerstattung“, darunter je Zeile ein Kauf
   function rentenpunkte(d, b, bericht, XLSX) {
@@ -256,7 +336,7 @@
       // Summenzelle der gekauften Punkte und die Formel, die sie für die Prognose nutzt
       let sr = r + 1; while (sr <= b.maxR && !/^SUM\(/i.test(b.f(sr, 1) || '')) sr++;
       if (sp.punkte != null && sr <= b.maxR) rentenPrognose(d, b, XLSX.utils.encode_cell({ r: sr, c: sp.punkte }), bericht);
-      return;
+      return { von: r + 1, bis: sr - 1, betrag: sp.betrag, erstattung: sp.erstattung };
     }
   }
 
@@ -384,7 +464,7 @@
     let plan = null;
     for (const name of wb.SheetNames) {
       const b = blatt(wb.Sheets[name], XLSX);
-      if (!plan && findeUebrig(b)) { plan = name; cashflow(d, b, bericht); vermoegen(d, b, bericht, XLSX); if (!inflation(d, b)) bericht.hinweise.push('Keine Inflationszeile gefunden, die App rechnet mit 2 %.'); }
+      if (!plan && findeUebrig(b)) { plan = name; const cf = cashflow(d, b, bericht); vermoegen(d, b, bericht, XLSX, cf); if (!inflation(d, b)) bericht.hinweise.push('Keine Inflationszeile gefunden, die App rechnet mit 2 %.'); }
     }
     if (!plan) bericht.fehler.push('Kein Tab mit Cashflow-Block (Zeile „Übrig …“) gefunden.');
     wb.SheetNames.forEach(name => {
