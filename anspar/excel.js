@@ -31,7 +31,7 @@
     const verlauf = tabelle(wb.Sheets['Verlauf'], XLSX, 'Stichtag').map(o => ({
       datum: isoDatum(o['Stichtag'], XLSX), block: o['Block'], wert: zahl(spalte(o, 'Wert')), anteil: zahl(spalte(o, 'Anteil')),
       divRendite: zahl(spalte(o, 'Div.-Rendite')), dividenden: zahl(spalte(o, 'Dividenden p.a')), divWachstum: zahl(spalte(o, 'Div.-Wachstum')),
-      divWachstum: zahl(spalte(o, 'Div.-Wachstum')), izf: zahl(spalte(o, 'Gesamtrendite')), izf3: zahl(spalte(o, 'IZF 3')), izf5: zahl(spalte(o, 'IZF 5')), bemerkung: spalte(o, 'Bemerkung') || ''
+      divWachstum: zahl(spalte(o, 'Div.-Wachstum')), izf: zahl(spalte(o, 'Gesamtrendite')), izfYtd: zahl(spalte(o, 'IZF YTD', 'Rendite YTD')), izf3: zahl(spalte(o, 'IZF 3')), izf5: zahl(spalte(o, 'IZF 5')), bemerkung: spalte(o, 'Bemerkung') || ''
     })).filter(z => z.datum && z.block);
     const positionen = tabelle(wb.Sheets['Positionen-Historie'], XLSX, 'Stichtag').map(o => ({
       datum: isoDatum(o['Stichtag'], XLSX), block: o['Block'], name: o['Name'], isin: o['ISIN'], depot: o['Depot'],

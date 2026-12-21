@@ -275,6 +275,17 @@
     return (lo + hi) / 2;
   }
 
+  // Rendite eines Zeitraums (z. B. seit Jahresbeginn), geldgewichtet und nicht annualisiert:
+  // Startwert als Kauf am Startdatum, Zahlungsströme dazwischen (Kauf negativ, Verkauf/Dividende positiv), Endwert am Enddatum.
+  function izfZeitraum(start, zahlungen, ende) {
+    if (!start || !ende || !(start.wert > 0) || ende.wert == null || ende.datum <= start.datum) return null;
+    const z = [{ datum: start.datum, betrag: -start.wert }].concat((zahlungen || []).filter(x => x.datum > start.datum && x.datum <= ende.datum), [{ datum: ende.datum, betrag: ende.wert }])
+      .sort((a, b) => a.datum < b.datum ? -1 : a.datum > b.datum ? 1 : 0);
+    const r = xirr(z); if (r == null) return null;
+    const jahre = (d(ende.datum) - d(start.datum)) / 864e5 / 365;
+    return Math.pow(1 + r, jahre) - 1;
+  }
+
   // 25-%-Regel: letzter Dividenden-Check, Rückgang gegen die höchste reguläre Jahresdividende der letzten 3 Jahre
   function kuerzungen(liste, grenze) {
     grenze = grenze == null ? 0.25 : grenze;
@@ -291,5 +302,5 @@
     return { farbe, datum, zeilen, anzahl: zeilen.length, grenze };
   }
 
-  return { kuerzungen, TOEPFE, EINKOMMEN, sparrate, sonderAufteilung, meilenstein, endJahr, uebergabeJahr, fortschreiben, planWert, stichtage, ampel, divAmpel, zweiJahreRot, divRenditen, prognose, deckungHeute, pufferCheck, crashStufe, abstandAllzeithoch, sonderzahlung, termine, einzelaktien, xirr, iso, d };
+  return { kuerzungen, TOEPFE, EINKOMMEN, sparrate, sonderAufteilung, meilenstein, endJahr, uebergabeJahr, fortschreiben, planWert, stichtage, ampel, divAmpel, zweiJahreRot, divRenditen, prognose, deckungHeute, pufferCheck, crashStufe, abstandAllzeithoch, sonderzahlung, termine, einzelaktien, xirr, izfZeitraum, iso, d };
 });

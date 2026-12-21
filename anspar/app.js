@@ -274,7 +274,9 @@ function topfDetail(D, topf) {
       <dt>Wert</dt><dd>${eur(L.werte[topf])}</dd>
       <dt>Anteil am Depot</dt><dd>${pct(L.anteile[topf])} <span class="muted">(Plan ${m.jahr}: ${pct(planAnteil, 0)})</span></dd>
       <dt>Dividenden p.a.</dt><dd>${eur(z.dividenden)} <span class="muted">(${pct(z.dividenden / L.werte[topf], 2)})</span></dd>
-      <dt>Gesamtrendite seit Kauf (IZF)</dt><dd>${pct(z.izf)}</dd>
+      <dt>Gesamtrendite seit Kauf (IZF p.a.)</dt><dd>${pct(z.izf)}</dd>
+      <dt>Rendite seit Jahresbeginn (YTD)</dt><dd>${pct(z.izfYtd)}</dd>
+      <dt>IZF 3 Jahre p.a.</dt><dd>${pct(z.izf3)}</dd>
       <dt>Positionen</dt><dd>${pos.length}</dd>
       ${sp && sp.monat && sp.monat[topf] != null ? `<dt>Sparrate ${sp.von === sp.bis ? sp.von : sp.von + '–' + sp.bis}</dt><dd>${eur(sp.monat[topf])} im Monat</dd>` : ''}
     </dl>${sp && sp.text ? `<p class="muted">Sparplan: ${esc(sp.text)}</p>` : ''}</div>
@@ -299,15 +301,15 @@ function toepfeUeberblick(D) {
       <div class="muted" style="margin-top:6px">Plan 31.12.${m.jahr}</div>${stapelBalken(planW)}
       <div class="muted" style="margin-top:6px">Fortschreibung Ende ${Kern.endJahr(plan)} (${pct(plan.rendite.ziel)})</div>${stapelBalken(ende)}</div>
     <div class="card"><h2>Töpfe am ${datum(L.datum)}</h2><div class="scroll"><table>
-      <tr><th>Topf</th><th>Wert</th><th>Anteil</th><th>Plan ${m.jahr}</th><th>IZF seit Kauf</th><th>3 J.</th><th>5 J.</th></tr>
-      ${Kern.TOEPFE.map(t => { const z = L.toepfe[t] || {}; return `<tr><td><i style="display:inline-block;width:10px;height:10px;border-radius:3px;background:${FARBE[t]};margin-right:6px"></i>${t}</td><td>${eur(L.werte[t])}</td><td>${pct(L.anteile[t])}</td><td>${pct(planW[t], 0)}</td><td>${pct(z.izf)}</td><td>${pct(z.izf3)}</td><td>${pct(z.izf5)}</td></tr>`; }).join('')}
-      <tr><td><b>Summe</b></td><td><b>${eur(L.wert)}</b></td><td></td><td></td><td></td><td></td><td></td></tr></table></div>
+      <tr><th>Topf</th><th>Wert</th><th>Anteil</th><th>Plan ${m.jahr}</th><th>IZF seit Kauf</th><th>YTD</th><th>3 J.</th><th>5 J.</th></tr>
+      ${Kern.TOEPFE.map(t => { const z = L.toepfe[t] || {}; return `<tr><td><i style="display:inline-block;width:10px;height:10px;border-radius:3px;background:${FARBE[t]};margin-right:6px"></i>${t}</td><td>${eur(L.werte[t])}</td><td>${pct(L.anteile[t])}</td><td>${pct(planW[t], 0)}</td><td>${pct(z.izf)}</td><td>${pct(z.izfYtd)}</td><td>${pct(z.izf3)}</td><td>${pct(z.izf5)}</td></tr>`; }).join('')}
+      <tr><td><b>Summe</b></td><td><b>${eur(L.wert)}</b></td><td></td><td></td><td></td><td></td><td></td><td></td></tr></table></div>
       <dl class="kv" style="margin-top:12px">
         <dt>Einkommens-Block</dt><dd>${pct(L.anteile.Einkommen)}</dd>
         <dt>Prognose ${Kern.uebergabeJahr(plan)}</dt><dd>${pct(D.prog.untergrenze.einkommen)} / ${pct(D.prog.ziel.einkommen)} ${tag(imKorridor(D.prog.ziel.einkommen, plan.einkommenKorridor), 'Korridor ' + pct(plan.einkommenKorridor[0], 0) + '–' + pct(plan.einkommenKorridor[1], 0))}</dd>
         <dt>Einzelaktien-Anteil</dt><dd>${pct(L.anteile.Dividendenaktien)} ${schwelle() ? tag(null, (L.anteile.Dividendenaktien < schwelle().wert ? 'unter ' : 'ab ') + pct(schwelle().wert, 0)) : ''}</dd>
       </dl>
-      <p class="muted">Die IZF der Dividenden-Töpfe ist wegen der kurzen Haltedauer noch wenig aussagekräftig.</p></div>`;
+      <p class="muted">IZF seit Kauf, 3 J. und 5 J. sind Jahresrenditen (p.a.). YTD ist die geldgewichtete Rendite seit dem letzten Stichtag des Vorjahres, nicht hochgerechnet; sie erscheint ab dem ersten Jahres-Stichtag. Die IZF der Dividenden-Töpfe ist wegen der kurzen Haltedauer noch wenig aussagekräftig.</p></div>`;
 }
 
 function dividenden(D) {
@@ -476,10 +478,14 @@ function stichtagAusBestand(b) {
       einzahlung: einz[q.isin] != null ? Math.round(einz[q.isin] * 100) / 100 : null, div12m: q.div12 };
   });
   const summe = positionen.reduce((x, p) => x + p.wert, 0);
+  // YTD: Basis ist der letzte Stichtag bis zum 31.12. des Vorjahres (Excel oder früherer Abruf)
+  const vjEnde = (+tag.slice(0, 4) - 1) + '-12-31', basisV = {};
+  frueherV.filter(z => z.datum <= vjEnde).forEach(z => basisV[z.block] = z);
   const verlauf = Kern.TOEPFE.map(t => {
     const ps = positionen.filter(p => p.block === t), wert = ps.reduce((x, p) => x + p.wert, 0), div = ps.reduce((x, p) => x + (p.dividende || 0), 0), lv = letztV[t] || {};
+    const bv = basisV[t], izfYtd = bv ? Kern.izfZeitraum({ datum: bv.datum, wert: bv.wert }, cf[t], { datum: tag, wert }) : null;
     return { datum: tag, block: t, wert, anteil: summe ? wert / summe : 0, divRendite: wert ? div / wert : null, dividenden: div, divWachstum: lv.divWachstum != null ? lv.divWachstum : null,
-      izf: izf(cf[t], wert), izf3: lv.izf3 != null ? lv.izf3 : null, izf5: lv.izf5 != null ? lv.izf5 : null, bemerkung: 'Parqet-Abruf (App)' };
+      izf: izf(cf[t], wert), izfYtd, izf3: lv.izf3 != null ? lv.izf3 : null, izf5: lv.izf5 != null ? lv.izf5 : null, bemerkung: 'Parqet-Abruf (App)' };
   });
   return { stichtag: { datum: tag, quelle: 'Parqet', abgerufen: b.abgerufen || null, verlauf, positionen }, fremd: [...fremd] };
 }
@@ -508,7 +514,7 @@ async function parqetAbrufen(voll) {
 function abrufExportieren() {
   const x = stichtageApp[stichtageApp.length - 1]; if (!x) return;
   const wb = XLSX.utils.book_new();
-  const v = x.verlauf.map(z => ({ 'Stichtag': z.datum, 'Block': z.block, 'Wert (€)': z.wert, 'Anteil': z.anteil, 'Div.-Rendite p.a.': z.divRendite, 'Dividenden p.a. (€)': z.dividenden, 'Div.-Wachstum p.a.': z.divWachstum, 'Gesamtrendite p.a. seit Kauf (IZF)': z.izf, 'IZF 3 Jahre p.a.': z.izf3, 'IZF 5 Jahre p.a.': z.izf5, 'Bemerkung': z.bemerkung }));
+  const v = x.verlauf.map(z => ({ 'Stichtag': z.datum, 'Block': z.block, 'Wert (€)': z.wert, 'Anteil': z.anteil, 'Div.-Rendite p.a.': z.divRendite, 'Dividenden p.a. (€)': z.dividenden, 'Div.-Wachstum p.a.': z.divWachstum, 'Gesamtrendite p.a. seit Kauf (IZF)': z.izf, 'IZF YTD': z.izfYtd, 'IZF 3 Jahre p.a.': z.izf3, 'IZF 5 Jahre p.a.': z.izf5, 'Bemerkung': z.bemerkung }));
   const p = x.positionen.slice().sort((a, b) => Kern.TOEPFE.indexOf(a.block) - Kern.TOEPFE.indexOf(b.block) || b.wert - a.wert).map(q => ({ 'Stichtag': q.datum, 'Block': q.block, 'Name': q.name, 'ISIN': q.isin, 'Depot': q.depot, 'Stück': q.stueck, 'Kurs (€)': q.kurs, 'Wert (€)': q.wert, 'Anteil Depot': q.wert / (x.verlauf.reduce((s, z) => s + z.wert, 0) || 1), 'Div.-Rendite p.a.': q.divRendite, 'Dividende p.a. erwartet (€)': q.dividende, 'Div.-Wachstum p.a.': q.divWachstum, 'Gesamtrendite p.a. (IZF seit Kauf)': q.izf, 'Im Depot seit': q.seit, 'Einzahlung (€)': q.einzahlung, 'Dividenden brutto letzte 12 M. (€)': q.div12m }));
   XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(v), 'Verlauf');
   XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(p), 'Positionen');
