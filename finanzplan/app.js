@@ -327,7 +327,7 @@ function zerlegung(id, y) {
   const zeile = (t, v, fett) => `<tr${fett ? ' class="sum"' : ''}><td class="l">${t}</td><td>${eur2(v)}</td></tr>`;
   dialog(`<h2>${esc(k.name)} · ${y}</h2><table>
     ${zeile('Anfang (Ende ' + (y - 1) + ')', z.anfang || 0)}
-    ${z.details.filter(x => x[2]).map(x => zeile(esc(x[0]), x[1])).join('')}
+    ${z.details.filter(x => x[2]).map(x => zeile(esc(x[0]) + (x[3] === 'ohne' ? ' <span class="muted">(unverzinst)</span>' : x[3] > 1 ? ` <span class="muted">(${MONATE[x[3] - 1]}, ${x[3] - 1} Monate noch verzinst)</span>` : ''), x[1])).join('')}
     ${zeile((k.regel.art === 'zins' ? 'Zinsen nach Steuer ' : 'Rendite ') + dez(Kern.r2(z.satz * 100)) + ' %', z.rendite)}
     ${z.sparrate ? zeile('Sparrate (12 × ' + nf2.format(z.sparrate / 12) + ' €)', z.sparrate) : ''}
     ${z.ueberschuss ? zeile('Überschuss aus dem Cashflow', z.ueberschuss) : ''}
