@@ -173,8 +173,9 @@
     const summe = e.reduce((s, x) => s + (x.betrag || 0), 0);
     const tank = e.filter(x => klein(x.art) === 'tanken');
     const liter = tank.reduce((s, x) => s + (x.liter || 0), 0), tankEuro = tank.reduce((s, x) => s + (x.betrag || 0), 0);
-    const km = d.protokolle.km[jahr] || {};
-    const gefahren = istZahl(km.ende) && istZahl(km.start) ? km.ende - km.start : null;
+    const km = d.protokolle.km[jahr] || {}, vor = d.protokolle.km[jahr - 1] || {};
+    const start = istZahl(km.start) ? km.start : vor.ende;   // ohne Startstand: Endstand des Vorjahres
+    const gefahren = istZahl(km.ende) && istZahl(start) && km.ende > start ? km.ende - start : null;
     const getankt = gefahren != null ? gefahren - (km.fremd || 0) : null;
     return {
       summe: r2(summe), proMonat: r2(summe / 12), liter: r2(liter), tankEuro: r2(tankEuro),

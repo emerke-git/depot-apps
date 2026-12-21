@@ -570,7 +570,11 @@ function renderProtokolle() {
       <div class="tile"><div class="v">${ak.euroProKm == null ? '–' : z(nf2.format(ak.euroProKm) + ' €')}</div><div class="l">pro km${ak.km ? ' (' + nf0.format(ak.km) + ' km)' : ''}</div></div>
       <div class="tile"><div class="v">${ak.verbrauch == null ? '–' : z(nf2.format(ak.verbrauch))}</div><div class="l">l/100 km</div></div><div class="tile"><div class="v">${ak.euroProLiter == null ? '–' : z(nf2.format(ak.euroProLiter) + ' €')}</div><div class="l">pro Liter</div></div>
       <div class="tile"><div class="v">${ak.tankProMonat == null ? '–' : eur(ak.tankProMonat)}</div><div class="l">Tanken pro Monat (Ist${ak.monate < 12 ? ', ' + dez(ak.monate) + ' Monate' : ''})</div></div>
-      <div class="tile"><div class="v">${ak.tankJahr == null ? '–' : eur(ak.tankJahr)}</div><div class="l">Tanken ${ak.monate < 12 ? 'hochgerechnet auf 12 Monate' : 'im Jahr'}</div></div></div></div>` : ''}
+      <div class="tile"><div class="v">${ak.tankJahr == null ? '–' : eur(ak.tankJahr)}</div><div class="l">Tanken ${ak.monate < 12 ? 'hochgerechnet auf 12 Monate' : 'im Jahr'}</div></div></div>
+      ${(() => { const k = d.protokolle.km[y] || {}, vor = d.protokolle.km[y - 1] || {}; return `<h3 style="margin:14px 0 4px;font-size:15px">Kilometerstand ${y}</h3><div class="row2">
+        <label class="f"><span>Stand am 1.1.</span><input data-km="start" inputmode="numeric" placeholder="${Kern.istZahl(vor.ende) ? nf0.format(vor.ende) : ''}" value="${Kern.istZahl(k.start) ? k.start : ''}"></label>
+        <label class="f"><span>Stand am 31.12. oder aktuell</span><input data-km="ende" inputmode="numeric" value="${Kern.istZahl(k.ende) ? k.ende : ''}"></label>
+        <label class="f"><span>davon fremd getankt, km</span><input data-km="fremd" inputmode="numeric" value="${k.fremd || ''}"><small>Fahrten, deren Sprit jemand anderes bezahlt hat. Zählt nicht für den Verbrauch.</small></label></div>`; })()}</div>` : ''}
     <div class="card"><h2>Zuordnung zur Planposition</h2><p class="klein">Bestimmt, welcher Planposition die Summen im Jahresabschluss zugerechnet werden.</p>
       <div class="scroll"><table><tr><th class="l">${art === 'urlaub' ? 'Reise' : 'Kategorie'}</th><th>Anzahl</th><th>Summe</th><th class="l">Planposition</th></tr>
       ${schl.map(x => `<tr><td class="l">${esc(x.schluessel)}${x.abweichend ? `<span class="q">${x.abweichend} Einträge einzeln anders zugeordnet</span>` : ''}</td><td>${x.anzahl}</td><td>${eur2(x.summe)}</td><td class="l">${positionsAuswahl('zu|' + art + '|' + x.schluessel, x.position, '– nicht zugeordnet –')}</td></tr>`).join('')}
@@ -897,6 +901,13 @@ document.addEventListener('change', ev => {
     else if (t.dataset.param === 'schwelleProzent') e.schwelleProzent = v / 100;
     else if (t.dataset.param === 'inflationStandard') { e.inflationStandard = v / 100; Object.keys(e.inflation).forEach(y => { if (Math.abs(e.inflation[y] - e.inflationStandard) < 1e-9) delete e.inflation[y]; }); }   // gleiche Jahreswerte folgen künftig dem Standard
     else e[t.dataset.param] = v;
+    return geaendert();
+  }
+  if (t.dataset.km) {
+    const y = ui.protJahr, v = betrag(t.value); if (Number.isNaN(v)) return toast('Bitte eine Zahl eingeben.');
+    const k = d.protokolle.km[y] = d.protokolle.km[y] || {};
+    if (v == null) delete k[t.dataset.km]; else k[t.dataset.km] = Math.round(v);
+    if (!Object.keys(k).length) delete d.protokolle.km[y];
     return geaendert();
   }
   if (t.dataset.inflation) { const v = betrag(t.value); if (Number.isNaN(v)) return toast('Bitte eine Zahl eingeben.'); if (v == null) delete d.einstellungen.inflation[t.dataset.inflation]; else d.einstellungen.inflation[t.dataset.inflation] = v / 100; return geaendert(); }
