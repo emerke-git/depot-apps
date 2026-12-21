@@ -45,6 +45,21 @@
       for (let c = 6; c < 6 + jahre.length; c++) r.getCell(c).numFmt = '#,##0.00';
     }));
 
+    // Vermögen: Planstand je Konto zum 31.12.
+    const vj = Kern.vermoegenJahre(d);
+    const vm = wb.addWorksheet('Vermögen', { views: [{ state: 'frozen', xSplit: 2, ySplit: 1 }] });
+    vm.columns = [{ width: 8 }, { width: 36 }, { width: 10 }, { width: 10 }, { width: 28 }].concat(vj.map(() => ({ width: 12 })));
+    kopf(vm, ['ID', 'Konto', 'Depotwert', 'Rendite %', 'Notiz'].concat(vj));
+    d.vermoegen.konten.forEach(k => {
+      const r = vm.addRow([k.id, k.name, k.depotwert ? 'ja' : 'nein', Kern.istZahl(k.rendite) ? Kern.r2(k.rendite * 100) : null, k.notiz || ''].concat(vj.map(y => Kern.wert(k, y))));
+      r.getCell(1).font = { color: GRAU, size: 9 };
+      for (let c = 6; c < 6 + vj.length; c++) r.getCell(c).numFmt = '#,##0.00';
+    });
+    const rp = wb.addWorksheet('Rentenpunkte', { views: [{ state: 'frozen', ySplit: 1 }] });
+    rp.columns = [{ width: 8 }, { width: 8 }, { width: 30 }, { width: 12 }, { width: 10 }, { width: 14 }, { width: 34 }];
+    kopf(rp, ['ID', 'Jahr', 'Datum / Text', 'Betrag', 'Punkte', 'Steuererstattung', 'Notiz']);
+    d.vermoegen.rentenpunkte.kaeufe.forEach(x => { const r = rp.addRow([x.id, x.jahr, x.text || '', x.betrag, x.punkte, x.erstattung, x.notiz || '']); r.getCell(1).font = { color: GRAU, size: 9 }; r.getCell(5).numFmt = '0.0000'; });
+
     Kern.PROTOKOLLE.forEach(art => {
       const ws = wb.addWorksheet(BLATT[art], { views: [{ state: 'frozen', ySplit: 1 }] });
       const sp = SPALTEN[art];
@@ -115,6 +130,49 @@
         });
       });
       d.positionen.filter(p => !gesehen.has(p.id) && alt.positionen.some(x => x.id === p.id)).forEach(p => fehler.push(`Plan: „${p.name}“ fehlt im Excel und bleibt unverändert (löschen nur in der App).`));
+    }
+
+    // Vermögen
+    const vz = zeilen(wb.Sheets['Vermögen'], XLSX);
+    if (vz.length) {
+      const k0 = vz[0].map(x => x == null ? '' : x), jsp = [];
+      k0.forEach((h, i) => { const y = typeof h === 'number' ? h : parseInt(h, 10); if (y >= 2000 && y <= 2100 && String(h).trim() === String(y)) jsp.push({ i, y }); });
+      vz.slice(1).forEach((r, n) => {
+        const id = Kern.norm(r[0]), name = Kern.norm(r[1]); if (!id && !name) return;
+        let k = id ? Kern.konto(d, id) : null;
+        if (id && !k) { fehler.push(`Vermögen, Zeile ${n + 2}: unbekannte ID ${id} (übersprungen).`); return; }
+        if (!k) { k = Kern.kontoAnlegen(d, name); aenderungen.push(`Neues Konto: ${k.name}`); }
+        else if (name && name !== k.name) { aenderungen.push(`Konto umbenannt: ${k.name} → ${name}`); k.name = name; }
+        const dw = /^(ja|x|1|true)$/i.test(Kern.norm(r[2])); if (dw !== !!k.depotwert) { k.depotwert = dw; aenderungen.push(`${k.name}: Depotwert ${dw ? 'ja' : 'nein'}`); }
+        const re = zahl(r[3]); if (Number.isNaN(re)) fehler.push(`Vermögen, ${k.name}: Rendite „${r[3]}“ ist keine Zahl.`);
+        else { const neu = re == null ? null : re / 100, alt2 = Kern.istZahl(k.rendite) ? k.rendite : null; if ((neu == null) !== (alt2 == null) || (neu != null && Math.abs(neu - alt2) > 1e-6)) { if (neu == null) delete k.rendite; else k.rendite = neu; aenderungen.push(`${k.name}: eigene Rendite ${neu == null ? 'entfernt' : Kern.r2(re) + ' %'}`); } }
+        const notiz = Kern.norm(r[4]); if (notiz !== Kern.norm(k.notiz)) { k.notiz = notiz; aenderungen.push(`${k.name}: Notiz geändert`); }
+        jsp.forEach(({ i, y }) => {
+          const v = zahl(r[i]); if (Number.isNaN(v)) { fehler.push(`Vermögen, ${k.name}, ${y}: „${r[i]}“ ist keine Zahl (übersprungen).`); return; }
+          const neu = v == null ? null : Kern.r2(v), bisher = Kern.wert(k, y);
+          if (neu == null && bisher == null) return; if (neu != null && bisher != null && Math.abs(neu - bisher) < 0.005) return;
+          if (neu == null) delete k.werte[y]; else k.werte[y] = neu;
+          aenderungen.push(`${k.name}, Ende ${y}: ${eur(bisher)} → ${eur(neu)}`);
+        });
+      });
+    }
+    const rz = zeilen(wb.Sheets['Rentenpunkte'], XLSX);
+    if (rz.length) {
+      const alteIds = new Set(alt.vermoegen.rentenpunkte.kaeufe.map(x => x.id)), bleiben = new Set(); let neu = 0, geaendert = 0;
+      rz.slice(1).forEach((r, n) => {
+        if (!r.some(x => x != null && x !== '')) return;
+        const id = Kern.norm(r[0]), vorher = id ? d.vermoegen.rentenpunkte.kaeufe.find(x => x.id === id) : null;
+        const x = { id: vorher ? vorher.id : undefined, jahr: zahl(r[1]), text: r[2], betrag: zahl(r[3]), punkte: zahl(r[4]), erstattung: zahl(r[5]), notiz: r[6] };
+        if ([x.jahr, x.betrag, x.punkte, x.erstattung].some(Number.isNaN)) { fehler.push(`Rentenpunkte, Zeile ${n + 2}: keine Zahl (übersprungen).`); if (vorher) bleiben.add(vorher.id); return; }
+        try {
+          const vorherKopie = vorher && Object.assign({}, vorher);
+          const g = Kern.kaufSpeichern(d, x); bleiben.add(g.id);
+          if (!vorherKopie) neu++; else if (['jahr', 'text', 'betrag', 'punkte', 'erstattung', 'notiz'].some(f => Kern.norm(vorherKopie[f]) !== Kern.norm(g[f]))) geaendert++;
+        } catch (err) { fehler.push(`Rentenpunkte, Zeile ${n + 2}: ${err.message} (übersprungen).`); if (vorher) bleiben.add(vorher.id); }
+      });
+      const weg = d.vermoegen.rentenpunkte.kaeufe.filter(x => alteIds.has(x.id) && !bleiben.has(x.id));
+      d.vermoegen.rentenpunkte.kaeufe = d.vermoegen.rentenpunkte.kaeufe.filter(x => !weg.includes(x));
+      if (neu || geaendert || weg.length) aenderungen.push(`Rentenpunkte: ${neu} neu, ${geaendert} geändert, ${weg.length} gelöscht`);
     }
 
     // Protokolle

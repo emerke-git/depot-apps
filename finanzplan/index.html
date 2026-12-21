@@ -122,10 +122,16 @@ td select { width: auto; }
 ul.liste { margin: 6px 0 0; padding-left: 18px; font-size: 14px; } ul.liste li { margin: 3px 0; }
 .q { font-size: 11px; color: var(--ink2); display: block; }
 .verborgen .zahl { filter: blur(6px); }
-.dialog .card{position:relative}
-.dlg-x{position:absolute;top:8px;right:8px;width:36px;height:36px;border:0;border-radius:50%;background:transparent;color:var(--ink2);font-size:26px;line-height:1;cursor:pointer}
-.dlg-x:hover{background:rgba(127,127,127,.15)}
-.dialog .card>h2:first-of-type{padding-right:40px}
+.dialog .card{position:relative;max-height:calc(100vh - 48px);max-height:calc(100dvh - 48px);overflow-y:auto;-webkit-overflow-scrolling:touch;padding-top:0;overscroll-behavior:contain}
+.dlg-kopf{position:sticky;top:0;z-index:3;background:var(--card);display:flex;align-items:center;gap:10px;margin:0 -16px 6px;padding:12px 12px 10px 16px;border-bottom:1px solid var(--line)}
+.dlg-kopf h2{flex:1;margin:0!important;font-size:17px}
+.dlg-x{flex:none;width:40px;height:40px;border:1px solid var(--line);border-radius:50%;background:var(--bg);color:var(--ink);font-size:24px;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0}
+.dlg-x:hover,.dlg-x:active{background:var(--line)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:4px 0 10px}
+.kpi{background:var(--bg);border-radius:12px;padding:10px 12px}.kpi b{display:block;font-size:20px}.kpi span{font-size:12px;color:var(--ink2)}
+td.ist,tr.ist td{font-weight:600}
+input[type=date]{-webkit-appearance:none;appearance:none;min-width:0;width:100%;box-sizing:border-box;display:block}
+.tab-rp input{width:100px;min-width:0;padding:6px 8px}.tab-rp input[data-rp=jahr]{width:64px}.tab-rp input[data-rp=text]{width:140px;text-align:left}.tab-rp .q{max-width:160px}
 </style>
 </head>
 <body>

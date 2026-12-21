@@ -18,6 +18,7 @@
       gruppen: [], positionen: [], jahre: {},
       protokolle: { auto: [], gesundheit: [], urlaub: [], km: {} },
       zuordnung: { auto: {}, gesundheit: {}, urlaub: {} },
+      vermoegen: { konten: [], rendite: 0.06, rentenpunkte: { kaeufe: [], rentenwert: null } },
       importe: []
     };
   }
@@ -32,6 +33,10 @@
     o.protokolle = Object.assign(leer().protokolle, d.protokolle || {});
     o.zuordnung = Object.assign(leer().zuordnung, d.zuordnung || {});
     o.positionen.forEach(p => { p.werte = p.werte || {}; p.textwerte = p.textwerte || {}; });
+    const v = d.vermoegen || {};
+    o.vermoegen = Object.assign(leer().vermoegen, v);
+    o.vermoegen.rentenpunkte = Object.assign(leer().vermoegen.rentenpunkte, v.rentenpunkte || {});
+    o.vermoegen.konten.forEach(k => { k.werte = k.werte || {}; k.textwerte = k.textwerte || {}; });
     jahreBereich(o);
     return o;
   }
@@ -294,13 +299,16 @@
   }
 
   // eingaben: [{ id, ist, fortschreiben: 'nein'|'differenz'|'inflation' }]
-  function jahrAbschliessen(d, jahr, eingaben, datum) {
+  // vermoegen (optional): { konten: [{ id, ist, fortschreiben: 'nein'|'differenz'|'rendite' }], kaeufe: [{ id, betrag, punkte, erstattung }] }
+  function jahrAbschliessen(d, jahr, eingaben, datum, vermoegen) {
     const j = d.jahre[jahr] || (d.jahre[jahr] = {});
     const werte = {}, folge = {};
+    if (vermoegen) vermoegenAbschliessen(d, jahr, vermoegen, datum, folge);
     eingaben.forEach(e => {
       const p = position(d, e.id); if (!p || !istZahl(e.ist)) return;
       werte[e.id] = r2(e.ist);
-      const plan = wertAus(d, p, jahr, 'planStand');
+      const frueher = j.ist && j.ist.werte && j.ist.werte[e.id];
+      const plan = istZahl(frueher) ? frueher : wertAus(d, p, jahr, 'planStand');
       if (e.fortschreiben && e.fortschreiben !== 'nein' && plan !== e.ist) folge[e.id] = folgejahreAnpassen(d, p, jahr, plan, e.ist, e.fortschreiben);
     });
     j.ist = { datum, werte };
@@ -310,6 +318,86 @@
   }
   // Nur das zuletzt abgeschlossene Jahr darf wieder geöffnet werden (späte Korrektur)
   function letztesAbgeschlossen(d) { const l = Object.keys(d.jahre).filter(y => d.jahre[y].status === 'abgeschlossen').map(Number); return l.length ? Math.max(...l) : null; }
+  // ---------- Vermögen und Rentenpunkte ----------
+  // Konten: Stand je Jahresende (31.12.) als Planwert, das Ist steht nach dem Abschluss in jahre[y].vermoegen.
+  const konto = (d, id) => d.vermoegen.konten.find(k => k.id === id);
+  function kontoIst(d, k, jahr) { const j = d.jahre[jahr]; const v = j && j.vermoegen && j.vermoegen.werte[k.id]; return istZahl(v) ? v : null; }
+  // Stand eines Kontos: im abgeschlossenen Jahr das Ist, sonst der Plan
+  function kontoStand(d, k, jahr) { const i = kontoIst(d, k, jahr); return i != null ? i : wert(k, jahr); }
+  function vermoegenJahre(d) {
+    const s = new Set(jahresListe(d));
+    d.vermoegen.konten.forEach(k => Object.keys(k.werte).forEach(y => { if (istZahl(k.werte[y])) s.add(+y); }));
+    Object.keys(d.jahre).forEach(y => { if (d.jahre[y].vermoegen) s.add(+y); });
+    return [...s].sort((a, b) => a - b);
+  }
+  function vermoegenSumme(d, jahr, quelle) {
+    let summe = 0, depot = 0, mit = 0;
+    d.vermoegen.konten.forEach(k => {
+      const v = quelle === 'plan' ? wert(k, jahr) : quelle === 'ist' ? kontoIst(d, k, jahr) : kontoStand(d, k, jahr);
+      if (v == null) return; mit++; summe += v; if (k.depotwert) depot += v;
+    });
+    return { summe: r2(summe), depot: r2(depot), vollstaendig: mit > 0 };
+  }
+  function kontoRendite(d, k) { return istZahl(k.rendite) ? k.rendite : (d.vermoegen.rendite || 0) * (istZahl(k.renditeFaktor) ? k.renditeFaktor : 1); }
+  // Folgejahre eines Kontos nach Ist-Abweichung: 'differenz' verschiebt um dieselbe Differenz,
+  // 'rendite' verschiebt um die Differenz samt Rendite (Zinseszins auf die Abweichung)
+  function kontoFolgejahre(d, k, jahr, plan, ist, modus) {
+    const diff = ist - (plan || 0), r = kontoRendite(d, k), geaendert = [];
+    Object.keys(k.werte).map(Number).filter(y => y > jahr && istZahl(k.werte[y])).sort((a, b) => a - b).forEach(y => {
+      const f = modus === 'rendite' ? Math.pow(1 + r, y - jahr) : 1;
+      k.werte[y] = r2(k.werte[y] + diff * f); geaendert.push(y);
+    });
+    return geaendert;
+  }
+  const kaeufeJahr = (d, jahr) => d.vermoegen.rentenpunkte.kaeufe.filter(x => x.jahr === jahr);
+  function rentenpunkteSumme(d, bis) {
+    const rp = d.vermoegen.rentenpunkte; let betrag = 0, punkte = 0, erstattung = 0;
+    rp.kaeufe.filter(x => bis == null || x.jahr <= bis).forEach(x => { betrag += x.betrag || 0; punkte += x.punkte || 0; erstattung += x.erstattung || 0; });
+    return { betrag: r2(betrag), punkte: Math.round(punkte * 1e4) / 1e4, erstattung: r2(erstattung), netto: r2(betrag - erstattung), renteMonat: istZahl(rp.rentenwert) ? r2(punkte * rp.rentenwert) : null };
+  }
+  function vermoegenAbschlussVorschlag(d, jahr) {
+    const ent = (d.jahre[jahr] && d.jahre[jahr].entwurfVermoegen) || {};
+    const konten = d.vermoegen.konten.map(k => {
+      const plan = wert(k, jahr), e = ent[k.id] || {};
+      return { id: k.id, name: k.name, plan, ist: e.ist !== undefined ? e.ist : plan, fort: e.fort || 'nein' };
+    });
+    const kaeufe = kaeufeJahr(d, jahr).map(x => { const e = ent[x.id] || {}; return Object.assign({}, x, { betrag: e.betrag !== undefined ? e.betrag : x.betrag, punkte: e.punkte !== undefined ? e.punkte : x.punkte, erstattung: e.erstattung !== undefined ? e.erstattung : x.erstattung, planBetrag: x.betrag, planPunkte: x.punkte }); });
+    return { konten, kaeufe };
+  }
+  function vermoegenAbschliessen(d, jahr, v, datum, folge) {
+    const j = d.jahre[jahr] || (d.jahre[jahr] = {});
+    const werte = {}, plan = {};
+    d.vermoegen.konten.forEach(k => { const p = wert(k, jahr); if (p != null) plan[k.id] = p; });
+    (v.konten || []).forEach(e => {
+      const k = konto(d, e.id); if (!k || !istZahl(e.ist)) return;
+      werte[k.id] = r2(e.ist);
+      // Beim erneuten Abschluss (nach Wiederöffnen) zählt nur die Änderung gegenüber dem früheren Ist
+      const frueher = j.vermoegen && j.vermoegen.werte[k.id];
+      const p = istZahl(frueher) ? frueher : j.vermoegenPlan ? j.vermoegenPlan.werte[k.id] : plan[k.id];
+      if (e.fortschreiben && e.fortschreiben !== 'nein' && istZahl(p) && p !== e.ist) folge['konto:' + k.id] = kontoFolgejahre(d, k, jahr, p, e.ist, e.fortschreiben);
+    });
+    (v.kaeufe || []).forEach(e => {
+      const x = d.vermoegen.rentenpunkte.kaeufe.find(y => y.id === e.id); if (!x) return;
+      ['betrag', 'punkte', 'erstattung'].forEach(f => { if (istZahl(e[f])) x[f] = f === 'punkte' ? Math.round(e[f] * 1e4) / 1e4 : r2(e[f]); });
+      x.ist = true;
+    });
+    if (!j.vermoegenPlan) j.vermoegenPlan = { datum, werte: plan };
+    j.vermoegen = { datum, werte };
+    delete j.entwurfVermoegen;
+  }
+  function kontoAnlegen(d, name) { const k = { id: neueId('k'), name: norm(name) || 'Neues Konto', notiz: '', depotwert: false, werte: {}, textwerte: {} }; d.vermoegen.konten.push(k); return k; }
+  function kontoLoeschen(d, id) { d.vermoegen.konten = d.vermoegen.konten.filter(k => k.id !== id); }
+  function kaufSpeichern(d, x) {
+    const rp = d.vermoegen.rentenpunkte;
+    if (!istZahl(x.jahr)) throw new Error('Bitte ein Jahr angeben.');
+    const n = { id: x.id || neueId('r'), jahr: x.jahr, text: norm(x.text), betrag: istZahl(x.betrag) ? r2(x.betrag) : 0, punkte: istZahl(x.punkte) ? Math.round(x.punkte * 1e4) / 1e4 : 0, erstattung: istZahl(x.erstattung) ? r2(x.erstattung) : 0, notiz: norm(x.notiz) };
+    const i = rp.kaeufe.findIndex(y => y.id === n.id);
+    if (i >= 0) { if (rp.kaeufe[i].ist) n.ist = true; rp.kaeufe[i] = n; } else rp.kaeufe.push(n);
+    rp.kaeufe.sort((a, b) => a.jahr - b.jahr);
+    return n;
+  }
+  function kaufLoeschen(d, id) { const rp = d.vermoegen.rentenpunkte; rp.kaeufe = rp.kaeufe.filter(x => x.id !== id); }
+
   function jahrOeffnen(d, jahr) {
     if (letztesAbgeschlossen(d) !== jahr) throw new Error('Nur das zuletzt abgeschlossene Jahr kann wieder geöffnet werden.');
     d.jahre[jahr].status = 'laufend'; d.jahre[jahr].wiederGeoeffnet = new Date().toISOString().slice(0, 10);
@@ -365,6 +453,8 @@
       Object.keys(neu.zuordnung[a]).forEach(k => { const v = neu.zuordnung[a][k]; if (pMap[v]) neu.zuordnung[a][k] = pMap[v]; });
       (neu.protokolle[a] || []).forEach(e => { if (e.position && pMap[e.position]) e.position = pMap[e.position]; });
     });
+    const kAlt = {}; ((alt.vermoegen && alt.vermoegen.konten) || []).forEach(k => kAlt[k.name] = k.id);
+    ((neu.vermoegen && neu.vermoegen.konten) || []).forEach(k => { if (kAlt[k.name]) k.id = kAlt[k.name]; });
     return pMap;
   }
   // Neuer Plan aus dem Import, bisherige Jahresstände, Einstellungen und eigene Zuordnungen bleiben
@@ -375,7 +465,22 @@
     d.einstellungen.inflation = Object.assign({}, alt.einstellungen.inflation, neu.einstellungen.inflation);
     d.einstellungen.jahre = { von: Math.min(alt.einstellungen.jahre.von || 9999, neu.einstellungen.jahre.von), bis: Math.max(alt.einstellungen.jahre.bis || 0, neu.einstellungen.jahre.bis) };
     PROTOKOLLE.forEach(a => { d.zuordnung[a] = Object.assign({}, neu.zuordnung[a], alt.zuordnung[a]); Object.keys(d.zuordnung[a]).forEach(k => { if (!position(d, d.zuordnung[a][k])) delete d.zuordnung[a][k]; }); });
+    // Vermögen: Konten mit gleichem Namen behalten ihre ID (Ist-Stände bleiben gültig),
+    // Rentenpunkte-Käufe abgeschlossener Jahre bleiben, die übrigen kommen aus dem Import
+    vermoegenUebernehmen(d, neu);
     d.importe = (alt.importe || []).concat(neu.importe || []);
+    return d;
+  }
+  // Nur das Vermögen aus einem Import übernehmen (Plan und Protokolle bleiben). Ändert d direkt.
+  function vermoegenUebernehmen(d, neu) {
+    const alt = { vermoegen: JSON.parse(JSON.stringify(d.vermoegen)) };
+    if (neu.vermoegen && neu.vermoegen.konten.length) {
+      d.vermoegen.konten = neu.vermoegen.konten;
+      d.vermoegen.rendite = neu.vermoegen.rendite;
+      const ist = alt.vermoegen.rentenpunkte.kaeufe.filter(x => x.ist), istJahre = new Set(ist.map(x => x.jahr));
+      d.vermoegen.rentenpunkte.kaeufe = ist.concat(neu.vermoegen.rentenpunkte.kaeufe.filter(x => !istJahre.has(x.jahr))).sort((a, b) => a.jahr - b.jahr);
+      if (istZahl(neu.vermoegen.rentenpunkte.rentenwert)) d.vermoegen.rentenpunkte.rentenwert = neu.vermoegen.rentenpunkte.rentenwert;
+    }
     return d;
   }
 
@@ -391,6 +496,12 @@
       jahre.forEach(y => { const va = wert(a[k], y), vn = wert(n[k], y); if ((va == null) !== (vn == null) || (va != null && Math.abs(va - vn) > 0.005)) l.push({ art: 'wert', position: k.replace('|', ' · '), jahr: +y, alt: va, neu: vn }); });
     });
     Object.keys(a).forEach(k => { if (!n[k]) l.push({ art: 'fehlt', position: k.replace('|', ' · ') }); });
+    const ka = {}; ((alt.vermoegen && alt.vermoegen.konten) || []).forEach(k => ka[k.name] = k);
+    ((neu.vermoegen && neu.vermoegen.konten) || []).forEach(k => {
+      const a = ka[k.name], name = 'Vermögen · ' + k.name;
+      if (!a) { l.push({ art: 'neu', position: name }); return; }
+      new Set([...Object.keys(a.werte), ...Object.keys(k.werte)]).forEach(y => { const va = wert(a, y), vn = wert(k, y); if ((va == null) !== (vn == null) || (va != null && Math.abs(va - vn) > 0.005)) l.push({ art: 'wert', position: name, jahr: +y, alt: va, neu: vn }); });
+    });
     PROTOKOLLE.forEach(art => { const na = (alt.protokolle[art] || []).length, nn = (neu.protokolle[art] || []).length; if (na !== nn) l.push({ art: 'protokoll', protokoll: art, alt: na, neu: nn }); });
     return l;
   }
@@ -401,6 +512,8 @@
     protokollGruppen, autoKennzahlen, abschlussVorschlag, folgejahreAnpassen, jahrAbschliessen, letztesAbgeschlossen, jahrOeffnen, momentaufnahme,
     KATEGORIEN, UNTERARTEN, STATUS, kategorienFuer, vorschlaege, eintragSpeichern, eintragLoeschen,
     monateVergangen, prognose, prognoseSumme, prognoseStandSpeichern, letztePrognose,
+    konto, kontoIst, kontoStand, vermoegenJahre, vermoegenSumme, kontoRendite, kontoFolgejahre, kaeufeJahr, rentenpunkteSumme,
+    vermoegenAbschlussVorschlag, vermoegenUebernehmen, kontoAnlegen, kontoLoeschen, kaufSpeichern, kaufLoeschen,
     planungsVergleich, planFestschreiben, positionAnlegen, positionLoeschen, idsAngleichen, planErsetzen, unterschiede
   };
 });
