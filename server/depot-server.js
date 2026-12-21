@@ -13,7 +13,8 @@ const { abrufer } = require('./lib/bestand');
 
 const VERSION = '1';
 const APPS = ['anspar', 'trading'];               // Apps mit Daten-Datei und Bestand auf dem Pi
-const STATISCH = ['/index.html', '/anspar/', '/trading/', '/entnahme/'];
+const DATEN_APPS = APPS.concat(['finanzplan']);   // Apps, die nur ihre Daten-Datei auf dem Pi ablegen
+const STATISCH = ['/index.html', '/anspar/', '/trading/', '/entnahme/', '/finanzplan/'];
 const TYPEN = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8',
   '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json', '.txt': 'text/plain; charset=utf-8' };
 const MAX_BODY = 10 * 1024 * 1024;
@@ -104,7 +105,7 @@ ${s.angemeldet ? '<form method="post" action="/parqet/abmelden"><button>Verbindu
     if (pfad === '/api/status' && m === 'GET') return senden(res, 200, { ok: true, version: VERSION, parqet: pq.status() });
 
     let t = pfad.match(/^\/api\/daten\/([a-z]+)$/);
-    if (t && APPS.includes(t[1])) {
+    if (t && DATEN_APPS.includes(t[1])) {
       if (m === 'GET') { const d = ab.lesen('daten-' + t[1]); return d ? senden(res, 200, d.inhalt, { 'Content-Type': 'application/json; charset=utf-8', ETag: d.etag }) : senden(res, 404, { fehler: 'keine-datei' }); }
       if (m === 'PUT') {
         const b = await body(req);
