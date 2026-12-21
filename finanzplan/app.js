@@ -123,7 +123,7 @@ function jahrStatus(y) {
   return y <= aktJahr() + 1 ? '<span class="tag warn">nicht festgeschrieben</span>' : '<span class="tag">Plan</span>';
 }
 function positionsAuswahl(name, wert, leerText) {
-  const opt = d.gruppen.map(g => `<optgroup label="${esc(g.name)}">${Kern.positionenVon(d, g.id).map(p => `<option value="${p.id}"${p.id === wert ? ' selected' : ''}>${esc(p.name)}</option>`).join('')}</optgroup>`).join('');
+  const opt = d.gruppen.map(g => `<optgroup label="${esc(g.name)}">${Kern.positionenVon(d, g.id).filter(p => Kern.positionSichtbar(p, aktJahr()) || p.id === wert).map(p => `<option value="${p.id}"${p.id === wert ? ' selected' : ''}>${esc(p.name)}</option>`).join('')}</optgroup>`).join('');
   return `<select data-feld="${name}"><option value="">${esc(leerText || '– keine –')}</option>${opt}</select>`;
 }
 function jahrWahl(art, jahr, liste) {
@@ -176,7 +176,7 @@ function renderPlan() {
   if (ui.alleJahre) {
     tabelle = `<div class="card"><div class="scroll"><table><tr><th class="l">Position</th>${jahre.map(j => `<th>${j}</th>`).join('')}</tr>
       ${d.gruppen.map(g => `<tr class="gr"><td class="l" colspan="${jahre.length + 1}">${esc(g.name)}</td></tr>` +
-        Kern.positionenVon(d, g.id).map(p => `<tr class="klick" data-aktion="editor" data-id="${p.id}"><td class="l">${esc(p.name)}</td>${jahre.map(j => `<td>${eur(anz(Kern.wert(p, j)))}</td>`).join('')}</tr>`).join('') +
+        Kern.positionenVon(d, g.id).filter(p => jahre.some(j => Kern.positionSichtbar(p, j))).map(p => `<tr class="klick" data-aktion="editor" data-id="${p.id}"><td class="l">${esc(p.name)}</td>${jahre.map(j => `<td>${eur(anz(Kern.wert(p, j)))}</td>`).join('')}</tr>`).join('') +
         `<tr class="sum"><td class="l">Summe</td>${jahre.map(j => `<td>${eur(anz(Kern.jahresSumme(d, j, 'plan').gruppen[g.id]))}</td>`).join('')}</tr>`).join('')}
       <tr class="sum"><td class="l">Überschuss pro Monat</td>${jahre.map(j => { const s = Kern.jahresSumme(d, j, 'plan'); return `<td><span class="tag ${{ rot: 'bad', gelb: 'warn', gruen: 'ok' }[Kern.ampel(d, s.uebrigMonat)] || ''}">${eur(s.uebrigMonat)}</span></td>`; }).join('')}</tr>
     </table></div></div>`;
@@ -191,12 +191,14 @@ function renderPlan() {
     const delta = (a, b) => a == null || b == null ? null : mitIst ? b - a : a - b;
     tabelle = `<div class="card"><div class="scroll"><table><tr><th class="l">Position</th><th>${sp[0]}</th><th>${sp[1]}</th><th>${sp[2]}</th></tr>
       ${d.gruppen.map(g => `<tr class="gr"><td class="l" colspan="4">${esc(g.name)}${g.richtung === 'ein' && !/einnahm/i.test(g.name) ? ' <span class="klein">Einnahmen</span>' : ''}</td></tr>` +
-        Kern.positionenVon(d, g.id).map(p => { const [a, b] = werte(p); const t = p.textwerte[y]; return `<tr class="klick" data-aktion="editor" data-id="${p.id}"><td class="l">${esc(p.name)}${t ? `<span class="q">${esc(t)}</span>` : ''}</td><td>${eur(anz(a))}</td><td>${eur(anz(b))}</td><td>${eur(anz(delta(a, b)))}</td></tr>`; }).join('') +
+        Kern.positionenVon(d, g.id).filter(p => Kern.positionSichtbar(p, y) || (mitIst && (Kern.wertAus(d, p, y, 'ist') != null || Kern.wertAus(d, p, y, 'planStand') != null))).map(p => { const [a, b] = werte(p); const t = p.textwerte[y]; return `<tr class="klick" data-aktion="editor" data-id="${p.id}"><td class="l">${esc(p.name)}${t ? `<span class="q">${esc(t)}</span>` : ''}</td><td>${eur(anz(a))}</td><td>${eur(anz(b))}</td><td>${eur(anz(delta(a, b)))}</td></tr>`; }).join('') +
         (() => { const [a, b] = sum(g.id); return `<tr class="sum"><td class="l">Summe ${esc(g.name)}</td><td>${eur(anz(a))}</td><td>${eur(anz(b))}</td><td>${eur(anz(delta(a, b)))}</td></tr>`; })()).join('')}
       ${(() => { const [a, b] = sum(null); return `<tr class="sum"><td class="l">Überschuss ${einh()}</td><td>${eur(anz(a))}</td><td>${eur(anz(b))}</td><td>${eur(anz(delta(a, b)))}</td></tr>`; })()}
     </table></div><div class="btns" style="margin-top:12px"><button class="b sec" data-aktion="neue-position">+ Position</button></div></div>`;
   }
-  $('v-plan').innerHTML = kopf + tabelle;
+  const versteckt = d.positionen.filter(p => Kern.istZahl(p.ausgeblendetAb));
+  const verstecktHtml = versteckt.length ? `<div class="card"><details><summary>Ausgeblendete Positionen (${versteckt.length})</summary><table>${versteckt.map(p => `<tr class="klick" data-aktion="editor" data-id="${p.id}"><td class="l">${esc(p.name)}</td><td class="l klein">ab ${p.ausgeblendetAb} ausgeblendet</td></tr>`).join('')}</table></details></div>` : '';
+  $('v-plan').innerHTML = kopf + tabelle + verstecktHtml;
 }
 
 // ---------- Zeilen-Editor ----------
@@ -227,7 +229,9 @@ function editor(id) {
   const bisListe = []; for (let y = jahre[0] || aktJahr(); y <= Math.max(bis, aktJahr()) + 30; y++) bisListe.push(y);
   const start = jahre.includes(aktJahr() + 1) ? aktJahr() + 1 : jahre[0];
   const mitText = jahre.some(y => p.textwerte && p.textwerte[y]);
+  const ausgeblendet = Kern.istZahl(p.ausgeblendetAb);
   dialog(`<h2>Position bearbeiten</h2>
+    ${ausgeblendet ? `<p class="hinweis">Ab ${p.ausgeblendetAb} ausgeblendet. In abgeschlossenen Jahren zählt sie weiter. <a class="lnk" data-aktion="ed-einblenden">Wieder einblenden</a></p>` : ''}
     <div class="leiste" style="margin-bottom:6px"><span class="klein">Eingabe</span><div class="seg"><button data-aktion="ed-einheit" data-wert="monat"${edEinheit === 'monat' ? ' class="on"' : ''}>pro Monat</button><button data-aktion="ed-einheit" data-wert="jahr"${edEinheit === 'jahr' ? ' class="on"' : ''}>pro Jahr</button></div></div>
     <label class="f"><span>Name</span><input data-ed="name" value="${esc(p.name)}"></label>
     <div class="row2"><label class="f"><span>Gruppe</span><select data-ed="gruppe">${d.gruppen.map(g => `<option value="${g.id}"${g.id === p.gruppe ? ' selected' : ''}>${esc(g.name)}</option>`).join('')}</select></label>
@@ -245,7 +249,7 @@ function editor(id) {
       ${jahre.map(y => `<tr><td class="l">${y}${d.jahre[y] && d.jahre[y].status === 'abgeschlossen' ? ' <span class="klein">abgeschl.</span>' : ''}</td><td><input data-ed="wert" data-jahr="${y}" inputmode="decimal" value="${edWert(Kern.wert(p, y))}"></td><td class="l klein" data-ed-anders="${y}">${edAnders(Kern.wert(p, y))}</td>${mitText ? `<td class="l klein">${esc(p.textwerte[y] || '')}</td>` : ''}</tr>`).join('')}
     </table></div>
     <p class="klein">Leeres Feld = kein Wert in diesem Jahr. Abgeschlossene Jahre behalten ihr Ist, hier änderst du nur den Plan. Änderungen gelten erst mit „Speichern“, das X oben rechts verwirft sie.</p>
-    <div class="btns" style="margin-top:12px"><button class="b" data-aktion="ed-speichern">Speichern</button><button class="b sec" data-aktion="dialog-zu">Abbrechen</button></div><details class="mehr"><summary>Mehr</summary><div class="btns"><button class="b sec gefahr" data-aktion="ed-loeschen">Position löschen</button></div></details>`);
+    <div class="btns" style="margin-top:12px"><button class="b" data-aktion="ed-speichern">Speichern</button><button class="b sec" data-aktion="dialog-zu">Abbrechen</button></div><details class="mehr"><summary>Mehr</summary><div class="btns">${ausgeblendet ? '' : '<button class="b sec" data-aktion="ed-ausblenden">Ab jetzt ausblenden</button>'}<button class="b sec gefahr" data-aktion="ed-loeschen">Endgültig löschen</button></div></details>`);
 }
 function editorFeld(el) {
   const p = Kern.position(d, editorId); if (!p) return;
@@ -284,6 +288,7 @@ function standardAbschlussJahr() {
 }
 // ---------- Vermögen ----------
 const pct = v => v == null ? '' : String(Kern.r2(v * 100)).replace('.', ',');
+const pct3 = v => v == null ? '' : String(Math.round(v * 1e5) / 1e3).replace('.', ',');
 const punkteText = v => v == null ? '–' : new Intl.NumberFormat('de-DE', { minimumFractionDigits: 4, maximumFractionDigits: 4 }).format(v);
 const MONATE = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
 const kontoName = id => { const k = id && Kern.konto(d, id); return k ? k.name : 'extern'; };
@@ -306,10 +311,7 @@ function renderVermoegen() {
   $('v-plan').innerHTML = `<div class="card">${bereichWahl()}
     ${R ? `<div class="leiste">${seg('vermAnsicht', [['rechnung', 'Rechnung'], ['excel', 'Planwerte']], excel ? 'excel' : 'rechnung')}</div>` : ''}
     <p class="klein" style="margin:6px 0 0">Stand zum 31.12. Fett: Ist. ${R ? `Konten mit Regel rechnet die App ab Ende ${R.start}: Anfang × (1 + Rendite oder Zins) + Sparrate + Überschuss + Rentenpunkte + Ereignisse. Tippe auf einen gerechneten Wert für die Zerlegung, auf ein Konto für Regel und Werte.` : 'Tippe auf ein Konto, um Werte, Notiz und Rendite zu ändern.'} * = Notiz.</p>
-    <div class="row2" style="margin-top:8px"><label class="f"><span>Rendite pro Jahr (Konten ohne eigene), %</span><input data-vr="rendite" inputmode="decimal" value="${pct(V.rendite)}"></label>
-    <label class="f"><span>Zinssatz Tagesgeld vor Steuer, %</span><input data-vr="zinssatz" inputmode="decimal" value="${pct(V.zinssatz)}"></label>
-    <label class="f"><span>Überschuss fließt auf</span>${kontoWahl('data-vr="ueberschussKonto"', V.ueberschussKonto, 'kein Konto')}</label>
-    <label class="f"><span>Davon bleibt auf dem Giro (€ pro Monat)</span><input data-vr="giroReserve" inputmode="decimal" value="${dez(d.einstellungen.giroReserve)}"></label></div>
+    <p class="klein" style="margin:8px 0 0">Rendite ${pct(V.rendite)} % · Zins ${pct(V.zinssatz)} % vor Steuer · Steuer ${pct3(V.steuer)} % · Überschuss auf ${esc(V.ueberschussKonto ? kontoName(V.ueberschussKonto) : 'kein Konto')} (Giro behält ${dez(d.einstellungen.giroReserve)} €) · <a class="lnk" data-v="einst">in den Einstellungen ändern</a></p>
     ${R ? '' : `<div class="btns"><button class="b sec" data-aktion="rechnung-an">Vermögen selbst rechnen</button></div>`}</div>
     <div class="card">${V.konten.length ? `<div class="scroll"><table><tr><th class="l">Konto</th>${jahre.map(y => `<th>${y}${zu(y) ? ' ✓' : ''}</th>`).join('')}</tr>
       ${V.konten.map(k => `<tr><td class="l klick" data-aktion="konto" data-id="${k.id}">${esc(k.name)}<span class="q">${[k.depotwert ? 'Depotwert' : '', excel ? '' : regelText(k)].filter(Boolean).join(' · ')}</span></td>${jahre.map(y => zelle(k, y)).join('')}</tr>`).join('')}
@@ -373,7 +375,7 @@ function kontoEditor(id) {
     <div class="row2"><label class="check"><input type="checkbox" data-ko="depotwert"${k.depotwert ? ' checked' : ''}> zählt zum Depotwert</label>
     <label class="f"><span>Entwicklung</span><select data-ko="art"><option value="plan"${r.art === 'plan' ? ' selected' : ''}>feste Werte (wie eingetragen)</option><option value="rendite"${r.art === 'rendite' ? ' selected' : ''}>mit Rendite rechnen (Depot)</option><option value="zins"${r.art === 'zins' ? ' selected' : ''}>mit Zins nach Steuer rechnen (Tagesgeld)</option></select></label></div>
     ${r.art === 'rendite' ? `<div class="row2"><label class="f"><span>Eigene Rendite, % (leer = ${pct(d.vermoegen.rendite)} %)</span><input data-ko="rendite" inputmode="decimal" value="${pct(k.rendite)}"></label><label class="f"><span>Faktor auf die Rendite (z. B. 2 für Krypto)</span><input data-ko="faktor" inputmode="decimal" value="${dez(r.faktor == null ? 1 : r.faktor)}"></label></div>` : ''}
-    ${r.art === 'zins' ? `<div class="row2"><label class="f"><span>Eigener Zinssatz, % (leer = ${pct(d.vermoegen.zinssatz)} %)</span><input data-ko="satz" inputmode="decimal" value="${pct(r.satz)}"></label><label class="f"><span>Abzug vom Zinssatz, %-Punkte</span><input data-ko="abzug" inputmode="decimal" value="${pct(r.abzug || 0)}"></label><label class="f"><span>Netto nach Steuer, % vom Zins</span><input data-ko="netto" inputmode="decimal" value="${pct(r.netto == null ? 1 : r.netto)}"></label></div><p class="klein">Zins nach Steuer: ${dez(Kern.r2(Kern.kontoSatz(d, k) * 100))} % pro Jahr.</p>` : ''}
+    ${r.art === 'zins' ? `<div class="row2"><label class="f"><span>Eigener Zinssatz, % (leer = ${pct(d.vermoegen.zinssatz)} %)</span><input data-ko="satz" inputmode="decimal" value="${pct(r.satz)}"></label><label class="f"><span>Abzug vom Zinssatz, %-Punkte</span><input data-ko="abzug" inputmode="decimal" value="${pct(r.abzug || 0)}"></label><label class="f"><span>Netto nach Steuer, % vom Zins (leer = ${pct3(1 - (d.vermoegen.steuer || 0))} % aus den Einstellungen)</span><input data-ko="netto" inputmode="decimal" value="${r.netto == null ? '' : pct(r.netto)}"></label></div><p class="klein">Zins nach Steuer: ${dez(Kern.r2(Kern.kontoSatz(d, k) * 100))} % pro Jahr.</p>` : ''}
     <div class="scroll"><table><tr><th class="l">Ende</th>${regel ? '<th>Sparrate / Monat</th><th>Soll (berechnet)</th>' : ''}<th>Planwert</th><th>Ist</th><th class="l">Notiz</th></tr>
       ${jahre.map(y => { const i = Kern.kontoIst(d, k, y); return `<tr><td class="l">${y}</td>${regel ? `<td><input data-ko="sparrate" data-jahr="${y}" inputmode="decimal" value="${dez(k.sparrate && k.sparrate[y])}"></td><td>${R && y > R.start ? eur(Kern.kontoPlan(d, k, y)) : ''}</td>` : ''}<td><input data-ko="wert" data-jahr="${y}" inputmode="decimal" value="${Kern.wert(k, y) == null ? '' : String(Kern.wert(k, y)).replace('.', ',')}"></td><td>${i == null ? '' : eur(i)}</td><td class="l"><input data-ko="textwert" data-jahr="${y}" value="${esc((k.textwerte || {})[y] || '')}" style="min-width:12em"></td></tr>`; }).join('')}
     </table></div>
@@ -399,8 +401,7 @@ function renderRente() {
     <div class="kpis"><div class="kpi"><b>${punkteText(s.punkte)}</b><span>Rentenpunkte gesamt (Plan)</span></div><div class="kpi"><b>${eur(s.renteMonat)}</b><span>Rente pro Monat aus Käufen, Rentenwert heute</span></div><div class="kpi"><b>${eur(s.netto)}</b><span>Einzahlung nach Steuererstattung</span></div></div>
     ${si ? `<p class="klein">Bis Ende ${la} (abgeschlossen): ${punkteText(si.punkte)} Punkte, ${eur(si.renteMonat)} Rente pro Monat.</p>` : ''}
     <div class="row2"><label class="f"><span>Rentenwert je Punkt (€ pro Monat)</span><input data-vr="rentenwert" inputmode="decimal" value="${rp.rentenwert == null ? '' : String(rp.rentenwert).replace('.', ',')}"></label>
-    <label class="f"><span>Käufe bezahlt von</span>${kontoWahl('data-vr="vonKonto"', rp.vonKonto, 'nicht im Vermögen')}</label>
-    <label class="f"><span>Steuererstattung fließt auf</span>${kontoWahl('data-vr="erstattungKonto"', rp.erstattungKonto, 'nicht im Vermögen')}</label></div></div>
+    <p class="klein">Käufe bezahlt von ${esc(rp.vonKonto ? kontoName(rp.vonKonto) : '–')}, Steuererstattung auf ${esc(rp.erstattungKonto ? kontoName(rp.erstattungKonto) : '–')} · <a class="lnk" data-v="einst">in den Einstellungen ändern</a></p></div></div>
     ${prognoseRenteHtml()}
     <div class="card"><div class="scroll"><table class="tab-rp"><tr><th class="l">Jahr</th><th class="l">Datum / Text</th><th>Betrag</th><th>Punkte</th><th>€ je Punkt</th><th>Steuererstattung</th><th></th></tr>
       ${rp.kaeufe.map(x => `<tr class="klick${x.ist ? ' ist' : ''}" data-aktion="kauf" data-id="${x.id}"><td class="l">${x.jahr}</td><td class="l">${esc(x.text || '–')}${x.notiz ? `<span class="q">${esc(x.notiz)}</span>` : ''}</td><td>${eur(x.betrag)}</td><td>${punkteText(x.punkte)}</td><td>${x.punkte ? eur(x.betrag / x.punkte) : '–'}</td><td>${eur(x.erstattung)}</td><td>${x.ist ? '<span class="tag ok">Ist</span>' : '<span class="tag">Plan</span>'}</td></tr>`).join('')}
@@ -598,6 +599,14 @@ function renderEinst() {
       <label class="f"><span>Markieren ab Abweichung %</span><input data-param="schwelleProzent" inputmode="decimal" value="${String(Kern.r2(e.schwelleProzent * 100)).replace('.', ',')}"></label>
       <label class="f"><span>und ab Abweichung € pro Jahr</span><input data-param="schwelleBetrag" inputmode="decimal" value="${e.schwelleBetrag}"></label></div>
       <details><summary>Inflation je Jahr</summary><div class="scroll"><table>${jahre.map(y => `<tr><td class="l">${y}</td><td><input data-inflation="${y}" inputmode="decimal" value="${String(Kern.r2(Kern.inflation(d, y) * 100)).replace('.', ',')}"> %</td></tr>`).join('')}</table></div></details></div>
+    <div class="card"><h2>Vermögensrechnung</h2><div class="row2">
+      <label class="f"><span>Rendite pro Jahr (Konten ohne eigene), %</span><input data-vr="rendite" inputmode="decimal" value="${pct(d.vermoegen.rendite)}"></label>
+      <label class="f"><span>Zinssatz Tagesgeld vor Steuer, %</span><input data-vr="zinssatz" inputmode="decimal" value="${pct(d.vermoegen.zinssatz)}"></label>
+      <label class="f"><span>Steuer auf Zinsen (Abgeltungssteuer inkl. Soli), %</span><input data-vr="steuer" inputmode="decimal" value="${pct3(d.vermoegen.steuer)}"><small>Gilt für Zinskonten ohne eigenen Wert „Netto nach Steuer“.</small></label>
+      <label class="f"><span>Überschuss fließt auf</span>${kontoWahl('data-vr="ueberschussKonto"', d.vermoegen.ueberschussKonto, 'kein Konto')}</label>
+      <label class="f"><span>Davon bleibt auf dem Giro (€ pro Monat)</span><input data-vr="giroReserve" inputmode="decimal" value="${dez(e.giroReserve)}"></label>
+      <label class="f"><span>Rentenpunkte-Käufe bezahlt von</span>${kontoWahl('data-vr="vonKonto"', d.vermoegen.rentenpunkte.vonKonto, 'nicht im Vermögen')}</label>
+      <label class="f"><span>Steuererstattung Rentenpunkte fließt auf</span>${kontoWahl('data-vr="erstattungKonto"', d.vermoegen.rentenpunkte.erstattungKonto, 'nicht im Vermögen')}</label></div></div>
     <div class="card"><h2>Gruppen</h2><div class="scroll"><table>${d.gruppen.map(g => `<tr><td class="l"><input style="width:100%;text-align:left" data-gruppe="${g.id}" value="${esc(g.name)}"></td><td class="l">${g.richtung === 'ein' ? 'Einnahmen' : 'Ausgaben'}</td></tr>`).join('')}</table></div></div>
     <div class="card"><h2>Dateiverbindung vergessen</h2><p class="muted" style="margin-top:0">Chrome und Edge merken sich nur, welche Datei du zuletzt verwendet hast (nicht ihren Inhalt).</p><button class="b sec" data-aktion="vergessen">Verbindung vergessen</button></div>`;
 }
@@ -762,13 +771,29 @@ document.addEventListener('click', ev => {
     'pflege-uebernehmen': () => { d = Kern.normalisieren(bereit); bereit = null; dialogZu(); geaendert(); toast('Änderungen übernommen'); },
     'editor': () => editorStart(t.dataset.id), 'ed-fortschreiben': editorFortschreiben,
     'ed-speichern': editorSpeichern, 'ed-einheit': () => { edEinheit = t.dataset.wert; editor(editorId); },
-    'ed-loeschen': () => { const p = Kern.position(d, editorId); if (p && confirm(`„${p.name}“ löschen? Ist-Werte abgeschlossener Jahre bleiben in der Datei, zählen aber nicht mehr.`)) { Kern.positionLoeschen(d, editorId); editorSicherung = null; dialogZu(); geaendert(); } },
+    'ed-loeschen': () => {
+      const p = Kern.position(d, editorId); if (!p) return;
+      const ist = Kern.positionIstJahre(d, editorId);
+      if (ist.length) {
+        if (!confirm(`„${p.name}“ hat Ist-Werte in ${ist.join(', ')}. Beim Löschen ändern sich die Summen dieser abgeschlossenen Jahre. Meist ist „Ab jetzt ausblenden“ besser. Trotzdem endgültig löschen?`)) return;
+        if (!confirm(`Wirklich „${p.name}“ endgültig löschen? Das lässt sich nach dem Speichern nicht rückgängig machen.`)) return;
+      } else if (!confirm(`„${p.name}“ endgültig löschen?`)) return;
+      Kern.positionLoeschen(d, editorId); editorSicherung = null; dialogZu(); geaendert();
+    },
+    'ed-ausblenden': () => { const p = Kern.position(d, editorId); if (!p) return; const ab = Kern.erstesOffenesJahr(d); if (!confirm(`„${p.name}“ ab ${ab} ausblenden? Planwerte ab ${ab} werden geleert, abgeschlossene Jahre behalten die Position.`)) return; Kern.positionAusblenden(d, editorId); editor(editorId); },
+    'ed-einblenden': () => { Kern.positionEinblenden(d, editorId); editor(editorId); },
     'neue-position': neuePosition,
     'np-anlegen': () => { const q = s => $('dialog-inhalt').querySelector(`[data-np="${s}"]`); const sich = { daten: JSON.stringify(d), ungespeichert }; const p = Kern.positionAnlegen(d, q('gruppe').value, q('name').value); editorStart(p.id, sich); },
     'abschliessen': abschliessen,
     'konto': () => kontoStart(t.dataset.id),
     'konto-neu': () => { const sich = { daten: JSON.stringify(d), ungespeichert }; const k = Kern.kontoAnlegen(d, 'Neues Konto'); kontoStart(k.id, sich); },
-    'konto-loeschen': () => { const k = Kern.konto(d, editorId); if (k && confirm(`„${k.name}“ löschen? Ist-Stände abgeschlossener Jahre bleiben in der Datei, zählen aber nicht mehr.`)) { Kern.kontoLoeschen(d, editorId); editorSicherung = null; dialogZu(); geaendert(); } },
+    'konto-loeschen': () => {
+      const k = Kern.konto(d, editorId); if (!k) return;
+      const ist = Object.keys(d.jahre).filter(y => Kern.kontoIst(d, k, +y) != null);
+      if (!confirm(ist.length ? `„${k.name}“ hat Ist-Stände in ${ist.join(', ')}. Beim Löschen ändern sich die Vermögenssummen dieser Jahre. Trotzdem endgültig löschen?` : `„${k.name}“ endgültig löschen?`)) return;
+      if (ist.length && !confirm(`Wirklich „${k.name}“ endgültig löschen? Das lässt sich nach dem Speichern nicht rückgängig machen.`)) return;
+      Kern.kontoLoeschen(d, editorId); editorSicherung = null; dialogZu(); geaendert();
+    },
     'kauf': () => kaufStart(t.dataset.id),
     'zerlegung': () => zerlegung(t.dataset.id, +t.dataset.jahr),
     'ereignis': () => ereignisStart(t.dataset.id),
@@ -834,7 +859,7 @@ document.addEventListener('change', ev => {
   }
   if (t.dataset.vr) {
     const v = betrag(t.value); if (Number.isNaN(v)) return toast('Bitte eine Zahl eingeben.');
-    if (t.dataset.vr === 'rendite' || t.dataset.vr === 'zinssatz') d.vermoegen[t.dataset.vr] = v == null ? 0 : v / 100;
+    if (t.dataset.vr === 'rendite' || t.dataset.vr === 'zinssatz' || t.dataset.vr === 'steuer') d.vermoegen[t.dataset.vr] = v == null ? 0 : v / 100;
     else if (t.dataset.vr === 'giroReserve') d.einstellungen.giroReserve = v || 0;
     else d.vermoegen.rentenpunkte.rentenwert = v;
     return geaendert();

@@ -18,7 +18,7 @@
       gruppen: [], positionen: [], jahre: {},
       protokolle: { auto: [], gesundheit: [], urlaub: [], km: {} },
       zuordnung: { auto: {}, gesundheit: {}, urlaub: {} },
-      vermoegen: { konten: [], rendite: 0.06, zinssatz: 0, ueberschussKonto: null, ereignisse: [], rechnung: null, rentenpunkte: { vonKonto: null, erstattungKonto: null, kaeufe: [], rentenwert: null, prognose: { zieljahr: null, auskunft: null, weitere: [], abschlagMonate: 0, abschlagProzent: 0.003 } } },
+      vermoegen: { konten: [], rendite: 0.06, zinssatz: 0, steuer: 0.26375, ueberschussKonto: null, ereignisse: [], rechnung: null, rentenpunkte: { vonKonto: null, erstattungKonto: null, kaeufe: [], rentenwert: null, prognose: { zieljahr: null, auskunft: null, weitere: [], abschlagMonate: 0, abschlagProzent: 0.003 } } },
       importe: []
     };
   }
@@ -34,6 +34,11 @@
     o.zuordnung = Object.assign(leer().zuordnung, d.zuordnung || {});
     o.positionen.forEach(p => { p.werte = p.werte || {}; p.textwerte = p.textwerte || {}; });
     const v = d.vermoegen || {};
+    // Ältere Dateien: einheitliches „Netto nach Steuer“ der Zinskonten wird zur globalen Steuer
+    if (v.steuer === undefined && v.konten) {
+      const zk = v.konten.filter(k => k.regel && k.regel.art === 'zins'), n = [...new Set(zk.map(k => k.regel.netto))];
+      if (zk.length && n.length === 1 && istZahl(n[0])) { v.steuer = r2((1 - n[0]) * 1e4) / 1e4; zk.forEach(k => delete k.regel.netto); }
+    }
     o.vermoegen = Object.assign(leer().vermoegen, v);
     o.vermoegen.rentenpunkte = Object.assign(leer().vermoegen.rentenpunkte, v.rentenpunkte || {});
     o.vermoegen.rentenpunkte.prognose = Object.assign(leer().vermoegen.rentenpunkte.prognose, (v.rentenpunkte || {}).prognose || {});
@@ -239,7 +244,7 @@
       if (e.datum && e.datum <= stichtag) istJe[pid] = r2((istJe[pid] || 0) + (e.betrag || 0));
     }));
     const manuell = (d.jahre[jahr] && d.jahre[jahr].prognoseManuell) || {};
-    return d.positionen.map(p => {
+    return d.positionen.filter(p => positionSichtbar(p, jahr)).map(p => {
       const plan = wert(p, jahr);
       let rechnerisch = plan, art = 'plan', ist = null;
       if (pg.has(p.gruppe)) {
@@ -273,7 +278,7 @@
   function abschlussVorschlag(d, jahr) {
     const pi = protokollIst(d, jahr), pg = protokollGruppen(d);
     const j = d.jahre[jahr] || {};
-    return d.positionen.map(p => {
+    return d.positionen.filter(p => positionSichtbar(p, jahr)).map(p => {
       const plan = wertAus(d, p, jahr, 'planStand');
       const gespeichert = j.ist && istZahl(j.ist.werte[p.id]) ? j.ist.werte[p.id] : null;
       let vorschlag = plan, quelle = 'plan';
@@ -332,7 +337,7 @@
   function kontoSatz(d, k) {
     const r = k.regel || {}, V = d.vermoegen;
     if (r.art === 'rendite') return (istZahl(k.rendite) ? k.rendite : V.rendite || 0) * (istZahl(r.faktor) ? r.faktor : 1);
-    if (r.art === 'zins') return ((istZahl(r.satz) ? r.satz : V.zinssatz || 0) - (r.abzug || 0)) * (istZahl(r.netto) ? r.netto : 1);
+    if (r.art === 'zins') return ((istZahl(r.satz) ? r.satz : V.zinssatz || 0) - (r.abzug || 0)) * (istZahl(r.netto) ? r.netto : 1 - (istZahl(V.steuer) ? V.steuer : 0));
     return 0;
   }
   const regelKonto = k => k.regel && (k.regel.art === 'rendite' || k.regel.art === 'zins');
@@ -506,7 +511,7 @@
   function planungsVergleich(d, jahr) {
     const vj = jahr - 1, ein = d.einstellungen;
     const vjIst = !!(d.jahre[vj] && d.jahre[vj].ist);
-    return d.positionen.map(p => {
+    return d.positionen.filter(p => positionSichtbar(p, jahr)).map(p => {
       const basis = vjIst ? wertAus(d, p, vj, 'ist') : wert(p, vj);
       const plan = wert(p, jahr);
       const vorschlag = basis != null ? r2(basis * (1 + inflation(d, jahr))) : null;
@@ -533,6 +538,21 @@
     if (letzte == null) d.positionen.push(p); else d.positionen.splice(letzte + 1, 0, p);
     return p;
   }
+  // Ausblenden: Position verschwindet ab dem ersten offenen Jahr, abgeschlossene Jahre behalten sie
+  const positionSichtbar = (p, jahr) => !istZahl(p.ausgeblendetAb) || jahr < p.ausgeblendetAb;
+  function erstesOffenesJahr(d) {
+    const abg = Object.keys(d.jahre).filter(y => d.jahre[y].status === 'abgeschlossen').map(Number);
+    if (abg.length) return Math.max(...abg) + 1;
+    const l = jahresListe(d); return l.length ? l[0] : new Date().getFullYear();
+  }
+  function positionIstJahre(d, id) { return Object.keys(d.jahre).filter(y => d.jahre[y].ist && istZahl(d.jahre[y].ist.werte[id])).map(Number); }
+  function positionAusblenden(d, id) {
+    const p = position(d, id); if (!p) return null;
+    const ab = erstesOffenesJahr(d);
+    Object.keys(p.werte).forEach(y => { if (+y >= ab) delete p.werte[y]; });
+    p.ausgeblendetAb = ab; return ab;
+  }
+  function positionEinblenden(d, id) { const p = position(d, id); if (p) delete p.ausgeblendetAb; }
   function positionLoeschen(d, id) {
     d.positionen = d.positionen.filter(p => p.id !== id);
     PROTOKOLLE.forEach(a => { Object.keys(d.zuordnung[a]).forEach(k => { if (d.zuordnung[a][k] === id) delete d.zuordnung[a][k]; }); (d.protokolle[a] || []).forEach(e => { if (e.position === id) delete e.position; }); });
@@ -624,6 +644,6 @@
     monateVergangen, prognose, prognoseSumme, prognoseStandSpeichern, letztePrognose,
     konto, kontoIst, kontoStand, kontoPlan, kontoSatz, regelKonto, vermoegenRechnung, letztesVermoegenIst, vermoegenJahre, vermoegenSumme, kontoRendite, kontoFolgejahre, kaeufeJahr, rentenpunkteSumme, rentenpunktePrognose,
     vermoegenAbschlussVorschlag, vermoegenUebernehmen, kontoAnlegen, kontoLoeschen, kaufSpeichern, kaufLoeschen,
-    planungsVergleich, planFestschreiben, positionAnlegen, positionLoeschen, idsAngleichen, planErsetzen, unterschiede
+    planungsVergleich, planFestschreiben, positionAnlegen, positionLoeschen, positionSichtbar, positionAusblenden, positionEinblenden, positionIstJahre, erstesOffenesJahr, idsAngleichen, planErsetzen, unterschiede
   };
 });
