@@ -295,7 +295,7 @@ const kontoName = id => { const k = id && Kern.konto(d, id); return k ? k.name :
 const kontoWahl = (attr, wert, leerText) => `<select ${attr}><option value="">${leerText}</option>${d.vermoegen.konten.map(k => `<option value="${k.id}"${k.id === wert ? ' selected' : ''}>${esc(k.name)}</option>`).join('')}</select>`;
 const regelText = k => { const r = k.regel || {}; if (r.art === 'rendite') return 'Rendite ' + dez(Kern.r2(Kern.kontoSatz(d, k) * 100)) + ' %'; if (r.art === 'zins') return 'Zins nach Steuer ' + dez(Kern.r2(Kern.kontoSatz(d, k) * 100)) + ' %'; return ''; };
 function renderVermoegen() {
-  const V = d.vermoegen, R = Kern.vermoegenRechnung(d), excel = ui.vermAnsicht === 'excel' || !R;
+  const V = d.vermoegen, R = Kern.vermoegenRechnung(d), excel = !R;
   const jahre = Kern.vermoegenJahre(d).filter(y => V.konten.some(k => (excel ? Kern.wert(k, y) : Kern.kontoStand(d, k, y)) != null));
   const zu = y => d.jahre[y] && d.jahre[y].vermoegen;
   const zelle = (k, y) => {
@@ -309,7 +309,6 @@ function renderVermoegen() {
   const erledigt = R ? ereignisse.filter(e => e.jahr <= R.start).length : 0;
   const sichtbar = ui.alteEreignisse || !R ? ereignisse : ereignisse.filter(e => e.jahr > R.start);
   $('v-plan').innerHTML = `<div class="card">${bereichWahl()}
-    ${R ? `<div class="leiste">${seg('vermAnsicht', [['rechnung', 'Rechnung'], ['excel', 'Planwerte']], excel ? 'excel' : 'rechnung')}</div>` : ''}
     <p class="klein" style="margin:6px 0 0">Stand zum 31.12. Fett: Ist. ${R ? `Konten mit Regel rechnet die App ab Ende ${R.start}: Anfang × (1 + Rendite oder Zins) + Sparrate + Überschuss + Rentenpunkte + Ereignisse. Tippe auf einen gerechneten Wert für die Zerlegung, auf ein Konto für Regel und Werte.` : 'Tippe auf ein Konto, um Werte, Notiz und Rendite zu ändern.'} * = Notiz.</p>
     <p class="klein" style="margin:8px 0 0">Rendite ${pct(V.rendite)} % · Zins ${pct(V.zinssatz)} % vor Steuer · Steuer ${pct3(V.steuer)} % · Überschuss auf ${esc(V.ueberschussKonto ? kontoName(V.ueberschussKonto) : 'kein Konto')} (Giro behält ${dez(d.einstellungen.giroReserve)} €) · <a class="lnk" data-v="einst">in den Einstellungen ändern</a></p>
     ${R ? '' : `<div class="btns"><button class="b sec" data-aktion="rechnung-an">Vermögen selbst rechnen</button></div>`}</div>
@@ -317,7 +316,6 @@ function renderVermoegen() {
       ${V.konten.map(k => `<tr><td class="l klick" data-aktion="konto" data-id="${k.id}">${esc(k.name)}<span class="q">${[k.depotwert ? 'Depotwert' : '', excel ? '' : regelText(k)].filter(Boolean).join(' · ')}</span></td>${jahre.map(y => zelle(k, y)).join('')}</tr>`).join('')}
       <tr class="sum"><td class="l">Summe</td>${jahre.map(y => `<td>${eur(summe(y).summe)}</td>`).join('')}</tr>
       <tr class="sum"><td class="l">Davon Depotwert</td>${jahre.map(y => `<td>${eur(summe(y).depot)}</td>`).join('')}</tr>
-      ${!excel ? `<tr><td class="l klein">Abweichung zu den Planwerten</td>${jahre.map(y => { const a = Kern.vermoegenSumme(d, y).summe - Kern.vermoegenSumme(d, y, 'excel').summe; return `<td class="klein">${R && y > R.start && !zu(y) && Math.abs(a) >= 1 ? eur(a) : ''}</td>`; }).join('')}</tr>` : ''}
     </table></div>` : '<p class="muted">Noch keine Konten. Importiere das Finanzen-Excel erneut oder lege ein Konto an.</p>'}
     <div class="btns" style="margin-top:12px"><button class="b sec" data-aktion="konto-neu">+ Konto</button></div></div>
     ${R ? `<div class="card"><h2>Ereignisse</h2><p class="klein" style="margin-top:0">Umschichtungen, Auszahlungen und Zuflüsse je Jahr. „Ganzer Stand“ überträgt den Stand des Vorjahres oder eines gewählten Jahres. Ohne Gegenkonto fließt Geld von außen zu oder nach außen ab. Mit Monat wird ein Ereignis zum Monatsanfang gebucht und Zins oder Rendite anteilig gerechnet, ohne Monat zum Jahresende.</p>
