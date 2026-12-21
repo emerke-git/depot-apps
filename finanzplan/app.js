@@ -568,7 +568,9 @@ function renderProtokolle() {
     <p class="klein" style="margin-bottom:0">Neue Einträge erfasst du unter „Erfassen“. Hier ordnest du Kategorien und einzelne Einträge den Planpositionen zu.</p></div>
     ${ak ? `<div class="card"><div class="tiles"><div class="tile"><div class="v">${eur(ak.summe)}</div><div class="l">Kosten ${y}</div></div><div class="tile"><div class="v">${eur(ak.proMonat)}</div><div class="l">pro Monat</div></div>
       <div class="tile"><div class="v">${ak.euroProKm == null ? '–' : z(nf2.format(ak.euroProKm) + ' €')}</div><div class="l">pro km${ak.km ? ' (' + nf0.format(ak.km) + ' km)' : ''}</div></div>
-      <div class="tile"><div class="v">${ak.verbrauch == null ? '–' : z(nf2.format(ak.verbrauch))}</div><div class="l">l/100 km</div></div><div class="tile"><div class="v">${ak.euroProLiter == null ? '–' : z(nf2.format(ak.euroProLiter) + ' €')}</div><div class="l">pro Liter</div></div></div></div>` : ''}
+      <div class="tile"><div class="v">${ak.verbrauch == null ? '–' : z(nf2.format(ak.verbrauch))}</div><div class="l">l/100 km</div></div><div class="tile"><div class="v">${ak.euroProLiter == null ? '–' : z(nf2.format(ak.euroProLiter) + ' €')}</div><div class="l">pro Liter</div></div>
+      <div class="tile"><div class="v">${ak.tankProMonat == null ? '–' : eur(ak.tankProMonat)}</div><div class="l">Tanken pro Monat (Ist${ak.monate < 12 ? ', ' + dez(ak.monate) + ' Monate' : ''})</div></div>
+      <div class="tile"><div class="v">${ak.tankJahr == null ? '–' : eur(ak.tankJahr)}</div><div class="l">Tanken ${ak.monate < 12 ? 'hochgerechnet auf 12 Monate' : 'im Jahr'}</div></div></div></div>` : ''}
     <div class="card"><h2>Zuordnung zur Planposition</h2><p class="klein">Bestimmt, welcher Planposition die Summen im Jahresabschluss zugerechnet werden.</p>
       <div class="scroll"><table><tr><th class="l">${art === 'urlaub' ? 'Reise' : 'Kategorie'}</th><th>Anzahl</th><th>Summe</th><th class="l">Planposition</th></tr>
       ${schl.map(x => `<tr><td class="l">${esc(x.schluessel)}${x.abweichend ? `<span class="q">${x.abweichend} Einträge einzeln anders zugeordnet</span>` : ''}</td><td>${x.anzahl}</td><td>${eur2(x.summe)}</td><td class="l">${positionsAuswahl('zu|' + art + '|' + x.schluessel, x.position, '– nicht zugeordnet –')}</td></tr>`).join('')}
@@ -597,7 +599,13 @@ function renderEinst() {
       <label class="f"><span>Markieren ab Abweichung %</span><input data-param="schwelleProzent" inputmode="decimal" value="${String(Kern.r2(e.schwelleProzent * 100)).replace('.', ',')}"></label>
       <label class="f"><span>und ab Abweichung € pro Jahr</span><input data-param="schwelleBetrag" inputmode="decimal" value="${e.schwelleBetrag}"></label></div>
       <label class="f"><span>Inflation, % pro Jahr (Standard)</span><input data-param="inflationStandard" inputmode="decimal" value="${pct(Kern.istZahl(e.inflationStandard) ? e.inflationStandard : 0.02)}"><small>Gilt für alle Jahre ohne eigenen Wert.</small></label>
-      <details><summary>Abweichende Inflation je Jahr (${Object.keys(e.inflation).filter(y => Kern.istZahl(e.inflation[y])).length})</summary><div class="scroll"><table>${jahre.map(y => `<tr><td class="l">${y}</td><td><input data-inflation="${y}" inputmode="decimal" placeholder="${pct(Kern.inflation(d, 9999))}" value="${Kern.istZahl(e.inflation[y]) ? pct(e.inflation[y]) : ''}"> %</td></tr>`).join('')}</table></div><p class="klein">Leer = Standard.</p></details></div>
+      ${(() => {
+        const abw = Object.keys(e.inflation).filter(y => Kern.istZahl(e.inflation[y])).map(Number).sort((a, b) => a - b);
+        const frei = []; for (let y = (jahre[0] || aktJahr()); y <= (jahre[jahre.length - 1] || aktJahr()) + 20; y++) if (!abw.includes(y)) frei.push(y);
+        return `<h3 style="margin:14px 0 4px;font-size:15px">Abweichende Inflation</h3>
+        ${abw.length ? `<div class="scroll"><table>${abw.map(y => `<tr><td class="l">${y}</td><td><input data-inflation="${y}" inputmode="decimal" value="${pct(e.inflation[y])}"> %</td></tr>`).join('')}</table></div><p class="klein">Feld leeren = Jahr folgt wieder dem Standard.</p>` : '<p class="klein">Keine, alle Jahre nutzen den Standard.</p>'}
+        <div class="leiste"><select id="infl-jahr">${frei.map(y => `<option${y === aktJahr() + 1 ? ' selected' : ''}>${y}</option>`).join('')}</select><button class="b sec" data-aktion="infl-neu">+ Jahr</button></div>`;
+      })()}</div>
     <div class="card"><h2>Vermögensrechnung</h2><div class="row2">
       <label class="f"><span>Rendite pro Jahr (Konten ohne eigene), %</span><input data-vr="rendite" inputmode="decimal" value="${pct(d.vermoegen.rendite)}"></label>
       <label class="f"><span>Zinssatz Tagesgeld vor Steuer, %</span><input data-vr="zinssatz" inputmode="decimal" value="${pct(d.vermoegen.zinssatz)}"></label>
@@ -794,6 +802,7 @@ document.addEventListener('click', ev => {
       Kern.kontoLoeschen(d, editorId); editorSicherung = null; dialogZu(); geaendert();
     },
     'kauf': () => kaufStart(t.dataset.id),
+    'infl-neu': () => { const y = +$('infl-jahr').value; if (!y) return; d.einstellungen.inflation[y] = Kern.inflation(d, y); geaendert(); },
     'zerlegung': () => zerlegung(t.dataset.id, +t.dataset.jahr),
     'ereignis': () => ereignisStart(t.dataset.id),
     'ereignis-neu': () => { const sich = { daten: JSON.stringify(d), ungespeichert }, e = { id: Kern.neueId('e'), jahr: aktJahr() + 1, von: null, nach: null, ganz: false, betrag: 0, text: 'Umbuchung' }; d.vermoegen.ereignisse.push(e); ereignisStart(e.id, sich); },

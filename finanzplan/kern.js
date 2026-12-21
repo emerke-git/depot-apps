@@ -165,8 +165,11 @@
   }
 
   // Auto-Kennzahlen eines Jahres
-  function autoKennzahlen(d, jahr) {
+  function autoKennzahlen(d, jahr, heute) {
     const e = eintraegeJahr(d, 'auto', jahr);
+    // Vergangene Monate des Jahres: abgelaufene Jahre 12, laufendes Jahr bis heute
+    const h = heute || new Date().toISOString().slice(0, 10), hj = +h.slice(0, 4);
+    const monate = jahr < hj ? 12 : jahr > hj ? 0 : monateVergangen(h);
     const summe = e.reduce((s, x) => s + (x.betrag || 0), 0);
     const tank = e.filter(x => klein(x.art) === 'tanken');
     const liter = tank.reduce((s, x) => s + (x.liter || 0), 0), tankEuro = tank.reduce((s, x) => s + (x.betrag || 0), 0);
@@ -175,6 +178,7 @@
     const getankt = gefahren != null ? gefahren - (km.fremd || 0) : null;
     return {
       summe: r2(summe), proMonat: r2(summe / 12), liter: r2(liter), tankEuro: r2(tankEuro),
+      monate: Math.round(monate * 10) / 10, tankProMonat: monate ? r2(tankEuro / monate) : null, tankJahr: monate ? r2(tankEuro / monate * 12) : null,
       euroProLiter: liter ? Math.round(tankEuro / liter * 1000) / 1000 : null, km: gefahren,
       verbrauch: liter && getankt ? Math.round(liter * 100 / getankt * 100) / 100 : null,
       euroProKm: gefahren ? Math.round(summe / gefahren * 1000) / 1000 : null
