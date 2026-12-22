@@ -87,7 +87,7 @@
   function alternativ(d) { const a = d.alternativ; return a && Array.isArray(a.anpassungen) ? a : { aktiv: false, anpassungen: [] }; }
   function alternativVorhanden(d) { return alternativ(d).anpassungen.some(x => x.position && /^\d{4}-\d{2}$/.test(x.ab || '') && x.monate > 0); }
   function alternativName(d) { return norm(alternativ(d).name) || 'Alternativszenario'; }
-  function alternativRentenpunkte(d) { return (d.vermoegen.rentenpunkte.prognose.weitere || []).some(x => x.alternativ && x.punkte); }
+  function alternativRentenpunkte(d) { const ar = alternativ(d).rente || {}; return istZahl(ar.zieljahr) || istZahl(ar.abschlagMonate) || (d.vermoegen.rentenpunkte.prognose.weitere || []).some(x => x.alternativ && x.punkte); }
   function alternativAktiv(d) { return !!alternativ(d).aktiv && alternativVorhanden(d); }
   // Monate einer Anpassung im Jahr
   function anpassungMonate(x, jahr) {
@@ -505,14 +505,20 @@
     return { betrag: r2(betrag), punkte: Math.round(punkte * 1e4) / 1e4, erstattung: r2(erstattung), netto: r2(betrag - erstattung), renteMonat: istZahl(rp.rentenwert) ? r2(punkte * rp.rentenwert) : null };
   }
   // Prognose der Rentenpunkte bei Rentenbeginn: (Auskunft + gekaufte + weitere Beitragspunkte) × (1 − Abschlag)
-  function rentenpunktePrognose(d, alt) {
-    const rp = d.vermoegen.rentenpunkte, pr = rp.prognose, p4 = v => Math.round(v * 1e4) / 1e4;
+  // alt = true: Szenario mit eigenen Beitragspunkten und optional eigenem Rentenbeginn/Abschlag (alternativ.rente)
+  // heute: aktuelles Jahr für die nominale Rente bei Rentenbeginn (Rentenwert mit Inflation fortgeschrieben)
+  function rentenpunktePrognose(d, alt, heute) {
+    const rp = d.vermoegen.rentenpunkte, p4 = v => Math.round(v * 1e4) / 1e4, ar = alt ? (alternativ(d).rente || {}) : {};
+    const pr = Object.assign({}, rp.prognose, istZahl(ar.zieljahr) ? { zieljahr: ar.zieljahr } : {}, istZahl(ar.abschlagMonate) ? { abschlagMonate: ar.abschlagMonate } : {});
     const gekauft = rentenpunkteSumme(d, istZahl(pr.zieljahr) ? pr.zieljahr : null).punkte;
     const weitere = (pr.weitere || []).filter(x => alt || !x.alternativ).reduce((t, x) => t + (istZahl(x.punkte) ? x.punkte : 0), 0);
     const vor = (pr.auskunft || 0) + gekauft + weitere;
     const abschlag = Math.min(1, Math.max(0, (pr.abschlagMonate || 0) * (pr.abschlagProzent || 0)));
     const summe = vor * (1 - abschlag);
-    return { zieljahr: pr.zieljahr, auskunft: pr.auskunft, gekauft, weitere: p4(weitere), vorAbschlag: p4(vor), abschlag, summe: p4(summe), renteMonat: istZahl(rp.rentenwert) ? r2(summe * rp.rentenwert) : null };
+    const renteMonat = istZahl(rp.rentenwert) ? r2(summe * rp.rentenwert) : null;
+    let faktor = null;
+    if (istZahl(heute) && istZahl(pr.zieljahr)) { faktor = 1; for (let y = heute + 1; y <= pr.zieljahr + 1; y++) faktor *= 1 + inflation(d, y); }
+    return { zieljahr: pr.zieljahr, abschlagMonate: pr.abschlagMonate || 0, auskunft: pr.auskunft, gekauft, weitere: p4(weitere), vorAbschlag: p4(vor), abschlag, summe: p4(summe), renteMonat, renteNominal: renteMonat != null && faktor != null ? r2(renteMonat * faktor) : null, faktor };
   }
   // Laufende Prognose der Kontostände zum 31.12. (monatlicher Check, wie die „Dezember Prognose“ im Excel)
   function vermoegenPrognose(d, jahr) {
