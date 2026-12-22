@@ -469,11 +469,22 @@
     const summe = vor * (1 - abschlag);
     return { zieljahr: pr.zieljahr, auskunft: pr.auskunft, gekauft, weitere: p4(weitere), vorAbschlag: p4(vor), abschlag, summe: p4(summe), renteMonat: istZahl(rp.rentenwert) ? r2(summe * rp.rentenwert) : null };
   }
+  // Laufende Prognose der Kontostände zum 31.12. (monatlicher Check, wie die „Dezember Prognose“ im Excel)
+  function vermoegenPrognose(d, jahr) {
+    const vp = (d.jahre[jahr] && d.jahre[jahr].vermoegenPrognose) || { werte: {} };
+    return { datum: vp.datum || null, konten: d.vermoegen.konten.map(k => ({ id: k.id, name: k.name, plan: kontoPlan(d, k, jahr), prognose: istZahl(vp.werte[k.id]) ? vp.werte[k.id] : null })) };
+  }
+  function vermoegenPrognoseSetzen(d, jahr, kontoId, wert, datum) {
+    const j = d.jahre[jahr] || (d.jahre[jahr] = {}), vp = j.vermoegenPrognose || (j.vermoegenPrognose = { werte: {} });
+    if (wert == null) delete vp.werte[kontoId]; else vp.werte[kontoId] = r2(wert);
+    if (Object.keys(vp.werte).length) vp.datum = datum; else delete j.vermoegenPrognose;
+  }
   function vermoegenAbschlussVorschlag(d, jahr) {
     const ent = (d.jahre[jahr] && d.jahre[jahr].entwurfVermoegen) || {};
     const konten = d.vermoegen.konten.map(k => {
       const plan = kontoPlan(d, k, jahr), e = ent[k.id] || {};
-      return { id: k.id, name: k.name, plan, regel: regelKonto(k), ist: e.ist !== undefined ? e.ist : plan, fort: e.fort || 'nein' };
+      const vp = d.jahre[jahr] && d.jahre[jahr].vermoegenPrognose, prog = vp && istZahl(vp.werte[k.id]) ? vp.werte[k.id] : null;
+      return { id: k.id, name: k.name, plan, prognose: prog, regel: regelKonto(k), ist: e.ist !== undefined ? e.ist : prog != null ? prog : plan, fort: e.fort || 'nein' };
     });
     const kaeufe = kaeufeJahr(d, jahr).map(x => { const e = ent[x.id] || {}; return Object.assign({}, x, { betrag: e.betrag !== undefined ? e.betrag : x.betrag, punkte: e.punkte !== undefined ? e.punkte : x.punkte, erstattung: e.erstattung !== undefined ? e.erstattung : x.erstattung, planBetrag: x.betrag, planPunkte: x.punkte }); });
     return { konten, kaeufe };
@@ -649,7 +660,7 @@
   }
 
   return {
-    VERSION, PROTOKOLLE, leer, normalisieren, neueId, r2, istZahl, norm, klein, jahreBereich, jahresListe, gruppe, position, positionenVon, positionVerschieben, wert, wertAus,
+    vermoegenPrognose, vermoegenPrognoseSetzen, VERSION, PROTOKOLLE, leer, normalisieren, neueId, r2, istZahl, norm, klein, jahreBereich, jahresListe, gruppe, position, positionenVon, positionVerschieben, wert, wertAus,
     jahresSumme, ampel, ampelBand, inflation, fortschreiben, erweitern, schluessel, eintraegeJahr, zielPosition, protokollSchluessel, protokollIst,
     protokollGruppen, autoKennzahlen, abschlussVorschlag, folgejahreAnpassen, jahrAbschliessen, letztesAbgeschlossen, jahrOeffnen, momentaufnahme,
     KATEGORIEN, UNTERARTEN, STATUS, kategorienFuer, vorschlaege, eintragSpeichern, eintragLoeschen,

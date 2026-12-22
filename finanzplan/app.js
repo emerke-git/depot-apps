@@ -722,7 +722,19 @@ function renderPrognose() {
       <td><input data-prog="${x.id}" inputmode="decimal" value="${eingabeWert(x.wert)}"></td><td>${eur(anz(x.wert != null && x.plan != null ? x.wert - x.plan : null))}</td></tr>`).join('') +
       `<tr class="sum"><td class="l">Summe</td><td>${eur(anz(plan.gruppen[g.id]))}</td><td></td><td>${eur(anz(s.gruppen[g.id] || 0))}</td><td>${eur(anz((s.gruppen[g.id] || 0) - (plan.gruppen[g.id] || 0)))}</td></tr>`).join('')}
     </table></div><p class="klein">Feld leeren = wieder rechnerischer Wert. Markierte Zeilen haben einen eigenen Wert.</p></div>
-    <div class="card"><h2>Verlauf ${y}</h2>${verlauf(y)}</div>`;
+    <div class="card"><h2>Verlauf ${y}</h2>${verlauf(y)}</div>${vermoegenPrognoseHtml(y)}`;
+}
+const zahlText = v => String(Math.round(v)).replace('.', ',');   // Kontostände: ganze Euro, ohne Monatsumrechnung
+function vermoegenPrognoseHtml(y) {
+  if (!d.vermoegen.konten.length) return '';
+  const vp = Kern.vermoegenPrognose(d, y);
+  let sp = 0, sv = 0;
+  const zeilen = vp.konten.map(k => { const v = k.prognose != null ? k.prognose : k.plan; sp += k.plan || 0; sv += v || 0;
+    return `<tr${k.prognose != null ? ' class="mark"' : ''}><td class="l">${esc(k.name)}</td><td>${eur(k.plan)}</td><td><input data-vp="${k.id}" inputmode="decimal" placeholder="${k.plan != null ? zahlText(k.plan) : ''}" value="${k.prognose != null ? zahlText(k.prognose) : ''}"></td><td>${k.prognose != null && k.plan != null ? eur(k.prognose - k.plan) : ''}</td></tr>`; }).join('');
+  return `<div class="card"><h2>Vermögen zum 31.12.${y} (Prognose)</h2>
+    <p class="klein">Dein erwarteter Kontostand am Jahresende, zum Beispiel beim monatlichen Check. Leer = Rechnung. ${vp.datum ? 'Zuletzt geändert am ' + datum(vp.datum) + '. ' : ''}Beim Jahresabschluss sind diese Werte als Ist vorbelegt.</p>
+    <div class="scroll"><table class="fix1"><tr><th class="l">Konto</th><th>Rechnung</th><th>Prognose</th><th>Abw.</th></tr>${zeilen}
+    <tr class="sum"><td class="l">Summe</td><td>${eur(sp)}</td><td>${eur(sv)}</td><td>${eur(sv - sp)}</td></tr></table></div></div>`;
 }
 function verlauf(y) {
   const st = (d.jahre[y] && d.jahre[y].prognosen) || [];
@@ -857,6 +869,10 @@ document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && $('dialo
 document.addEventListener('change', ev => {
   const t = ev.target;
   if (t.dataset.erf) { erf[t.dataset.erf] = t.type === 'checkbox' ? t.checked : t.value; if (t.type === 'date' && !t.value) erf.datum = heute(); return; }
+  if (t.dataset.vp) {
+    const v = betrag(t.value); if (Number.isNaN(v)) return toast('Bitte eine Zahl eingeben.');
+    Kern.vermoegenPrognoseSetzen(d, ui.progJahr, t.dataset.vp, v, heute()); return geaendert();
+  }
   if (t.dataset.prog) {
     const y = ui.progJahr, j = d.jahre[y] || (d.jahre[y] = {}), m = j.prognoseManuell || (j.prognoseManuell = {});
     const v = ausEingabe(t.value); if (Number.isNaN(v)) return toast('Bitte eine Zahl eingeben.');
