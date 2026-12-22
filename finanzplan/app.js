@@ -493,7 +493,7 @@ function renderWechsel() {
   const jahre = Kern.jahresListe(d);
   if (!ui.abschlussJahr || !jahre.includes(ui.abschlussJahr)) ui.abschlussJahr = standardAbschlussJahr();
   const y = ui.abschlussJahr, jd = d.jahre[y] || {}, zu = jd.status === 'abgeschlossen';
-  let abschluss;
+  let abschluss, knoepfe = '';
   if (!y) abschluss = '<p class="muted">Kein Jahr zum Abschließen.</p>';
   else if (zu) {
     const pl = Kern.jahresSumme(d, y, 'planStand'), is = Kern.jahresSumme(d, y, 'ist');
@@ -508,7 +508,7 @@ function renderWechsel() {
     const zeilen = d.gruppen.map(g => {
       const sp = sum(g, x => x.plan), si = sum(g, ist);
       if (g.richtung === 'ein') { ein += si; einP += sp; } else { aus += si; ausP += sp; }
-      return `<tr class="gr"><td class="l" colspan="4">${esc(g.name)}</td></tr>` + vs.filter(x => x.gruppe === g.id).map(x => {
+      return `<tr class="gr"><td class="l">${esc(g.name)}</td><td colspan="3"></td></tr>` + vs.filter(x => x.gruppe === g.id).map(x => {
         const v = ist(x), abw = x.plan != null && v != null && Math.abs(v - x.plan) > 0.005, fort = (ent[x.id] && ent[x.id].fort) || 'nein';
         return `<tr${x.quelle === 'plan-ohne-eintrag' ? ' class="mark"' : ''}><td class="l">${esc(x.name)}<span class="q">${qText[x.quelle]}${x.quelle === 'protokoll' && x.plan != null ? ' · Plan ' + eur(anz(x.plan)) : ''}</span></td><td>${eur(anz(x.plan))}</td>
           <td><input data-ab="ist" data-id="${x.id}" inputmode="decimal" value="${eingabeWert(v)}"></td>
@@ -516,9 +516,10 @@ function renderWechsel() {
       }).join('') + `<tr class="sum"><td class="l">Summe</td><td>${eur(anz(sp))}</td><td>${eur(anz(si))}</td><td></td></tr>`;
     }).join('');
     abschluss = `<div class="leiste">${seg('einheit', [['monat', 'pro Monat'], ['jahr', 'pro Jahr']], ui.einheit)}</div><p class="klein">Werte ${einh()}. Gespeichert werden Jahreswerte. Ist ist vorbelegt: Protokollsummen, sonst der Plan. Ändere nur, was abweicht. Bei einer Abweichung wählst du, ob die Folgejahre angepasst werden: „Differenz übernehmen“ verschiebt die geplanten Werte um dieselbe Differenz (geplante Sprünge bleiben), „ab Ist mit Inflation“ schreibt sie neu fort. Der Entwurf wird mit der Daten-Datei gespeichert.</p>
-      <div class="scroll"><table><tr><th class="l">Position</th><th>Plan</th><th>Ist</th><th class="l">Folgejahre</th></tr>${zeilen}
+      <div class="scroll"><table class="fix1"><tr><th class="l">Position</th><th>Plan</th><th>Ist</th><th class="l">Folgejahre</th></tr>${zeilen}
       <tr class="sum"><td class="l">Überschuss pro Monat</td><td>${eur((einP - ausP) / 12)}</td><td>${eur((ein - aus) / 12)}</td><td></td></tr></table></div>
-      <div class="btns" style="margin-top:12px"><button class="b" data-aktion="abschliessen">Jahr ${y} abschließen</button><button class="b sec" data-aktion="report" data-jahr="${y}">Report (Zwischenstand)</button><button class="b sec" data-aktion="entwurf-zurueck">Vorschläge neu laden</button></div>`;
+`;
+    knoepfe = `<div class="card"><h2>Abschließen</h2><p class="klein">Speichert die Ist-Werte von Cashflow${d.vermoegen.konten.length ? ', Vermögen und Rentenpunkten' : ''} für ${y}.</p><div class="btns"><button class="b" data-aktion="abschliessen">Jahr ${y} abschließen</button><button class="b sec" data-aktion="report" data-jahr="${y}">Report (Zwischenstand)</button><button class="b sec" data-aktion="entwurf-zurueck">Vorschläge neu laden</button></div></div>`;
   }
   // Planung
   const la = Kern.letztesAbgeschlossen(d);
@@ -540,9 +541,13 @@ function renderWechsel() {
       <div class="btns" style="margin-top:12px"><button class="b" data-aktion="festschreiben">Plan ${py} festschreiben</button><button class="b sec" data-aktion="neue-position">+ Position</button><button class="b sec" data-aktion="view-plan-jahr" data-jahr="${py}">Alle Jahre der Positionen bearbeiten</button></div>
       <p class="klein">„übernehmen“ setzt nur das Jahr ${py}. Für die Folgejahre nutzt du die Position im Jahresplan („ab Jahr …“).</p>`;
   }
-  $('v-wechsel').innerHTML = `<div class="card"><div class="leiste"><h2 style="margin:0">Jahr abschließen</h2>${y ? jahrWahl('abschluss', y, abschlussJahre()) : ''}</div>${abschluss}</div>
-    ${y ? vermoegenAbschlussHtml(y) : ''}
-    <div class="card"><h2>Neues Jahr planen</h2>${planung}</div>`;
+  // Zwei Unterseiten: Abschluss (Cashflow, Vermögen, Rentenpunkte, Knopf am Ende) und Planung
+  if (!ui.wechselTeil) ui.wechselTeil = y && !zu ? 'abschluss' : 'planen';
+  const teil = `<div class="leiste" style="margin:0 0 10px">${seg('wechselTeil', [['abschluss', 'Jahr abschließen'], ['planen', 'Neues Jahr planen']], ui.wechselTeil)}</div>`;
+  $('v-wechsel').innerHTML = teil + (ui.wechselTeil === 'abschluss'
+    ? `<div class="card"><div class="leiste"><h2 style="margin:0">Cashflow ${y || ''}</h2>${y ? jahrWahl('abschluss', y, abschlussJahre()) : ''}</div>${abschluss}</div>
+    ${y ? vermoegenAbschlussHtml(y) : ''}${knoepfe}`
+    : `<div class="card"><h2>Neues Jahr planen</h2>${planung}</div>`);
 }
 function abschliessen() {
   const y = ui.abschlussJahr, vs = Kern.abschlussVorschlag(d, y), ent = entwurf(y);
@@ -556,7 +561,7 @@ function abschliessen() {
   if (!confirm(`Jahr ${y} abschließen?\n\nDie Ist-Werte${mitV ? ' für Cashflow und Vermögen' : ''} werden gespeichert${fort ? ` und ${fort} Zeilen in den Folgejahren angepasst` : ''}. Das zuletzt abgeschlossene Jahr kannst du später wieder öffnen.`)) return;
   Kern.jahrAbschliessen(d, y, eing, heute(), mitV ? verm : null);
   delete d.jahre[y].entwurf;
-  ui.planungJahr = y + 1; geaendert(); toast(`Jahr ${y} abgeschlossen`);
+  ui.planungJahr = y + 1; ui.wechselTeil = 'planen'; geaendert(); toast(`Jahr ${y} abgeschlossen`);
 }
 
 // ---------- Protokolle ----------
