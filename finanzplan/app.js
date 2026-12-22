@@ -235,6 +235,7 @@ function editor(id) {
     <div class="leiste" style="margin-bottom:6px"><span class="klein">Eingabe</span><div class="seg"><button data-aktion="ed-einheit" data-wert="monat"${edEinheit === 'monat' ? ' class="on"' : ''}>pro Monat</button><button data-aktion="ed-einheit" data-wert="jahr"${edEinheit === 'jahr' ? ' class="on"' : ''}>pro Jahr</button></div></div>
     <label class="f"><span>Name</span><input data-ed="name" value="${esc(p.name)}"></label>
     <div class="row2"><label class="f"><span>Gruppe</span><select data-ed="gruppe">${d.gruppen.map(g => `<option value="${g.id}"${g.id === p.gruppe ? ' selected' : ''}>${esc(g.name)}</option>`).join('')}</select></label>
+    ${(() => { const l = Kern.positionenVon(d, p.gruppe), i = l.indexOf(p); return `<div class="f"><span>Reihenfolge (Platz ${i + 1} von ${l.length})</span><div class="seg"><button data-aktion="ed-schieben" data-wert="-1" aria-label="nach oben"${i === 0 ? ' disabled' : ''}>↑</button><button data-aktion="ed-schieben" data-wert="1" aria-label="nach unten"${i === l.length - 1 ? ' disabled' : ''}>↓</button></div></div>`; })()}
     <label class="f"><span>Notiz</span><input data-ed="notiz" list="dl-pos-notiz" autocomplete="off" value="${esc(p.notiz || '')}">${vorschlagListe('dl-pos-notiz', d.positionen.map(x => x.notiz))}</label>
     ${(Kern.gruppe(d, p.gruppe) || {}).richtung === 'ein' && d.vermoegen.konten.length ? `<label class="f"><span>Kommt aus Konto (Kapitalentnahme)</span>${kontoWahl('data-ed="quelle"', p.quelle, 'nein, laufende Einnahme')}<small>Der Betrag wird in der Vermögensrechnung monatlich von diesem Konto abgezogen.</small></label>` : ''}
     <label class="f"><span>Prognose aus Protokoll</span><select data-ed="verteilung"><option value="">automatisch</option><option value="laufend"${p.verteilung === 'laufend' ? ' selected' : ''}>laufend hochrechnen (z. B. Tanken)</option><option value="einmalig"${p.verteilung === 'einmalig' ? ' selected' : ''}>einmalig fällig (z. B. Versicherung)</option></select><small>Nur für Positionen, die über ein Protokoll erfasst werden.</small></label></div>
@@ -793,6 +794,7 @@ document.addEventListener('click', ev => {
       } else if (!confirm(`„${p.name}“ endgültig löschen?`)) return;
       Kern.positionLoeschen(d, editorId); editorSicherung = null; dialogZu(); geaendert();
     },
+    'ed-schieben': () => { if (Kern.positionVerschieben(d, editorId, +t.dataset.wert)) editor(editorId); },
     'ed-ausblenden': () => { const p = Kern.position(d, editorId); if (!p) return; const ab = Kern.erstesOffenesJahr(d); if (!confirm(`„${p.name}“ ab ${ab} ausblenden? Planwerte ab ${ab} werden geleert, abgeschlossene Jahre behalten die Position.`)) return; Kern.positionAusblenden(d, editorId); editor(editorId); },
     'ed-einblenden': () => { Kern.positionEinblenden(d, editorId); editor(editorId); },
     'neue-position': neuePosition,

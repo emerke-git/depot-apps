@@ -66,6 +66,12 @@
   const gruppe = (d, id) => d.gruppen.find(g => g.id === id);
   const position = (d, id) => d.positionen.find(p => p.id === id);
   const positionenVon = (d, gid) => d.positionen.filter(p => p.gruppe === gid);
+  // Position innerhalb ihrer Gruppe um eine Stelle nach oben (-1) oder unten (+1) schieben
+  function positionVerschieben(d, id, richtung) {
+    const p = position(d, id); if (!p) return false;
+    const l = positionenVon(d, p.gruppe), i = l.indexOf(p), z = l[i + richtung]; if (!z) return false;
+    const a = d.positionen.indexOf(p), b = d.positionen.indexOf(z); d.positionen[a] = z; d.positionen[b] = p; return true;
+  }
   function wert(p, jahr) { const v = p.werte[jahr]; return istZahl(v) ? v : null; }
 
   // Werte einer Position für ein Jahr je Quelle: plan (aktuell), planStand (eingefroren am 1.1.), ist
@@ -642,7 +648,7 @@
   }
 
   return {
-    VERSION, PROTOKOLLE, leer, normalisieren, neueId, r2, istZahl, norm, klein, jahreBereich, jahresListe, gruppe, position, positionenVon, wert, wertAus,
+    VERSION, PROTOKOLLE, leer, normalisieren, neueId, r2, istZahl, norm, klein, jahreBereich, jahresListe, gruppe, position, positionenVon, positionVerschieben, wert, wertAus,
     jahresSumme, ampel, ampelBand, inflation, fortschreiben, erweitern, schluessel, eintraegeJahr, zielPosition, protokollSchluessel, protokollIst,
     protokollGruppen, autoKennzahlen, abschlussVorschlag, folgejahreAnpassen, jahrAbschliessen, letztesAbgeschlossen, jahrOeffnen, momentaufnahme,
     KATEGORIEN, UNTERARTEN, STATUS, kategorienFuer, vorschlaege, eintragSpeichern, eintragLoeschen,
