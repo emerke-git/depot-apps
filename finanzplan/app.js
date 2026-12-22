@@ -731,7 +731,7 @@ function rechnerZeigen() {
   const y = ui.progJahr, st = y === aktJahr() ? heute() : y + '-01-01', x = Kern.restjahrRechner(d, rech.id, y, st); if (!x) return;
   const e = Kern.restjahrErgebnis(x, rech.aktuell, rech.betrag, rech.aus), p = v => (v > 0 ? '+' : '') + eur(v);
   dialog(`<h2>Rechner: ${esc(x.konto)}</h2>
-    <p class="klein">Stand zum 31.12.${y}, gerechnet für ${x.restMonate === 1 ? 'den restlichen Monat' : 'die restlichen ' + x.restMonate + ' Monate'}${x.regel ? ` mit ${pct3(x.satz)} % pro Jahr` : ' (Konto ohne Regel: kein Zins, keine Sparrate)'}.</p>
+    <p class="klein">Stand zum 31.12.${y}, gerechnet ab ${datum(st)} (noch ${String(Math.round(x.restZeit * 10) / 10).replace('.', ',')} Monate${x.restMonate ? ', ' + x.restMonate + ' weitere Monatsanfänge' : ''})${x.regel ? ` mit ${pct3(x.satz)} % pro Jahr` : ' (Konto ohne Regel: kein Zins, keine Sparrate)'}.</p>
     <div class="row2"><label class="f"><span>Aktueller Wert</span><input data-rech="aktuell" inputmode="decimal" value="${rech.aktuell != null ? zahlText(rech.aktuell) : ''}" placeholder="z. B. 25000"></label>
     <label class="f"><span>Eigener Betrag ±</span><input data-rech="betrag" inputmode="decimal" value="${rech.betrag != null ? zahlText(rech.betrag) : ''}" placeholder="z. B. -2000"></label></div>
     <table><tr><td class="l">Aktueller Wert</td><td>${eur(rech.aktuell || 0)}</td></tr>
