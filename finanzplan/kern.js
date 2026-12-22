@@ -81,12 +81,45 @@
     return wert(p, jahr);
   }
 
-  // Summen eines Jahres. Ergebnis: je Gruppe Jahressumme, Einnahmen, Ausgaben, Überschuss pro Monat
-  function jahresSumme(d, jahr, quelle) {
+  // ---------- Alternativszenario ----------
+  // Optionales Feld d.alternativ = { aktiv, anpassungen: [{ id, position, art: 'ersetzen'|'zusaetzlich', ab: 'JJJJ-MM', monate, betragMonat, notiz }] }.
+  // Eine Anpassung ändert den Planwert einer Position für die betroffenen Monate. Abgeschlossene Jahre bleiben beim Ist.
+  function alternativ(d) { const a = d.alternativ; return a && Array.isArray(a.anpassungen) ? a : { aktiv: false, anpassungen: [] }; }
+  function alternativVorhanden(d) { return alternativ(d).anpassungen.some(x => x.position && /^\d{4}-\d{2}$/.test(x.ab || '') && x.monate > 0); }
+  function alternativName(d) { return norm(alternativ(d).name) || 'Alternativszenario'; }
+  function alternativRentenpunkte(d) { const ar = alternativ(d).rente || {}; return istZahl(ar.zieljahr) || istZahl(ar.abschlagMonate) || (d.vermoegen.rentenpunkte.prognose.weitere || []).some(x => x.alternativ && x.punkte); }
+  function alternativAktiv(d) { return !!alternativ(d).aktiv && alternativVorhanden(d); }
+  // Monate einer Anpassung im Jahr
+  function anpassungMonate(x, jahr) {
+    if (!/^\d{4}-\d{2}$/.test(x.ab || '') || !(x.monate > 0)) return 0;
+    const start = +x.ab.slice(0, 4) * 12 + (+x.ab.slice(5, 7) - 1), ende = start + Math.round(x.monate);
+    return Math.max(0, Math.min(ende, jahr * 12 + 12) - Math.max(start, jahr * 12));
+  }
+  function alternativWert(d, p, jahr) {
+    const basis = wert(p, jahr); let v = basis, geaendert = false;
+    alternativ(d).anpassungen.forEach(x => {
+      if (x.position !== p.id) return; const m = anpassungMonate(x, jahr); if (!m) return;
+      const b = istZahl(x.betragMonat) ? x.betragMonat : 0;
+      v = x.art === 'zusaetzlich' ? (v || 0) + b * m : (v || 0) - (basis || 0) * m / 12 + b * m; geaendert = true;
+    });
+    return geaendert ? r2(v) : basis;
+  }
+  function anpassungSpeichern(d, x) {
+    const a = d.alternativ || (d.alternativ = { aktiv: false, anpassungen: [] });
+    const n = { id: x.id || neueId('s'), position: x.position || null, art: x.art === 'zusaetzlich' ? 'zusaetzlich' : 'ersetzen', ab: /^\d{4}-\d{2}$/.test(x.ab || '') ? x.ab : null, monate: istZahl(x.monate) && x.monate > 0 ? Math.round(x.monate) : null, betragMonat: istZahl(x.betragMonat) ? r2(x.betragMonat) : null, notiz: norm(x.notiz) };
+    const i = a.anpassungen.findIndex(y => y.id === n.id); if (i >= 0) a.anpassungen[i] = n; else a.anpassungen.push(n);
+    return n;
+  }
+  function anpassungLoeschen(d, id) { if (d.alternativ) d.alternativ.anpassungen = d.alternativ.anpassungen.filter(x => x.id !== id); }
+
+  // Summen eines Jahres. Ergebnis: je Gruppe Jahressumme, Einnahmen, Ausgaben, Überschuss pro Monat.
+  // alt = true: Planwerte offener Jahre mit dem Alternativszenario
+  function jahresSumme(d, jahr, quelle, alt) {
     const gruppen = {}; let ein = 0, aus = 0, mitWert = 0;
+    const mitAlt = alt && quelle === 'plan' && !(d.jahre[jahr] && d.jahre[jahr].status === 'abgeschlossen');
     d.gruppen.forEach(g => {
       let s = 0, n = 0;
-      positionenVon(d, g.id).forEach(p => { const v = wertAus(d, p, jahr, quelle); if (v != null) { s += v; n++; } });
+      positionenVon(d, g.id).forEach(p => { const v = mitAlt ? alternativWert(d, p, jahr) : wertAus(d, p, jahr, quelle); if (v != null) { s += v; n++; } });
       gruppen[g.id] = r2(s); mitWert += n;
       if (g.richtung === 'ein') ein += s; else aus += s;
     });
@@ -100,11 +133,11 @@
     return uebrigMonat < (d.einstellungen.ampelGelb || 250) ? 'gelb' : 'gruen';
   }
   // Ampel je Jahr ab einem Startjahr über den Horizont (Standard 20 Jahre)
-  function ampelBand(d, startJahr, anzahl) {
+  function ampelBand(d, startJahr, anzahl, alt) {
     const l = []; anzahl = anzahl || 20;
     for (let y = startJahr; y < startJahr + anzahl; y++) {
       const ist = !!(d.jahre[y] && d.jahre[y].ist);
-      const s = jahresSumme(d, y, ist ? 'ist' : 'plan');
+      const s = jahresSumme(d, y, ist ? 'ist' : 'plan', alt);
       const v = s.vollstaendig ? s.uebrigMonat : null;
       l.push({ jahr: y, uebrigMonat: v, ampel: ampel(d, v), ist });
     }
@@ -156,6 +189,7 @@
   function protokollIst(d, jahr) {
     const je = {}, ohne = { auto: 0, gesundheit: 0, urlaub: 0 };
     PROTOKOLLE.forEach(art => eintraegeJahr(d, art, jahr).forEach(e => {
+      if (e.status === 'geplant') return;
       const pid = zielPosition(d, art, e);
       if (pid && position(d, pid)) je[pid] = r2((je[pid] || 0) + (e.betrag || 0)); else ohne[art] = r2(ohne[art] + (e.betrag || 0));
     }));
@@ -201,7 +235,7 @@
     urlaub: ['Hotel', 'Gesamtkosten', 'Anzahlung', 'Flug', 'Bahn', 'Mietwagen', 'Sonstiges']
   };
   const UNTERARTEN = ['Zahnarzt', 'Blut', 'Augenarzt', 'Hausarzt', 'Sonstige'];
-  const STATUS = ['gebucht', 'bezahlt'];
+  const STATUS = ['geplant', 'gebucht', 'bezahlt'];   // geplant: zählt nur in der Prognose, nicht im Ist
   const katFeld = art => art === 'auto' ? 'art' : 'kostenart';
   // Kategorien zur Auswahl: zuletzt genutzte zuerst, dann die festen, dann übrige aus den Daten
   function kategorienFuer(d, art) {
@@ -253,10 +287,11 @@
   // Manuelle Werte des Jahres gehen vor.
   function prognose(d, jahr, stichtag) {
     const pg = protokollGruppen(d), m = Math.min(12, Math.max(0, monateVergangen(stichtag)));
-    const istJe = {}, anzahl = {};
+    const istJe = {}, anzahl = {}, geplantJe = {};
     PROTOKOLLE.forEach(art => eintraegeJahr(d, art, jahr).forEach(e => {
       const pid = zielPosition(d, art, e); if (!pid) return;
       anzahl[pid] = (anzahl[pid] || 0) + (art === 'urlaub' ? -99 : 1);   // Reisen werden nie hochgerechnet
+      if (e.status === 'geplant') { geplantJe[pid] = r2((geplantJe[pid] || 0) + (e.betrag || 0)); return; }   // geplante Kosten: erwartet, noch kein Ist
       if (e.datum && e.datum <= stichtag) istJe[pid] = r2((istJe[pid] || 0) + (e.betrag || 0));
     }));
     const manuell = (d.jahre[jahr] && d.jahre[jahr].prognoseManuell) || {};
@@ -267,7 +302,7 @@
         ist = istJe[p.id] || 0;
         const verteilung = p.verteilung || ((anzahl[p.id] || 0) >= 4 ? 'laufend' : 'einmalig');
         if (verteilung === 'laufend') { art = 'laufend'; rechnerisch = m >= 3 ? r2(ist / m * 12) : r2(ist + (plan || 0) * (12 - m) / 12); }
-        else { art = 'einmalig'; rechnerisch = (plan || 0) >= 0 ? r2(Math.max(ist, plan || 0)) : (ist !== 0 ? ist : plan); }
+        else { art = 'einmalig'; const erw = r2(ist + (geplantJe[p.id] || 0)); rechnerisch = (plan || 0) >= 0 ? r2(Math.max(erw, plan || 0)) : (erw !== 0 ? erw : plan); }
       }
       const man = istZahl(manuell[p.id]) ? manuell[p.id] : null;
       return { id: p.id, gruppe: p.gruppe, name: p.name, plan, ist, rechnerisch, art, manuell: man, wert: man != null ? man : rechnerisch };
@@ -372,7 +407,7 @@
   function vermoegenRechnung(d) {
     const V = d.vermoegen;
     if (!V.rechnung || !V.rechnung.aktiv || !istZahl(V.rechnung.ab)) return null;
-    const sig = JSON.stringify([V, d.positionen, d.einstellungen, Object.keys(d.jahre).map(y => [y, d.jahre[y].status, d.jahre[y].ist, d.jahre[y].vermoegen])]);
+    const sig = JSON.stringify([V, d.positionen, d.einstellungen, d.alternativ, Object.keys(d.jahre).map(y => [y, d.jahre[y].status, d.jahre[y].ist, d.jahre[y].vermoegen])]);
     if (rechenCache.sig === sig) return rechenCache.wert;
     const la = letztesVermoegenIst(d), start = la != null && la >= V.rechnung.ab ? la : V.rechnung.ab;
     const bis = Math.max(start, ...vermoegenJahre(d));
@@ -404,14 +439,14 @@
         if (e.nach && z[e.nach]) { z[e.nach].ereignisse += b; z[e.nach].verzinst += b * anteil; z[e.nach].details.push([t, b, false, m]); }
       });
       // Kapitalentnahme: Einnahme-Positionen mit Quellkonto werden monatlich vom Konto abgezogen (anteilig verzinst)
-      const jq = d.jahre[y] && d.jahre[y].ist ? 'ist' : 'plan';
+      const jq = d.jahre[y] && d.jahre[y].ist ? 'ist' : 'plan', altAn = alternativAktiv(d);
       d.positionen.forEach(p => {
         const g = gruppe(d, p.gruppe); if (!p.quelle || !z[p.quelle] || !g || g.richtung !== 'ein') return;
-        const v = wertAus(d, p, y, jq); if (!istZahl(v) || !v) return;
+        const v = jq === 'plan' && altAn ? alternativWert(d, p, y) : wertAus(d, p, y, jq); if (!istZahl(v) || !v) return;
         z[p.quelle].ereignisse -= v; z[p.quelle].verzinst -= v * 6.5 / 12; z[p.quelle].details.push(['Entnahme: ' + p.name, -v, false, 'monatlich']);
       });
       if (V.ueberschussKonto && z[V.ueberschussKonto]) {
-        const j = d.jahre[y], u = jahresSumme(d, y, j && j.ist ? 'ist' : 'plan');
+        const j = d.jahre[y], u = jahresSumme(d, y, j && j.ist ? 'ist' : 'plan', altAn);
         if (u.vollstaendig) { const w = r2(12 * Math.max(0, u.uebrigMonat - (d.einstellungen.giroReserve || 0))); z[V.ueberschussKonto].ueberschuss = w; }
       }
       V.konten.forEach(k => {
@@ -470,14 +505,20 @@
     return { betrag: r2(betrag), punkte: Math.round(punkte * 1e4) / 1e4, erstattung: r2(erstattung), netto: r2(betrag - erstattung), renteMonat: istZahl(rp.rentenwert) ? r2(punkte * rp.rentenwert) : null };
   }
   // Prognose der Rentenpunkte bei Rentenbeginn: (Auskunft + gekaufte + weitere Beitragspunkte) × (1 − Abschlag)
-  function rentenpunktePrognose(d) {
-    const rp = d.vermoegen.rentenpunkte, pr = rp.prognose, p4 = v => Math.round(v * 1e4) / 1e4;
+  // alt = true: Szenario mit eigenen Beitragspunkten und optional eigenem Rentenbeginn/Abschlag (alternativ.rente)
+  // heute: aktuelles Jahr für die nominale Rente bei Rentenbeginn (Rentenwert mit Inflation fortgeschrieben)
+  function rentenpunktePrognose(d, alt, heute) {
+    const rp = d.vermoegen.rentenpunkte, p4 = v => Math.round(v * 1e4) / 1e4, ar = alt ? (alternativ(d).rente || {}) : {};
+    const pr = Object.assign({}, rp.prognose, istZahl(ar.zieljahr) ? { zieljahr: ar.zieljahr } : {}, istZahl(ar.abschlagMonate) ? { abschlagMonate: ar.abschlagMonate } : {});
     const gekauft = rentenpunkteSumme(d, istZahl(pr.zieljahr) ? pr.zieljahr : null).punkte;
-    const weitere = (pr.weitere || []).reduce((t, x) => t + (istZahl(x.punkte) ? x.punkte : 0), 0);
+    const weitere = (pr.weitere || []).filter(x => alt || !x.alternativ).reduce((t, x) => t + (istZahl(x.punkte) ? x.punkte : 0), 0);
     const vor = (pr.auskunft || 0) + gekauft + weitere;
     const abschlag = Math.min(1, Math.max(0, (pr.abschlagMonate || 0) * (pr.abschlagProzent || 0)));
     const summe = vor * (1 - abschlag);
-    return { zieljahr: pr.zieljahr, auskunft: pr.auskunft, gekauft, weitere: p4(weitere), vorAbschlag: p4(vor), abschlag, summe: p4(summe), renteMonat: istZahl(rp.rentenwert) ? r2(summe * rp.rentenwert) : null };
+    const renteMonat = istZahl(rp.rentenwert) ? r2(summe * rp.rentenwert) : null;
+    let faktor = null;
+    if (istZahl(heute) && istZahl(pr.zieljahr)) { faktor = 1; for (let y = heute + 1; y <= pr.zieljahr + 1; y++) faktor *= 1 + inflation(d, y); }
+    return { zieljahr: pr.zieljahr, abschlagMonate: pr.abschlagMonate || 0, auskunft: pr.auskunft, gekauft, weitere: p4(weitere), vorAbschlag: p4(vor), abschlag, summe: p4(summe), renteMonat, renteNominal: renteMonat != null && faktor != null ? r2(renteMonat * faktor) : null, faktor };
   }
   // Laufende Prognose der Kontostände zum 31.12. (monatlicher Check, wie die „Dezember Prognose“ im Excel)
   function vermoegenPrognose(d, jahr) {
@@ -701,7 +742,7 @@
     return l;
   }
 
-  return { jahrGesperrt,
+  return { jahrGesperrt, alternativ, alternativName, alternativRentenpunkte, alternativVorhanden, alternativAktiv, anpassungMonate, alternativWert, anpassungSpeichern, anpassungLoeschen,
     restjahrRechner, restjahrErgebnis, vermoegenPrognose, vermoegenPrognoseSetzen, VERSION, PROTOKOLLE, leer, normalisieren, neueId, r2, istZahl, norm, klein, jahreBereich, jahresListe, gruppe, position, positionenVon, positionVerschieben, wert, wertAus,
     jahresSumme, ampel, ampelBand, inflation, fortschreiben, erweitern, schluessel, eintraegeJahr, zielPosition, protokollSchluessel, protokollIst,
     protokollGruppen, autoKennzahlen, abschlussVorschlag, folgejahreAnpassen, jahrAbschliessen, letztesAbgeschlossen, jahrOeffnen, momentaufnahme,
