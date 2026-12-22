@@ -44,6 +44,7 @@
     o.vermoegen.rentenpunkte.prognose = Object.assign(leer().vermoegen.rentenpunkte.prognose, (v.rentenpunkte || {}).prognose || {});
     o.vermoegen.konten.forEach(k => { k.werte = k.werte || {}; k.textwerte = k.textwerte || {}; k.regel = k.regel || { art: 'plan' }; k.sparrate = k.sparrate || {}; });
     o.vermoegen.ereignisse = o.vermoegen.ereignisse || [];
+    alternativUmstellen(o);
     jahreBereich(o);
     return o;
   }
@@ -81,36 +82,56 @@
     return wert(p, jahr);
   }
 
+  // ---------- Kapitalentnahme: Quellkonto je Jahr ----------
+  // p.quelle gilt ab dem ersten Jahr; p.quelleAb = { jahr: kontoId } wechselt das Konto ab diesem Jahr ('' = ab da keine Entnahme)
+  function quelleFuer(p, jahr) {
+    let q = p.quelle || null, ab = -Infinity;
+    Object.keys(p.quelleAb || {}).forEach(y => { if (+y <= jahr && +y > ab) { ab = +y; q = p.quelleAb[y] || null; } });
+    return q;
+  }
+
   // ---------- Alternativszenario ----------
-  // Optionales Feld d.alternativ = { aktiv, anpassungen: [{ id, position, art: 'ersetzen'|'zusaetzlich', ab: 'JJJJ-MM', monate, betragMonat, notiz }] }.
-  // Eine Anpassung ändert den Planwert einer Position für die betroffenen Monate. Abgeschlossene Jahre bleiben beim Ist.
-  function alternativ(d) { const a = d.alternativ; return a && Array.isArray(a.anpassungen) ? a : { aktiv: false, anpassungen: [] }; }
-  function alternativVorhanden(d) { return alternativ(d).anpassungen.some(x => x.position && /^\d{4}-\d{2}$/.test(x.ab || '') && x.monate > 0); }
+  // Optionales Feld d.alternativ = { name, aktiv, rente } und je Position p.alt = { jahr: Jahreswert }.
+  // Jahre ohne p.alt-Wert folgen dem Plan. Abgeschlossene Jahre bleiben beim Ist.
+  function alternativ(d) { const a = d.alternativ; return a && typeof a === 'object' ? a : { aktiv: false }; }
   function alternativName(d) { return norm(alternativ(d).name) || 'Alternativszenario'; }
   function alternativRentenpunkte(d) { const ar = alternativ(d).rente || {}; return istZahl(ar.zieljahr) || istZahl(ar.abschlagMonate) || (d.vermoegen.rentenpunkte.prognose.weitere || []).some(x => x.alternativ && x.punkte); }
+  function hatAlternativ(p) { return !!p.alt && Object.keys(p.alt).some(y => istZahl(p.alt[y])); }
+  function alternativVorhanden(d) { return d.positionen.some(hatAlternativ); }
   function alternativAktiv(d) { return !!alternativ(d).aktiv && alternativVorhanden(d); }
-  // Monate einer Anpassung im Jahr
-  function anpassungMonate(x, jahr) {
-    if (!/^\d{4}-\d{2}$/.test(x.ab || '') || !(x.monate > 0)) return 0;
-    const start = +x.ab.slice(0, 4) * 12 + (+x.ab.slice(5, 7) - 1), ende = start + Math.round(x.monate);
-    return Math.max(0, Math.min(ende, jahr * 12 + 12) - Math.max(start, jahr * 12));
+  function alternativWert(d, p, jahr) { return p.alt && istZahl(p.alt[jahr]) ? p.alt[jahr] : wert(p, jahr); }
+  // Szenario-Werte fortschreiben wie den Plan, mit Monat am Anfang und Ende: Randjahre anteilig mit dem Plan gemischt
+  function alternativFortschreiben(d, p, abJahr, abMonat, startWert, art, prozent, bisJahr, bisMonat) {
+    const bis = bisJahr || jahreBereich(d).bis || abJahr; let v = startWert;
+    p.alt = p.alt || {};
+    for (let y = abJahr; y <= bis; y++) {
+      if (y > abJahr) {
+        if (art === 'inflation') v = v * (1 + inflation(d, y));
+        else if (art === 'prozent') v = v * (1 + (prozent || 0));
+        else if (art === 'inflationPlus') v = v * (1 + inflation(d, y) + (prozent || 0));
+      }
+      const m0 = y === abJahr ? (abMonat || 1) : 1, m1 = y === bis ? (bisMonat || 12) : 12, n = Math.max(0, m1 - m0 + 1);
+      const plan = wert(p, y) || 0;
+      p.alt[y] = r2(v * n / 12 + plan * (12 - n) / 12);
+    }
+    erweitern(d, abJahr, bis);
   }
-  function alternativWert(d, p, jahr) {
-    const basis = wert(p, jahr); let v = basis, geaendert = false;
-    alternativ(d).anpassungen.forEach(x => {
-      if (x.position !== p.id) return; const m = anpassungMonate(x, jahr); if (!m) return;
-      const b = istZahl(x.betragMonat) ? x.betragMonat : 0;
-      v = x.art === 'zusaetzlich' ? (v || 0) + b * m : (v || 0) - (basis || 0) * m / 12 + b * m; geaendert = true;
+  function alternativLoeschen(p) { delete p.alt; }
+  // Ältere Dateien: Anpassungen (Zeitraum je Position) in Jahreswerte p.alt umrechnen
+  function alternativUmstellen(d) {
+    const a = d.alternativ; if (!a || !Array.isArray(a.anpassungen)) return;
+    const monate = (x, y) => { if (!/^\d{4}-\d{2}$/.test(x.ab || '') || !(x.monate > 0)) return 0; const st = +x.ab.slice(0, 4) * 12 + (+x.ab.slice(5, 7) - 1), en = st + Math.round(x.monate); return Math.max(0, Math.min(en, y * 12 + 12) - Math.max(st, y * 12)); };
+    d.positionen.forEach(p => {
+      const l = a.anpassungen.filter(x => x.position === p.id); if (!l.length) return;
+      const jahre = new Set(); l.forEach(x => { if (!/^\d{4}-\d{2}$/.test(x.ab || '')) return; const y0 = +x.ab.slice(0, 4); for (let y = y0; y <= y0 + Math.ceil((x.monate || 0) / 12) + 1; y++) if (monate(x, y)) jahre.add(y); });
+      jahre.forEach(y => {
+        const basis = wert(p, y); let v = basis || 0;
+        l.forEach(x => { const m = monate(x, y); if (!m) return; const b = istZahl(x.betragMonat) ? x.betragMonat : 0; v = x.art === 'zusaetzlich' ? v + b * m : v - (basis || 0) * m / 12 + b * m; });
+        (p.alt = p.alt || {})[y] = r2(v);
+      });
     });
-    return geaendert ? r2(v) : basis;
+    delete a.anpassungen;
   }
-  function anpassungSpeichern(d, x) {
-    const a = d.alternativ || (d.alternativ = { aktiv: false, anpassungen: [] });
-    const n = { id: x.id || neueId('s'), position: x.position || null, art: x.art === 'zusaetzlich' ? 'zusaetzlich' : 'ersetzen', ab: /^\d{4}-\d{2}$/.test(x.ab || '') ? x.ab : null, monate: istZahl(x.monate) && x.monate > 0 ? Math.round(x.monate) : null, betragMonat: istZahl(x.betragMonat) ? r2(x.betragMonat) : null, notiz: norm(x.notiz) };
-    const i = a.anpassungen.findIndex(y => y.id === n.id); if (i >= 0) a.anpassungen[i] = n; else a.anpassungen.push(n);
-    return n;
-  }
-  function anpassungLoeschen(d, id) { if (d.alternativ) d.alternativ.anpassungen = d.alternativ.anpassungen.filter(x => x.id !== id); }
 
   // Summen eines Jahres. Ergebnis: je Gruppe Jahressumme, Einnahmen, Ausgaben, Überschuss pro Monat.
   // alt = true: Planwerte offener Jahre mit dem Alternativszenario
@@ -441,9 +462,9 @@
       // Kapitalentnahme: Einnahme-Positionen mit Quellkonto werden monatlich vom Konto abgezogen (anteilig verzinst)
       const jq = d.jahre[y] && d.jahre[y].ist ? 'ist' : 'plan', altAn = alternativAktiv(d);
       d.positionen.forEach(p => {
-        const g = gruppe(d, p.gruppe); if (!p.quelle || !z[p.quelle] || !g || g.richtung !== 'ein') return;
+        const q = quelleFuer(p, y), g = gruppe(d, p.gruppe); if (!q || !z[q] || !g || g.richtung !== 'ein') return;
         const v = jq === 'plan' && altAn ? alternativWert(d, p, y) : wertAus(d, p, y, jq); if (!istZahl(v) || !v) return;
-        z[p.quelle].ereignisse -= v; z[p.quelle].verzinst -= v * 6.5 / 12; z[p.quelle].details.push(['Entnahme: ' + p.name, -v, false, 'monatlich']);
+        z[q].ereignisse -= v; z[q].verzinst -= v * 6.5 / 12; z[q].details.push(['Entnahme: ' + p.name, -v, false, 'monatlich']);
       });
       if (V.ueberschussKonto && z[V.ueberschussKonto]) {
         const j = d.jahre[y], u = jahresSumme(d, y, j && j.ist ? 'ist' : 'plan', altAn);
@@ -742,7 +763,7 @@
     return l;
   }
 
-  return { jahrGesperrt, alternativ, alternativName, alternativRentenpunkte, alternativVorhanden, alternativAktiv, anpassungMonate, alternativWert, anpassungSpeichern, anpassungLoeschen,
+  return { jahrGesperrt, alternativ, alternativName, alternativRentenpunkte, alternativVorhanden, alternativAktiv, alternativWert, hatAlternativ, alternativFortschreiben, alternativLoeschen, alternativUmstellen, quelleFuer,
     restjahrRechner, restjahrErgebnis, vermoegenPrognose, vermoegenPrognoseSetzen, VERSION, PROTOKOLLE, leer, normalisieren, neueId, r2, istZahl, norm, klein, jahreBereich, jahresListe, gruppe, position, positionenVon, positionVerschieben, wert, wertAus,
     jahresSumme, ampel, ampelBand, inflation, fortschreiben, erweitern, schluessel, eintraegeJahr, zielPosition, protokollSchluessel, protokollIst,
     protokollGruppen, autoKennzahlen, abschlussVorschlag, folgejahreAnpassen, jahrAbschliessen, letztesAbgeschlossen, jahrOeffnen, momentaufnahme,
