@@ -187,6 +187,7 @@
   function protokollIst(d, jahr) {
     const je = {}, ohne = { auto: 0, gesundheit: 0, urlaub: 0 };
     PROTOKOLLE.forEach(art => eintraegeJahr(d, art, jahr).forEach(e => {
+      if (e.status === 'geplant') return;
       const pid = zielPosition(d, art, e);
       if (pid && position(d, pid)) je[pid] = r2((je[pid] || 0) + (e.betrag || 0)); else ohne[art] = r2(ohne[art] + (e.betrag || 0));
     }));
@@ -232,7 +233,7 @@
     urlaub: ['Hotel', 'Gesamtkosten', 'Anzahlung', 'Flug', 'Bahn', 'Mietwagen', 'Sonstiges']
   };
   const UNTERARTEN = ['Zahnarzt', 'Blut', 'Augenarzt', 'Hausarzt', 'Sonstige'];
-  const STATUS = ['gebucht', 'bezahlt'];
+  const STATUS = ['geplant', 'gebucht', 'bezahlt'];   // geplant: zählt nur in der Prognose, nicht im Ist
   const katFeld = art => art === 'auto' ? 'art' : 'kostenart';
   // Kategorien zur Auswahl: zuletzt genutzte zuerst, dann die festen, dann übrige aus den Daten
   function kategorienFuer(d, art) {
@@ -284,10 +285,11 @@
   // Manuelle Werte des Jahres gehen vor.
   function prognose(d, jahr, stichtag) {
     const pg = protokollGruppen(d), m = Math.min(12, Math.max(0, monateVergangen(stichtag)));
-    const istJe = {}, anzahl = {};
+    const istJe = {}, anzahl = {}, geplantJe = {};
     PROTOKOLLE.forEach(art => eintraegeJahr(d, art, jahr).forEach(e => {
       const pid = zielPosition(d, art, e); if (!pid) return;
       anzahl[pid] = (anzahl[pid] || 0) + (art === 'urlaub' ? -99 : 1);   // Reisen werden nie hochgerechnet
+      if (e.status === 'geplant') { geplantJe[pid] = r2((geplantJe[pid] || 0) + (e.betrag || 0)); return; }   // geplante Kosten: erwartet, noch kein Ist
       if (e.datum && e.datum <= stichtag) istJe[pid] = r2((istJe[pid] || 0) + (e.betrag || 0));
     }));
     const manuell = (d.jahre[jahr] && d.jahre[jahr].prognoseManuell) || {};
@@ -298,7 +300,7 @@
         ist = istJe[p.id] || 0;
         const verteilung = p.verteilung || ((anzahl[p.id] || 0) >= 4 ? 'laufend' : 'einmalig');
         if (verteilung === 'laufend') { art = 'laufend'; rechnerisch = m >= 3 ? r2(ist / m * 12) : r2(ist + (plan || 0) * (12 - m) / 12); }
-        else { art = 'einmalig'; rechnerisch = (plan || 0) >= 0 ? r2(Math.max(ist, plan || 0)) : (ist !== 0 ? ist : plan); }
+        else { art = 'einmalig'; const erw = r2(ist + (geplantJe[p.id] || 0)); rechnerisch = (plan || 0) >= 0 ? r2(Math.max(erw, plan || 0)) : (erw !== 0 ? erw : plan); }
       }
       const man = istZahl(manuell[p.id]) ? manuell[p.id] : null;
       return { id: p.id, gruppe: p.gruppe, name: p.name, plan, ist, rechnerisch, art, manuell: man, wert: man != null ? man : rechnerisch };

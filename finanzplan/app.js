@@ -580,7 +580,7 @@ function renderProtokolle() {
   const schl = y ? Kern.protokollSchluessel(d, art, y) : [];
   const eintr = y ? Kern.eintraegeJahr(d, art, y).slice().sort((a, b) => String(a.datum || '').localeCompare(String(b.datum || ''))) : [];
   const ak = art === 'auto' && y ? Kern.autoKennzahlen(d, y) : null;
-  const kat = e => art === 'auto' ? e.art : art === 'gesundheit' ? (e.kostenart + (e.unterart ? ' / ' + e.unterart : '')) : e.reise + (e.kostenart ? ' · ' + e.kostenart : '');
+  const kat = e => art === 'auto' ? e.art : art === 'gesundheit' ? (e.kostenart + (e.unterart ? ' / ' + e.unterart : '')) : e.reise + (e.kostenart ? ' · ' + e.kostenart : '') + (e.status === 'geplant' ? ' · geplant' : '');
   const zu = y && Kern.jahrGesperrt(d, y), dis = zu ? ' disabled' : '';
   $('v-protokolle').innerHTML = `<div class="card"><div class="leiste">${seg('protArt', Kern.PROTOKOLLE.map(a => [a, PROT[a]]), art)}${y ? jahrWahl('prot', y, jahre) : ''}</div>
     <p class="klein" style="margin-bottom:0">Neue Einträge erfasst du unter „Erfassen“. Hier ordnest du Kategorien und einzelne Einträge den Planpositionen zu. Mit ✎ änderst oder löschst du einen Eintrag.</p>${zu ? `<p class="klein" style="margin:6px 0 0"><span class="tag">abgeschlossen</span> ${y} ist abgeschlossen. Einträge, Kilometerstand und Einzelzuordnung sind nur noch lesbar.</p>` : ''}</div>
@@ -732,7 +732,7 @@ function renderErfassen() {
   const proLiter = tanken && b && l ? ' · ' + nf2.format(b / l).replace(/(\d)$/, '$1') + ' €/l' : '';
   const y = +erf.datum.slice(0, 4);
   const letzte = (d.protokolle[art] || []).slice().sort((a, c) => String(c.datum || '').localeCompare(String(a.datum || ''))).slice(0, 15);
-  const kat = e => art === 'auto' ? e.art : art === 'gesundheit' ? e.kostenart + (e.unterart ? ' / ' + e.unterart : '') : e.reise + ' · ' + e.kostenart;
+  const kat = e => art === 'auto' ? e.art : art === 'gesundheit' ? e.kostenart + (e.unterart ? ' / ' + e.unterart : '') : e.reise + ' · ' + e.kostenart + (e.status === 'geplant' ? ' · geplant' : '');
   const summe = Kern.eintraegeJahr(d, art, y).reduce((s, e) => s + (e.betrag || 0), 0);
   $('v-erfassen').innerHTML = `<div class="card">
     <div class="leiste">${seg('erfArt', Kern.PROTOKOLLE.map(a => [a, ERF_NAME[a]]), art)}${erf.id ? '<span class="tag warn">Eintrag bearbeiten</span>' : ''}</div>
@@ -893,7 +893,8 @@ document.addEventListener('click', ev => {
     'speichern': speichernTeilen, 'speichern-dialog': () => { dialogZu(); speichernTeilen(); },
     'view': () => zeige(t.dataset.v), 'plan-jahr': () => { ui.planJahr = +t.dataset.jahr; ui.alleJahre = false; zeige('plan'); },
     'view-plan-jahr': () => { ui.planJahr = +t.dataset.jahr; zeige('plan'); },
-    'seg': () => { const f = t.dataset.feld, w = t.dataset.wert; if (f === 'altRechnung') { const A = d.alternativ || (d.alternativ = { aktiv: false, anpassungen: [] }); A.aktiv = w === 'alt'; return geaendert(); } ui[f] = w === 'true' ? true : w === 'false' ? false : w; render(); },
+    'seg': () => { const f = t.dataset.feld, w = t.dataset.wert; if (f === 'erfArt' && w !== ui.erfArt) erf = ERF_LEER();   // Eingaben nicht in ein anderes Protokoll mitnehmen
+      if (f === 'altRechnung') { const A = d.alternativ || (d.alternativ = { aktiv: false, anpassungen: [] }); A.aktiv = w === 'alt'; return geaendert(); } ui[f] = w === 'true' ? true : w === 'false' ? false : w; render(); },
     'jahr': () => { const j = +t.dataset.jahr; if (!j) return; ({ plan: () => ui.planJahr = j, abschluss: () => ui.abschlussJahr = j, planung: () => ui.planungJahr = j, prot: () => ui.protJahr = j, prog: () => ui.progJahr = j })[t.dataset.art](); render(); },
     'erf-chip': () => { erf[t.dataset.feld] = t.dataset.wert; if (t.dataset.feld === 'kat') erf.unterart = null; render(); },
     'erf-tag': () => { const x = new Date(); x.setDate(x.getDate() - +t.dataset.tage); erf.datum = new Date(x.getTime() - x.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); render(); },
