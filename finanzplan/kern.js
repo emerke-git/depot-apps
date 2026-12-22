@@ -122,6 +122,7 @@
       if (y > abJahr) {
         if (art === 'inflation') v = v * (1 + inflation(d, y));
         else if (art === 'prozent') v = v * (1 + (prozent || 0));
+        else if (art === 'inflationPlus') v = v * (1 + inflation(d, y) + (prozent || 0));   // Inflation ± Prozentpunkte
       }
       p.werte[y] = r2(v);
     }
