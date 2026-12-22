@@ -152,9 +152,9 @@ function renderUebersicht() {
   $('v-uebersicht').innerHTML = `
   <div class="card hero"><div class="label">Überschuss pro Monat ${y} (${istJ ? 'Ist' : 'Plan'})</div>
     <div class="ampel"><div class="dot ${amp}"></div><div class="big">${eur(s.uebrigMonat)}</div></div>
-    <div class="sub">Einnahmen ${eur(s.ein / 12)} · Ausgaben ${eur(s.aus / 12)} pro Monat · ${jahrStatus(y)}</div>${sAlt && sAlt.uebrigMonat !== s.uebrigMonat ? `<div class="sub">Alternativszenario: ${eur(sAlt.uebrigMonat)} pro Monat</div>` : ''}</div>
+    <div class="sub">Einnahmen ${eur(s.ein / 12)} · Ausgaben ${eur(s.aus / 12)} pro Monat · ${jahrStatus(y)}</div>${sAlt && sAlt.uebrigMonat !== s.uebrigMonat ? `<div class="sub">${esc(Kern.alternativName(d))}: ${eur(sAlt.uebrigMonat)} pro Monat</div>` : ''}</div>
   <div class="card"><h2>Ampel für 20 Jahre ab ${band[0].jahr}</h2>
-    ${altDa ? '<h3 style="margin:8px 0 4px;font-size:15px">Plan</h3>' : ''}${bandHtml(band)}${altDa ? `<h3 style="margin:12px 0 4px;font-size:15px">Alternativszenario${Kern.alternativAktiv(d) ? ' <span class="tag">in der Vermögensrechnung</span>' : ''}</h3>${bandHtml(bandAlt)}` : ''}
+    ${altDa ? '<h3 style="margin:8px 0 4px;font-size:15px">Plan</h3>' : ''}${bandHtml(band)}${altDa ? `<h3 style="margin:12px 0 4px;font-size:15px">${esc(Kern.alternativName(d))}${Kern.alternativAktiv(d) ? ' <span class="tag">in der Vermögensrechnung</span>' : ''}</h3>${bandHtml(bandAlt)}` : ''}
     <p class="klein">Überschuss pro Monat nach Plan. Rot: Verlust, gelb: unter ${eur(d.einstellungen.ampelGelb)}, grün: ab ${eur(d.einstellungen.ampelGelb)}. Grau: keine Planwerte. Ein negativer Überschuss ist nur eine Warnung: eine Tagesgeld-Entnahme planst du selbst als Einnahme.</p></div>
   ${schritte.length ? `<div class="card"><h2>Nächste Schritte</h2><ul class="liste">${schritte.map(t => '<li>' + esc(t) + '</li>').join('')}</ul><div class="btns" style="margin-top:10px"><button class="b" data-aktion="view" data-v="wechsel">Zum Jahresabschluss</button></div></div>` : ''}
   <div class="card"><h2>Jahre</h2><div class="scroll"><table><tr><th class="l">Jahr</th><th>Überschuss/Monat</th><th class="l">Stand</th></tr>
@@ -322,7 +322,7 @@ function renderVermoegen() {
   $('v-plan').innerHTML = `<div class="card">${bereichWahl()}
     <p class="klein" style="margin:6px 0 0">Stand zum 31.12. Fett: Ist. ${R ? `Konten mit Regel rechnet die App ab Ende ${R.start}: Anfang × (1 + Rendite oder Zins) + Sparrate + Überschuss + Rentenpunkte + Ereignisse. Tippe auf einen gerechneten Wert für die Zerlegung, auf ein Konto für Regel und Werte.` : 'Tippe auf ein Konto, um Werte, Notiz und Rendite zu ändern.'} * = Notiz.</p>
     <p class="klein" style="margin:8px 0 0">Rendite ${pct(V.rendite)} % · Zins ${pct(V.zinssatz)} % vor Steuer · Steuer ${pct3(V.steuer)} % · Überschuss auf ${esc(V.ueberschussKonto ? kontoName(V.ueberschussKonto) : 'kein Konto')} (Giro behält ${dez(d.einstellungen.giroReserve)} €) · <a class="lnk" data-v="einst">in den Einstellungen ändern</a></p>
-    ${R && Kern.alternativVorhanden(d) ? `<div class="leiste" style="margin-top:8px"><span class="klein">Rechnung mit</span>${seg('altRechnung', [['plan', 'Plan'], ['alt', 'Alternativszenario']], Kern.alternativAktiv(d) ? 'alt' : 'plan')}</div>` : ''}
+    ${R && Kern.alternativVorhanden(d) ? `<div class="leiste" style="margin-top:8px"><span class="klein">Rechnung mit</span>${seg('altRechnung', [['plan', 'Plan'], ['alt', esc(Kern.alternativName(d))]], Kern.alternativAktiv(d) ? 'alt' : 'plan')}</div>` : ''}
     ${R ? '' : `<div class="btns"><button class="b sec" data-aktion="rechnung-an">Vermögen selbst rechnen</button></div>`}</div>
     <div class="card">${V.konten.length ? `<div class="scroll"><table><tr><th class="l">Konto</th>${jahre.map(y => `<th>${y}${zu(y) ? ' ✓' : ''}</th>`).join('')}</tr>
       ${V.konten.map(k => `<tr><td class="l klick" data-aktion="konto" data-id="${k.id}">${esc(k.name)}<span class="q">${[k.depotwert ? 'Depotwert' : '', excel ? '' : regelText(k)].filter(Boolean).join(' · ')}</span></td>${jahre.map(y => zelle(k, y)).join('')}</tr>`).join('')}
@@ -423,20 +423,22 @@ function renderRente() {
 const dez = v => v == null ? '' : String(v).replace('.', ',');
 function prognoseRenteHtml() {
   const pr = d.vermoegen.rentenpunkte.prognose, e = Kern.rentenpunktePrognose(d);
+  const ea = Kern.alternativRentenpunkte(d) ? Kern.rentenpunktePrognose(d, true) : null, an = esc(Kern.alternativName(d));
   const ende = pr.zieljahr ? 'Ende ' + pr.zieljahr : 'bei Rentenbeginn';
   return `<div class="card"><h2>Rentenpunkte ${ende}</h2>
     <div class="kpis"><div class="kpi"><b>${punkteText(e.summe)}</b><span>Rentenpunkte nach Abschlag</span></div><div class="kpi"><b>${eur(e.renteMonat)}</b><span>Bruttorente pro Monat, Rentenwert heute</span></div></div>
     <div class="row2"><label class="f"><span>Rentenbeginn nach Ende Jahr</span><input data-rpp="zieljahr" inputmode="numeric" value="${pr.zieljahr || ''}"></label>
     <label class="f"><span>Punkte laut Rentenauskunft</span><input data-rpp="auskunft" inputmode="decimal" value="${dez(pr.auskunft)}"></label></div>
     <div class="scroll"><table><tr><th class="l">Weitere Beitragspunkte bis Rentenbeginn</th><th>Punkte</th></tr>
-      ${(pr.weitere || []).map(x => `<tr class="klick" data-aktion="weitere" data-id="${x.id}"><td class="l">${esc(x.text || '–')}${x.notiz ? `<span class="q">${esc(x.notiz)}</span>` : ''}</td><td>${punkteText(x.punkte)}</td></tr>`).join('') || '<tr><td class="l muted" colspan="2">Keine</td></tr>'}
+      ${(pr.weitere || []).map(x => `<tr class="klick" data-aktion="weitere" data-id="${x.id}"><td class="l">${esc(x.text || '–')}${x.alternativ ? ` <span class="tag">nur ${an}</span>` : ''}${x.notiz ? `<span class="q">${esc(x.notiz)}</span>` : ''}</td><td>${punkteText(x.punkte)}</td></tr>`).join('') || '<tr><td class="l muted" colspan="2">Keine</td></tr>'}
     </table></div>
     <div class="btns" style="margin:8px 0 12px"><button class="b sec" data-aktion="weitere-neu">+ Beitragspunkte</button></div>
     <div class="row2"><label class="f"><span>Abschlag: Monate vor Regelaltersgrenze</span><input data-rpp="abschlagMonate" inputmode="numeric" value="${dez(pr.abschlagMonate)}"></label>
     <label class="f"><span>Abschlag je Monat, %</span><input data-rpp="abschlagProzent" inputmode="decimal" value="${dez(Kern.r2(pr.abschlagProzent * 1e4) / 100)}"></label></div>
     <table><tr><td class="l">Rentenauskunft</td><td>${punkteText(e.auskunft)}</td></tr><tr><td class="l">+ gekaufte Punkte${pr.zieljahr ? ' bis ' + pr.zieljahr : ''}</td><td>${punkteText(e.gekauft)}</td></tr><tr><td class="l">+ weitere Beitragspunkte</td><td>${punkteText(e.weitere)}</td></tr>
       <tr class="sum"><td class="l">Summe vor Abschlag</td><td>${punkteText(e.vorAbschlag)}</td></tr><tr><td class="l">− Abschlag ${dez(Kern.r2(e.abschlag * 100))} %</td><td>${punkteText(e.vorAbschlag - e.summe)}</td></tr>
-      <tr class="sum"><td class="l">Rentenpunkte ${ende}</td><td>${punkteText(e.summe)}</td></tr></table></div>`;
+      <tr class="sum"><td class="l">Rentenpunkte ${ende}</td><td>${punkteText(e.summe)}</td></tr>
+      ${ea ? `<tr><td class="l">${an}: Rentenpunkte ${ende}</td><td>${punkteText(ea.summe)}</td></tr><tr><td class="l">${an}: Bruttorente pro Monat</td><td>${eur(ea.renteMonat)}</td></tr>` : ''}</table></div>`;
 }
 function weitereStart(id, sicherung) { editorSicherung = sicherung || { daten: JSON.stringify(d), ungespeichert }; weitereEditor(id); }
 function weitereEditor(id) {
@@ -444,6 +446,7 @@ function weitereEditor(id) {
   dialog(`<h2>Beitragspunkte bearbeiten</h2>
     <div class="row2"><label class="f"><span>Text</span><input data-rpw="text" list="dl-rpw" autocomplete="off" value="${esc(x.text || '')}">${vorschlagListe('dl-rpw', d.vermoegen.rentenpunkte.prognose.weitere.map(w => w.text))}</label><label class="f"><span>Punkte</span><input data-rpw="punkte" inputmode="decimal" value="${dez(x.punkte)}"></label></div>
     <label class="f"><span>Kommentar</span><textarea data-rpw="notiz" rows="3">${esc(x.notiz || '')}</textarea></label>
+    <label class="f" style="display:flex;gap:8px;align-items:center"><input type="checkbox" style="width:auto;flex:none" data-rpw="alternativ"${x.alternativ ? ' checked' : ''}><span>nur im Szenario „${esc(Kern.alternativName(d))}“</span></label>
     <div class="btns" style="margin-top:12px"><button class="b" data-aktion="ed-speichern">Speichern</button><button class="b sec" data-aktion="dialog-zu">Abbrechen</button></div><details class="mehr"><summary>Mehr</summary><div class="btns"><button class="b sec gefahr" data-aktion="weitere-loeschen">Löschen</button></div></details>`);
 }
 function kaufStart(id, sicherung) { editorSicherung = sicherung || { daten: JSON.stringify(d), ungespeichert }; kaufEditor(id); }
@@ -618,10 +621,11 @@ function alternativHtml() {
   let wirkung = '';
   if (Kern.alternativVorhanden(d)) {
     const jahre = Kern.jahresListe(d).filter(y => A.anpassungen.some(x => Kern.anpassungMonate(x, y)) && !Kern.jahrGesperrt(d, y));
-    wirkung = jahre.length ? `<h3 style="margin:14px 0 4px;font-size:15px">Wirkung auf den Überschuss pro Monat</h3><div class="scroll"><table><tr><th class="l">Jahr</th><th>Plan</th><th>Alternativ</th><th>Differenz</th></tr>${jahre.map(y => { const a = Kern.jahresSumme(d, y, 'plan').uebrigMonat, b = Kern.jahresSumme(d, y, 'plan', true).uebrigMonat; return `<tr><td class="l">${y}</td><td>${eur(a)}</td><td>${eur(b)}</td><td>${eur(b - a)}</td></tr>`; }).join('')}</table></div>` : '';
+    wirkung = jahre.length ? `<h3 style="margin:14px 0 4px;font-size:15px">Wirkung auf den Überschuss pro Monat</h3><div class="scroll"><table><tr><th class="l">Jahr</th><th>Plan</th><th>${esc(Kern.alternativName(d))}</th><th>Differenz</th></tr>${jahre.map(y => { const a = Kern.jahresSumme(d, y, 'plan').uebrigMonat, b = Kern.jahresSumme(d, y, 'plan', true).uebrigMonat; return `<tr><td class="l">${y}</td><td>${eur(a)}</td><td>${eur(b)}</td><td>${eur(b - a)}</td></tr>`; }).join('')}</table></div>` : '';
   }
-  return `<div class="card"><h2>Alternativszenario</h2>
-    <p class="klein" style="margin-top:0">Ein zweites Szenario für einen Zeitraum, zum Beispiel ein geringeres Einkommen. Jede Anpassung ändert eine Planposition für die gewählten Monate. Die Übersicht zeigt dann die 20-Jahre-Ampel für beide Szenarien. Neue Einnahmen legst du zuerst als Position mit leerem Plan an.</p>
+  return `<div class="card"><h2>${esc(Kern.alternativName(d))}</h2>
+    <p class="klein" style="margin-top:0">Ein zweites Szenario für einen Zeitraum, zum Beispiel ein geringeres Einkommen. Jede Anpassung ändert eine Planposition für die gewählten Monate. Die Übersicht zeigt dann die 20-Jahre-Ampel für beide Szenarien. Neue Einnahmen legst du zuerst als Position mit leerem Plan an. Zusätzliche Rentenpunkte trägst du unter Planung → Rentenpunkte als Beitragspunkte „nur im Szenario“ ein.</p>
+    <label class="f"><span>Name des Szenarios</span><input data-alt="name" placeholder="Alternativszenario" value="${esc(A.name || '')}"></label>
     <label class="f" style="display:flex;gap:8px;align-items:center"><input type="checkbox" style="width:auto;flex:none" data-alt="aktiv"${A.aktiv ? ' checked' : ''}><span>Vermögensrechnung mit dem Alternativszenario</span></label>
     ${karten}
     <div class="btns" style="margin-top:12px"><button class="b sec" data-aktion="alt-neu">+ Anpassung</button></div>${wirkung}</div>`;
@@ -693,7 +697,7 @@ function kurzreportHtml(jahr) {
     ${ak ? `<div><h2>Auto</h2><table><tr><td class="l">Kosten im Jahr</td><td>${eur(ak.summe)}</td></tr><tr><td class="l">pro Monat</td><td>${eur(ak.proMonat)}</td></tr>${ak.km ? `<tr><td class="l">Kilometer</td><td>${z(nf0.format(ak.km))}</td></tr>` : ''}${ak.euroProKm != null ? `<tr><td class="l">pro km</td><td>${z(nf2.format(ak.euroProKm) + ' €')}</td></tr>` : ''}${ak.verbrauch != null ? `<tr><td class="l">Verbrauch l/100 km</td><td>${nf2.format(ak.verbrauch)}</td></tr>` : ''}${ak.tankProMonat != null ? `<tr><td class="l">Tanken pro Monat</td><td>${eur(ak.tankProMonat)}</td></tr>` : ''}</table></div>` : ''}
     ${vs.length ? `<div><h2>Vermögen zum 31.12.${jahr}</h2><table><tr><th class="l">Konto</th><th>Plan</th><th>${vSp}</th></tr>${vs.map(x => `<tr><td class="l">${esc(x.name)}</td><td>${eur(x.plan)}</td><td>${eur(vWert(x))}</td></tr>`).join('')}<tr class="sum"><td class="l">Summe</td><td>${eur(vSum(x => x.plan))}</td><td>${eur(vSum(vWert))}</td></tr></table></div>` : ''}
     </div>
-    ${altDa ? `<p class="kr-fuss">Alternativszenario: Überschuss ${eur(altDa.uebrigMonat)} pro Monat (Plan ${eur(Kern.jahresSumme(d, jahr, 'plan').uebrigMonat)}).</p>` : ''}
+    ${altDa ? `<p class="kr-fuss">${esc(Kern.alternativName(d))}: Überschuss ${eur(altDa.uebrigMonat)} pro Monat (Plan ${eur(Kern.jahresSumme(d, jahr, 'plan').uebrigMonat)}).</p>` : ''}
     <p class="kr-fuss">Ausgaben positiv, Erstattungen negativ. ${hatIst ? '' : 'Ist als Vorschlag aus Protokollen und Plan. '}Erstellt mit der Finanzplan-App.</p></div>`;
 }
 function kurzreport(jahr) {
@@ -993,6 +997,7 @@ document.addEventListener('change', ev => {
   if (t.dataset.rp) return rpFeld(t);
   if (t.dataset.rpw) {
     const x = (d.vermoegen.rentenpunkte.prognose.weitere || []).find(k => k.id === editorId); if (!x) return;
+    if (t.dataset.rpw === 'alternativ') { if (t.checked) x.alternativ = true; else delete x.alternativ; return; }
     if (t.dataset.rpw === 'punkte') { const v = betrag(t.value); if (Number.isNaN(v)) return toast('Bitte eine Zahl eingeben.'); x.punkte = v == null ? 0 : Math.round(v * 1e4) / 1e4; } else x[t.dataset.rpw] = Kern.norm(t.value);
     return;
   }
@@ -1043,6 +1048,7 @@ document.addEventListener('change', ev => {
   if (t.dataset.alt) {
     const A = d.alternativ || (d.alternativ = { aktiv: false, anpassungen: [] }), f = t.dataset.alt;
     if (f === 'aktiv') { A.aktiv = t.checked; return geaendert(); }
+    if (f === 'name') { A.name = Kern.norm(t.value); return geaendert(); }
     const x = A.anpassungen.find(y => y.id === t.dataset.id); if (!x) return;
     let v = t.value;
     if (f === 'betragMonat' || f === 'monate') { v = betrag(v); if (Number.isNaN(v)) return toast('Bitte eine Zahl eingeben.'); }

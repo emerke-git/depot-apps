@@ -86,6 +86,8 @@
   // Eine Anpassung ändert den Planwert einer Position für die betroffenen Monate. Abgeschlossene Jahre bleiben beim Ist.
   function alternativ(d) { const a = d.alternativ; return a && Array.isArray(a.anpassungen) ? a : { aktiv: false, anpassungen: [] }; }
   function alternativVorhanden(d) { return alternativ(d).anpassungen.some(x => x.position && /^\d{4}-\d{2}$/.test(x.ab || '') && x.monate > 0); }
+  function alternativName(d) { return norm(alternativ(d).name) || 'Alternativszenario'; }
+  function alternativRentenpunkte(d) { return (d.vermoegen.rentenpunkte.prognose.weitere || []).some(x => x.alternativ && x.punkte); }
   function alternativAktiv(d) { return !!alternativ(d).aktiv && alternativVorhanden(d); }
   // Monate einer Anpassung im Jahr
   function anpassungMonate(x, jahr) {
@@ -503,10 +505,10 @@
     return { betrag: r2(betrag), punkte: Math.round(punkte * 1e4) / 1e4, erstattung: r2(erstattung), netto: r2(betrag - erstattung), renteMonat: istZahl(rp.rentenwert) ? r2(punkte * rp.rentenwert) : null };
   }
   // Prognose der Rentenpunkte bei Rentenbeginn: (Auskunft + gekaufte + weitere Beitragspunkte) × (1 − Abschlag)
-  function rentenpunktePrognose(d) {
+  function rentenpunktePrognose(d, alt) {
     const rp = d.vermoegen.rentenpunkte, pr = rp.prognose, p4 = v => Math.round(v * 1e4) / 1e4;
     const gekauft = rentenpunkteSumme(d, istZahl(pr.zieljahr) ? pr.zieljahr : null).punkte;
-    const weitere = (pr.weitere || []).reduce((t, x) => t + (istZahl(x.punkte) ? x.punkte : 0), 0);
+    const weitere = (pr.weitere || []).filter(x => alt || !x.alternativ).reduce((t, x) => t + (istZahl(x.punkte) ? x.punkte : 0), 0);
     const vor = (pr.auskunft || 0) + gekauft + weitere;
     const abschlag = Math.min(1, Math.max(0, (pr.abschlagMonate || 0) * (pr.abschlagProzent || 0)));
     const summe = vor * (1 - abschlag);
@@ -734,7 +736,7 @@
     return l;
   }
 
-  return { jahrGesperrt, alternativ, alternativVorhanden, alternativAktiv, anpassungMonate, alternativWert, anpassungSpeichern, anpassungLoeschen,
+  return { jahrGesperrt, alternativ, alternativName, alternativRentenpunkte, alternativVorhanden, alternativAktiv, anpassungMonate, alternativWert, anpassungSpeichern, anpassungLoeschen,
     restjahrRechner, restjahrErgebnis, vermoegenPrognose, vermoegenPrognoseSetzen, VERSION, PROTOKOLLE, leer, normalisieren, neueId, r2, istZahl, norm, klein, jahreBereich, jahresListe, gruppe, position, positionenVon, positionVerschieben, wert, wertAus,
     jahresSumme, ampel, ampelBand, inflation, fortschreiben, erweitern, schluessel, eintraegeJahr, zielPosition, protokollSchluessel, protokollIst,
     protokollGruppen, autoKennzahlen, abschlussVorschlag, folgejahreAnpassen, jahrAbschliessen, letztesAbgeschlossen, jahrOeffnen, momentaufnahme,
