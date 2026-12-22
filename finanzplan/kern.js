@@ -469,11 +469,49 @@
     const summe = vor * (1 - abschlag);
     return { zieljahr: pr.zieljahr, auskunft: pr.auskunft, gekauft, weitere: p4(weitere), vorAbschlag: p4(vor), abschlag, summe: p4(summe), renteMonat: istZahl(rp.rentenwert) ? r2(summe * rp.rentenwert) : null };
   }
+  // Laufende Prognose der Kontostände zum 31.12. (monatlicher Check, wie die „Dezember Prognose“ im Excel)
+  function vermoegenPrognose(d, jahr) {
+    const vp = (d.jahre[jahr] && d.jahre[jahr].vermoegenPrognose) || { werte: {} };
+    return { datum: vp.datum || null, konten: d.vermoegen.konten.map(k => ({ id: k.id, name: k.name, plan: kontoPlan(d, k, jahr), prognose: istZahl(vp.werte[k.id]) ? vp.werte[k.id] : null })) };
+  }
+  // Rechner für den Stand zum 31.12.: aktueller Wert + restliche Sparraten + Rendite/Zins der Restmonate ± ausstehende Buchungen.
+  // Buchungen kommen aus der Zerlegung der Jahresrechnung; mit Monat zählt nur, was nach dem Stichtag liegt.
+  function restjahrRechner(d, kontoId, jahr, stichtag) {
+    const k = konto(d, kontoId); if (!k) return null;
+    const m0 = Math.min(12, Math.floor(monateVergangen(stichtag))), r = 12 - m0;
+    const regel = !!regelKonto(k), satz = regel ? kontoSatz(d, k) : 0;
+    const s = regel && k.sparrate && istZahl(k.sparrate[jahr]) ? k.sparrate[jahr] : 0;
+    const R = vermoegenRechnung(d), z = R && R.zerlegung[jahr] && R.zerlegung[jahr][kontoId];
+    const posten = [];
+    if (z) {
+      z.details.forEach(([text, b, vor, m], i) => {
+        if (!b) return;
+        if (m === 'monatlich') { const teil = b * r / 12; if (teil) posten.push({ id: 'd' + i, text: text + ` (${r} Monate)`, betrag: r2(teil), zins: r2(b / 12 * satz * r * (r + 1) / 24), wann: 'monatlich' }); return; }
+        if (istZahl(m)) { if (m > m0) posten.push({ id: 'd' + i, text, betrag: r2(b), zins: r2(b * satz * (13 - m) / 12), wann: 'ab Monat ' + m }); return; }
+        if (m === 'ohne') { posten.push({ id: 'd' + i, text, betrag: r2(b), zins: 0, wann: 'ohne Zins' }); return; }
+        if (!vor) posten.push({ id: 'd' + i, text, betrag: r2(b), zins: 0, wann: 'Jahresende' });
+      });
+      if (z.ueberschuss) posten.push({ id: 'ue', text: 'Überschuss', betrag: r2(z.ueberschuss), zins: 0, wann: 'Jahresende' });
+    }
+    return { konto: k.name, regel, satz, restMonate: r, sparrateMonat: s, sparrate: r2(s * r), zinsSparrate: r2(s * satz * r * (r + 1) / 24), posten };
+  }
+  function restjahrErgebnis(x, aktuell, betrag, aus) {
+    const a = aktuell || 0, zinsA = r2(a * x.satz * x.restMonate / 12);
+    let e = a + zinsA + x.sparrate + x.zinsSparrate;
+    x.posten.forEach(p => { if (!aus || !aus.has(p.id)) e += p.betrag + p.zins; });
+    return { zinsAktuell: zinsA, ergebnis: r2(e + (betrag || 0)) };
+  }
+  function vermoegenPrognoseSetzen(d, jahr, kontoId, wert, datum) {
+    const j = d.jahre[jahr] || (d.jahre[jahr] = {}), vp = j.vermoegenPrognose || (j.vermoegenPrognose = { werte: {} });
+    if (wert == null) delete vp.werte[kontoId]; else vp.werte[kontoId] = r2(wert);
+    if (Object.keys(vp.werte).length) vp.datum = datum; else delete j.vermoegenPrognose;
+  }
   function vermoegenAbschlussVorschlag(d, jahr) {
     const ent = (d.jahre[jahr] && d.jahre[jahr].entwurfVermoegen) || {};
     const konten = d.vermoegen.konten.map(k => {
       const plan = kontoPlan(d, k, jahr), e = ent[k.id] || {};
-      return { id: k.id, name: k.name, plan, regel: regelKonto(k), ist: e.ist !== undefined ? e.ist : plan, fort: e.fort || 'nein' };
+      const vp = d.jahre[jahr] && d.jahre[jahr].vermoegenPrognose, prog = vp && istZahl(vp.werte[k.id]) ? vp.werte[k.id] : null;
+      return { id: k.id, name: k.name, plan, prognose: prog, regel: regelKonto(k), ist: e.ist !== undefined ? e.ist : prog != null ? prog : plan, fort: e.fort || 'nein' };
     });
     const kaeufe = kaeufeJahr(d, jahr).map(x => { const e = ent[x.id] || {}; return Object.assign({}, x, { betrag: e.betrag !== undefined ? e.betrag : x.betrag, punkte: e.punkte !== undefined ? e.punkte : x.punkte, erstattung: e.erstattung !== undefined ? e.erstattung : x.erstattung, planBetrag: x.betrag, planPunkte: x.punkte }); });
     return { konten, kaeufe };
@@ -649,7 +687,7 @@
   }
 
   return {
-    VERSION, PROTOKOLLE, leer, normalisieren, neueId, r2, istZahl, norm, klein, jahreBereich, jahresListe, gruppe, position, positionenVon, positionVerschieben, wert, wertAus,
+    restjahrRechner, restjahrErgebnis, vermoegenPrognose, vermoegenPrognoseSetzen, VERSION, PROTOKOLLE, leer, normalisieren, neueId, r2, istZahl, norm, klein, jahreBereich, jahresListe, gruppe, position, positionenVon, positionVerschieben, wert, wertAus,
     jahresSumme, ampel, ampelBand, inflation, fortschreiben, erweitern, schluessel, eintraegeJahr, zielPosition, protokollSchluessel, protokollIst,
     protokollGruppen, autoKennzahlen, abschlussVorschlag, folgejahreAnpassen, jahrAbschliessen, letztesAbgeschlossen, jahrOeffnen, momentaufnahme,
     KATEGORIEN, UNTERARTEN, STATUS, kategorienFuer, vorschlaege, eintragSpeichern, eintragLoeschen,
