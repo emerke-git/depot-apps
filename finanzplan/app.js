@@ -160,6 +160,9 @@ function renderUebersicht() {
   ${imp ? `<p class="klein" style="padding:0 6px">Letzter Excel-Import: ${datum(imp.datum)}${imp.warnungen && imp.warnungen.length ? ', ' + imp.warnungen.length + ' Punkte zu prüfen (Einstellungen)' : ''}.</p>` : ''}`;
 }
 
+// Notiz einer Position: ⓘ neben dem Namen, Tipp klappt den Text auf (Tipp auf die Zeile öffnet weiter den Editor)
+const notizOffen = new Set();
+const notizInfo = p => p.notiz ? `<button class="info" data-aktion="notiz" data-id="${p.id}" aria-label="Notiz anzeigen">ⓘ</button>${notizOffen.has(p.id) ? `<span class="q notiz">${esc(p.notiz)}</span>` : ''}` : '';
 // ---------- Jahresplan ----------
 const BEREICHE = [['cashflow', 'Cashflow'], ['vermoegen', 'Vermögen'], ['rente', 'Rentenpunkte']];
 const bereichWahl = () => `<div class="leiste" style="margin-bottom:10px">${seg('planBereich', BEREICHE, ui.planBereich)}</div>`;
@@ -174,9 +177,9 @@ function renderPlan() {
     <p class="klein" style="margin-bottom:0">Werte ${einh()}, Ausgaben positiv. Tippe auf eine Position, um sie für alle Jahre zu bearbeiten. ${ui.alleJahre ? '' : jahrStatus(y)}</p></div>`;
   let tabelle;
   if (ui.alleJahre) {
-    tabelle = `<div class="card"><div class="scroll"><table><tr><th class="l">Position</th>${jahre.map(j => `<th>${j}</th>`).join('')}</tr>
-      ${d.gruppen.map(g => `<tr class="gr"><td class="l" colspan="${jahre.length + 1}">${esc(g.name)}</td></tr>` +
-        Kern.positionenVon(d, g.id).filter(p => jahre.some(j => Kern.positionSichtbar(p, j))).map(p => `<tr class="klick" data-aktion="editor" data-id="${p.id}"><td class="l">${esc(p.name)}</td>${jahre.map(j => `<td>${eur(anz(Kern.wert(p, j)))}</td>`).join('')}</tr>`).join('') +
+    tabelle = `<div class="card"><div class="scroll hoch"><table class="fix1"><tr><th class="l">Position</th>${jahre.map(j => `<th>${j}</th>`).join('')}</tr>
+      ${d.gruppen.map(g => `<tr class="gr"><td class="l">${esc(g.name)}</td><td colspan="${jahre.length}"></td></tr>` +
+        Kern.positionenVon(d, g.id).filter(p => jahre.some(j => Kern.positionSichtbar(p, j))).map(p => `<tr class="klick" data-aktion="editor" data-id="${p.id}"><td class="l">${esc(p.name)}${notizInfo(p)}</td>${jahre.map(j => `<td>${eur(anz(Kern.wert(p, j)))}</td>`).join('')}</tr>`).join('') +
         `<tr class="sum"><td class="l">Summe</td>${jahre.map(j => `<td>${eur(anz(Kern.jahresSumme(d, j, 'plan').gruppen[g.id]))}</td>`).join('')}</tr>`).join('')}
       <tr class="sum"><td class="l">Überschuss pro Monat</td>${jahre.map(j => { const s = Kern.jahresSumme(d, j, 'plan'); return `<td><span class="tag ${{ rot: 'bad', gelb: 'warn', gruen: 'ok' }[Kern.ampel(d, s.uebrigMonat)] || ''}">${eur(s.uebrigMonat)}</span></td>`; }).join('')}</tr>
     </table></div><div class="btns" style="margin-top:12px"><button class="b sec" data-aktion="neue-position">+ Position</button></div></div>`;
@@ -191,7 +194,7 @@ function renderPlan() {
     const delta = (a, b) => a == null || b == null ? null : mitIst ? b - a : a - b;
     tabelle = `<div class="card"><div class="scroll"><table><tr><th class="l">Position</th><th>${sp[0]}</th><th>${sp[1]}</th><th>${sp[2]}</th></tr>
       ${d.gruppen.map(g => `<tr class="gr"><td class="l" colspan="4">${esc(g.name)}${g.richtung === 'ein' && !/einnahm/i.test(g.name) ? ' <span class="klein">Einnahmen</span>' : ''}</td></tr>` +
-        Kern.positionenVon(d, g.id).filter(p => Kern.positionSichtbar(p, y) || (mitIst && (Kern.wertAus(d, p, y, 'ist') != null || Kern.wertAus(d, p, y, 'planStand') != null))).map(p => { const [a, b] = werte(p); const t = p.textwerte[y]; return `<tr class="klick" data-aktion="editor" data-id="${p.id}"><td class="l">${esc(p.name)}${t ? `<span class="q">${esc(t)}</span>` : ''}</td><td>${eur(anz(a))}</td><td>${eur(anz(b))}</td><td>${eur(anz(delta(a, b)))}</td></tr>`; }).join('') +
+        Kern.positionenVon(d, g.id).filter(p => Kern.positionSichtbar(p, y) || (mitIst && (Kern.wertAus(d, p, y, 'ist') != null || Kern.wertAus(d, p, y, 'planStand') != null))).map(p => { const [a, b] = werte(p); const t = p.textwerte[y]; return `<tr class="klick" data-aktion="editor" data-id="${p.id}"><td class="l">${esc(p.name)}${notizInfo(p)}${t ? `<span class="q">${esc(t)}</span>` : ''}</td><td>${eur(anz(a))}</td><td>${eur(anz(b))}</td><td>${eur(anz(delta(a, b)))}</td></tr>`; }).join('') +
         (() => { const [a, b] = sum(g.id); return `<tr class="sum"><td class="l">Summe ${esc(g.name)}</td><td>${eur(anz(a))}</td><td>${eur(anz(b))}</td><td>${eur(anz(delta(a, b)))}</td></tr>`; })()).join('')}
       ${(() => { const [a, b] = sum(null); return `<tr class="sum"><td class="l">Überschuss ${einh()}</td><td>${eur(anz(a))}</td><td>${eur(anz(b))}</td><td>${eur(anz(delta(a, b)))}</td></tr>`; })()}
     </table></div><div class="btns" style="margin-top:12px"><button class="b sec" data-aktion="neue-position">+ Position</button></div></div>`;
@@ -235,14 +238,15 @@ function editor(id) {
     <div class="leiste" style="margin-bottom:6px"><span class="klein">Eingabe</span><div class="seg"><button data-aktion="ed-einheit" data-wert="monat"${edEinheit === 'monat' ? ' class="on"' : ''}>pro Monat</button><button data-aktion="ed-einheit" data-wert="jahr"${edEinheit === 'jahr' ? ' class="on"' : ''}>pro Jahr</button></div></div>
     <label class="f"><span>Name</span><input data-ed="name" value="${esc(p.name)}"></label>
     <div class="row2"><label class="f"><span>Gruppe</span><select data-ed="gruppe">${d.gruppen.map(g => `<option value="${g.id}"${g.id === p.gruppe ? ' selected' : ''}>${esc(g.name)}</option>`).join('')}</select></label>
+    ${(() => { const l = Kern.positionenVon(d, p.gruppe), i = l.indexOf(p); return `<div class="f"><span>Reihenfolge (Platz ${i + 1} von ${l.length})</span><div class="seg"><button data-aktion="ed-schieben" data-wert="-1" aria-label="nach oben"${i === 0 ? ' disabled' : ''}>↑</button><button data-aktion="ed-schieben" data-wert="1" aria-label="nach unten"${i === l.length - 1 ? ' disabled' : ''}>↓</button></div></div>`; })()}
     <label class="f"><span>Notiz</span><input data-ed="notiz" list="dl-pos-notiz" autocomplete="off" value="${esc(p.notiz || '')}">${vorschlagListe('dl-pos-notiz', d.positionen.map(x => x.notiz))}</label>
     ${(Kern.gruppe(d, p.gruppe) || {}).richtung === 'ein' && d.vermoegen.konten.length ? `<label class="f"><span>Kommt aus Konto (Kapitalentnahme)</span>${kontoWahl('data-ed="quelle"', p.quelle, 'nein, laufende Einnahme')}<small>Der Betrag wird in der Vermögensrechnung monatlich von diesem Konto abgezogen.</small></label>` : ''}
     <label class="f"><span>Prognose aus Protokoll</span><select data-ed="verteilung"><option value="">automatisch</option><option value="laufend"${p.verteilung === 'laufend' ? ' selected' : ''}>laufend hochrechnen (z. B. Tanken)</option><option value="einmalig"${p.verteilung === 'einmalig' ? ' selected' : ''}>einmalig fällig (z. B. Versicherung)</option></select><small>Nur für Positionen, die über ein Protokoll erfasst werden.</small></label></div>
     <div class="card" style="background:var(--bg)"><h2>Ab einem Jahr für alle Folgejahre</h2>
       <div class="row2"><label class="f"><span>Ab Jahr</span><select data-ed="ab">${jahre.map(y => `<option${y === start ? ' selected' : ''}>${y}</option>`).join('')}</select></label>
       <label class="f"><span>Wert ${edEinh()}</span><input data-ed="startwert" inputmode="decimal" placeholder="Wert im Startjahr"><small data-ed-anders="start"></small></label>
-      <label class="f"><span>Danach</span><select data-ed="art"><option value="konstant">gleich bleibend</option><option value="inflation">mit Inflation</option><option value="prozent">um % pro Jahr</option></select></label>
-      <label class="f"><span>% pro Jahr (nur bei „um %“)</span><input data-ed="prozent" inputmode="decimal" placeholder="z. B. 6,5"></label>
+      <label class="f"><span>Danach</span><select data-ed="art"><option value="konstant">gleich bleibend</option><option value="inflation">mit Inflation</option><option value="prozent">um % pro Jahr</option><option value="inflationPlus">Inflation ± %-Punkte</option></select></label>
+      <label class="f"><span>% pro Jahr bzw. ± zur Inflation</span><input data-ed="prozent" inputmode="decimal" placeholder="z. B. 6,5 oder -0,5"><small>Bei „Inflation ±“: z. B. 1 für Inflation + 1 %, -0,5 für Inflation − 0,5 %.</small></label>
       <label class="f"><span>Bis Jahr</span><select data-ed="bis">${bisListe.map(y => `<option${y === bis ? ' selected' : ''}>${y}</option>`).join('')}</select></label></div>
       <button class="b" data-aktion="ed-fortschreiben">Anwenden</button></div>
     <div class="scroll"><table><tr><th class="l">Jahr</th><th>Wert ${edEinh()}</th><th class="l">Umgerechnet</th>${mitText ? '<th class="l">Text im Excel</th>' : ''}</tr>
@@ -266,7 +270,7 @@ function editorFortschreiben() {
   const p = Kern.position(d, editorId); const q = s => $('dialog-inhalt').querySelector(`[data-ed="${s}"]`);
   const v = edAus(q('startwert').value); if (v == null || Number.isNaN(v)) return toast('Bitte einen Startwert eingeben.');
   const art = q('art').value, pr = betrag(q('prozent').value);
-  if (art === 'prozent' && (pr == null || isNaN(pr))) return toast('Bitte % pro Jahr eingeben.');
+  if ((art === 'prozent' || art === 'inflationPlus') && (pr == null || isNaN(pr))) return toast(art === 'prozent' ? 'Bitte % pro Jahr eingeben.' : 'Bitte die Abweichung zur Inflation in %-Punkten eingeben.');
   const ab = +q('ab').value, bis = +q('bis').value; if (bis < ab) return toast('„Bis Jahr“ liegt vor „Ab Jahr“.');
   Kern.fortschreiben(d, p, ab, v, art, (pr || 0) / 100, bis);
   editor(editorId); toast(`Werte ${ab} bis ${bis} gesetzt (noch nicht gespeichert)`);
@@ -528,10 +532,10 @@ function renderWechsel() {
     const liste = ui.nurMarkiert ? pv.filter(x => x.markiert) : pv;
     planung = `<div class="leiste">${jahrWahl('planung', py, kandidaten)}${seg('nurMarkiert', [['false', 'Alle'], ['true', 'Nur markierte (' + markiert + ')']], ui.nurMarkiert)}${seg('einheit', [['monat', 'pro Monat'], ['jahr', 'pro Jahr']], ui.einheit)}</div>
       <p class="klein">Werte ${einh()}. Basis ist das ${pv[0] && pv[0].basisArt === 'ist' ? 'Ist' : 'Plan'} ${py - 1}. Markiert: Plan weicht um mehr als ${Math.round(d.einstellungen.schwelleProzent * 100)} % und mehr als ${eur(d.einstellungen.schwelleBetrag)} von der Basis ab. ${jahrStatus(py)}</p>
-      <div class="scroll"><table><tr><th class="l">Position</th><th>Basis ${py - 1}</th><th>+ Inflation</th><th>Plan ${py}</th><th></th></tr>
-      ${d.gruppen.map(g => { const l = liste.filter(x => x.gruppe === g.id); return l.length ? `<tr class="gr"><td class="l" colspan="5">${esc(g.name)}</td></tr>` + l.map(x => `<tr${x.markiert ? ' class="mark"' : ''}><td class="l">${esc(x.name)}${x.grund ? `<span class="q">${esc(x.grund)}</span>` : ''}</td><td>${eur(anz(x.basis))}</td><td>${eur(anz(x.vorschlag))}</td>
+      <div class="scroll"><table class="fix1"><tr><th class="l">Position</th><th>Basis ${py - 1}</th><th>+ Inflation</th><th>Plan ${py}</th><th></th></tr>
+      ${d.gruppen.map(g => { const l = liste.filter(x => x.gruppe === g.id); return l.length ? `<tr class="gr"><td class="l">${esc(g.name)}</td><td colspan="4"></td></tr>` + l.map(x => `<tr${x.markiert ? ' class="mark"' : ''}><td class="l">${esc(x.name)}${x.grund ? `<span class="q">${esc(x.grund)}</span>` : ''}</td><td>${eur(anz(x.basis))}</td><td>${eur(anz(x.vorschlag))}</td>
         <td><input data-pl="plan" data-id="${x.id}" inputmode="decimal" value="${eingabeWert(x.plan)}"></td>
-        <td>${x.vorschlag != null ? `<button class="b sec" style="padding:4px 8px;font-size:13px" data-aktion="pl-vorschlag" data-id="${x.id}" data-wert="${x.vorschlag}">übernehmen</button>` : ''}</td></tr>`).join('') : ''; }).join('')}
+        <td>${x.vorschlag != null ? `<button class="b sec" style="padding:4px 8px;font-size:13px" data-aktion="pl-vorschlag" data-id="${x.id}" data-wert="${x.vorschlag}" title="Wert aus „+ Inflation“ als Plan übernehmen">← übernehmen</button>` : ''}</td></tr>`).join('') : ''; }).join('')}
       </table></div>
       <div class="btns" style="margin-top:12px"><button class="b" data-aktion="festschreiben">Plan ${py} festschreiben</button><button class="b sec" data-aktion="neue-position">+ Position</button><button class="b sec" data-aktion="view-plan-jahr" data-jahr="${py}">Alle Jahre der Positionen bearbeiten</button></div>
       <p class="klein">„übernehmen“ setzt nur das Jahr ${py}. Für die Folgejahre nutzt du die Position im Jahresplan („ab Jahr …“).</p>`;
@@ -793,6 +797,8 @@ document.addEventListener('click', ev => {
       } else if (!confirm(`„${p.name}“ endgültig löschen?`)) return;
       Kern.positionLoeschen(d, editorId); editorSicherung = null; dialogZu(); geaendert();
     },
+    'notiz': () => { const id = t.dataset.id; if (notizOffen.has(id)) notizOffen.delete(id); else notizOffen.add(id); render(); },
+    'ed-schieben': () => { if (Kern.positionVerschieben(d, editorId, +t.dataset.wert)) editor(editorId); },
     'ed-ausblenden': () => { const p = Kern.position(d, editorId); if (!p) return; const ab = Kern.erstesOffenesJahr(d); if (!confirm(`„${p.name}“ ab ${ab} ausblenden? Planwerte ab ${ab} werden geleert, abgeschlossene Jahre behalten die Position.`)) return; Kern.positionAusblenden(d, editorId); editor(editorId); },
     'ed-einblenden': () => { Kern.positionEinblenden(d, editorId); editor(editorId); },
     'neue-position': neuePosition,
