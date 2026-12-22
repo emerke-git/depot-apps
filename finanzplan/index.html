@@ -95,7 +95,9 @@ header { display: flex; align-items: center; justify-content: space-between; }
 header button { background: none; border: 0; color: var(--ink2); cursor: pointer; padding: 6px; }
 header button svg { width: 22px; height: 22px; display: block; }
 .dot.gruen, .amp.gruen { background: var(--good); } .dot.gelb, .amp.gelb { background: var(--warn); } .dot.rot, .amp.rot { background: var(--bad); } .amp.grau { background: var(--line); }
-.band { display: grid; grid-template-columns: repeat(10, 1fr); gap: 4px; }
+.band { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 4px; }
+@media (max-width: 600px) { .band { grid-template-columns: repeat(5, minmax(0, 1fr)); } .band div { font-size: 12px; } }
+.band div { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .band div { border-radius: 6px; padding: 5px 2px; text-align: center; font-size: 11px; color: #fff; font-variant-numeric: tabular-nums; line-height: 1.25; }
 .band div.grau { color: var(--ink2); }
 .band div b { display: block; font-size: 12px; }
