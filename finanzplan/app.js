@@ -153,7 +153,7 @@ function renderUebersicht() {
   <div class="card"><h2>Ampel für 20 Jahre ab ${band[0].jahr}</h2>
     <div class="band">${band.map(b => `<div class="amp ${b.ampel}" title="${b.jahr}"><b>${String(b.jahr).slice(2)}</b>${b.uebrigMonat == null ? '–' : z(nf0.format(Math.round(b.uebrigMonat)))}</div>`).join('')}</div>
     <p class="klein">Überschuss pro Monat nach Plan. Rot: Verlust, gelb: unter ${eur(d.einstellungen.ampelGelb)}, grün: ab ${eur(d.einstellungen.ampelGelb)}. Grau: keine Planwerte. Ein negativer Überschuss ist nur eine Warnung: eine Tagesgeld-Entnahme planst du selbst als Einnahme.</p></div>
-  ${schritte.length ? `<div class="card"><h2>Nächste Schritte</h2><ul class="liste">${schritte.map(t => '<li>' + esc(t) + '</li>').join('')}</ul><div class="btns" style="margin-top:10px"><button class="b" data-aktion="view" data-v="wechsel">Zum Jahreswechsel</button></div></div>` : ''}
+  ${schritte.length ? `<div class="card"><h2>Nächste Schritte</h2><ul class="liste">${schritte.map(t => '<li>' + esc(t) + '</li>').join('')}</ul><div class="btns" style="margin-top:10px"><button class="b" data-aktion="view" data-v="wechsel">Zum Jahresabschluss</button></div></div>` : ''}
   <div class="card"><h2>Jahre</h2><div class="scroll"><table><tr><th class="l">Jahr</th><th>Überschuss/Monat</th><th class="l">Stand</th></tr>
     ${jahre.map(j => { const x = Kern.jahresSumme(d, j, d.jahre[j] && d.jahre[j].ist ? 'ist' : 'plan'); return `<tr class="klick" data-aktion="plan-jahr" data-jahr="${j}"><td class="l">${j}</td><td>${eur(x.uebrigMonat)}</td><td class="l">${jahrStatus(j)}${d.jahre[j] && d.jahre[j].ist ? ' <span class="klein">Ist</span>' : ''}</td></tr>`; }).join('')}
   </table></div>${la ? `<p class="klein">Zuletzt abgeschlossen: ${la}</p>` : ''}</div>
@@ -192,7 +192,7 @@ function renderPlan() {
     };
     const sum = (gid) => { const a = mitIst ? Kern.jahresSumme(d, y, 'planStand') : Kern.jahresSumme(d, y, 'plan'); const b = mitIst ? Kern.jahresSumme(d, y, 'ist') : vj ? Kern.jahresSumme(d, vj, d.jahre[vj] && d.jahre[vj].ist ? 'ist' : 'plan') : null; return gid ? [a.gruppen[gid], b && b.gruppen[gid]] : [a.uebrigMonat * 12, b && b.uebrigMonat * 12]; };
     const delta = (a, b) => a == null || b == null ? null : mitIst ? b - a : a - b;
-    // gleiche Schwellen wie bei „Neues Jahr planen“: Betrag und Prozent müssen beide überschritten sein
+    // gleiche Schwellen wie bei „Folgejahr vorbereiten“: Betrag und Prozent müssen beide überschritten sein
     const E = d.einstellungen, auffaellig = (a, b) => { const x = mitIst ? (b || 0) - (a || 0) : (a || 0) - (b || 0), basis = (mitIst ? a : b) || 0; return Math.abs(x) > E.schwelleBetrag && Math.abs(x) > Math.abs(basis) * E.schwelleProzent; };
     tabelle = `<div class="card"><div class="scroll"><table><tr><th class="l">Position</th><th>${sp[0]}</th><th>${sp[1]}</th><th>${sp[2]}</th></tr>
       ${d.gruppen.map(g => `<tr class="gr"><td class="l" colspan="4">${esc(g.name)}${g.richtung === 'ein' && !/einnahm/i.test(g.name) ? ' <span class="klein">Einnahmen</span>' : ''}</td></tr>` +
@@ -541,15 +541,15 @@ function renderWechsel() {
         <td>${x.vorschlag != null ? `<button class="b sec" style="padding:4px 8px;font-size:13px" data-aktion="pl-vorschlag" data-id="${x.id}" data-wert="${x.vorschlag}" title="Wert aus „+ Inflation“ als Plan übernehmen">← übernehmen</button>` : ''}</td></tr>`).join('') : ''; }).join('')}
       </table></div>
       <div class="btns" style="margin-top:12px"><button class="b" data-aktion="festschreiben">Plan ${py} festschreiben</button><button class="b sec" data-aktion="neue-position">+ Position</button><button class="b sec" data-aktion="view-plan-jahr" data-jahr="${py}">Alle Jahre der Positionen bearbeiten</button></div>
-      <p class="klein">„übernehmen“ setzt nur das Jahr ${py}. Für die Folgejahre nutzt du die Position im Jahresplan („ab Jahr …“).</p>`;
+      <p class="klein">„übernehmen“ setzt nur das Jahr ${py}. Für die Folgejahre nutzt du die Position in der Planung („ab Jahr …“).</p>`;
   }
   // Zwei Unterseiten: Abschluss (Cashflow, Vermögen, Rentenpunkte, Knopf am Ende) und Planung
   if (!ui.wechselTeil) ui.wechselTeil = y && !zu ? 'abschluss' : 'planen';
-  const teil = `<div class="leiste" style="margin:0 0 10px">${seg('wechselTeil', [['abschluss', 'Jahr abschließen'], ['planen', 'Neues Jahr planen']], ui.wechselTeil)}</div>`;
+  const teil = `<div class="leiste" style="margin:0 0 10px">${seg('wechselTeil', [['abschluss', 'Jahr abschließen'], ['planen', 'Folgejahr vorbereiten']], ui.wechselTeil)}</div>`;
   $('v-wechsel').innerHTML = teil + (ui.wechselTeil === 'abschluss'
     ? `<div class="card"><div class="leiste"><h2 style="margin:0">Cashflow ${y || ''}</h2>${y ? jahrWahl('abschluss', y, abschlussJahre()) : ''}</div>${abschluss}</div>
     ${y ? vermoegenAbschlussHtml(y) : ''}${knoepfe}`
-    : `<div class="card"><h2>Neues Jahr planen</h2>${planung}</div>`);
+    : `<div class="card"><h2>Folgejahr vorbereiten</h2>${planung}</div>`);
 }
 function abschliessen() {
   const y = ui.abschlussJahr, vs = Kern.abschlussVorschlag(d, y), ent = entwurf(y);
@@ -613,7 +613,7 @@ function renderEinst() {
       <button class="b" data-aktion="report">Excel-Report erzeugen</button><p class="klein">Übersicht, Plan-Ist, Protokolle und alle Planjahre. Bei einem offenen Jahr ist das Ist ein Vorschlag aus Protokollen und Plan.</p></div>
     <div class="card"><h2>Regeln</h2>
       <div class="row2"><label class="f"><span>Ampel gelb unter (€ pro Monat)</span><input data-param="ampelGelb" inputmode="decimal" value="${e.ampelGelb}"></label>
-      <label class="f"><span>Planjahre bis</span><input data-param="bis" inputmode="numeric" value="${e.jahre.bis || ''}"><small>Neue Jahre bleiben leer, bis du sie im Jahresplan füllst.</small></label>
+      <label class="f"><span>Planjahre bis</span><input data-param="bis" inputmode="numeric" value="${e.jahre.bis || ''}"><small>Neue Jahre bleiben leer, bis du sie in der Planung füllst.</small></label>
       <label class="f"><span>Markieren ab Abweichung %</span><input data-param="schwelleProzent" inputmode="decimal" value="${String(Kern.r2(e.schwelleProzent * 100)).replace('.', ',')}"></label>
       <label class="f"><span>und ab Abweichung € pro Jahr</span><input data-param="schwelleBetrag" inputmode="decimal" value="${e.schwelleBetrag}"></label></div>
       <label class="f"><span>Inflation, % pro Jahr (Standard)</span><input data-param="inflationStandard" inputmode="decimal" value="${pct(Kern.istZahl(e.inflationStandard) ? e.inflationStandard : 0.02)}"><small>Gilt für alle Jahre ohne eigenen Wert.</small></label>
