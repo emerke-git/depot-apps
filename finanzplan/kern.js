@@ -538,7 +538,9 @@
     const summe = vor * (1 - abschlag);
     const renteMonat = istZahl(rp.rentenwert) ? r2(summe * rp.rentenwert) : null;
     let faktor = null;
-    if (istZahl(heute) && istZahl(pr.zieljahr)) { faktor = 1; for (let y = heute + 1; y <= pr.zieljahr + 1; y++) faktor *= 1 + inflation(d, y); }
+    // Dynamisierung des Rentenwerts: pr.dynamik = { art: 'inflation' | 'prozent' | 'inflationPlus', prozent } (Standard: Inflation)
+    const dy = rp.prognose.dynamik || {}, dp = istZahl(dy.prozent) ? dy.prozent : 0;
+    if (istZahl(heute) && istZahl(pr.zieljahr)) { faktor = 1; for (let y = heute + 1; y <= pr.zieljahr + 1; y++) faktor *= 1 + (dy.art === 'prozent' ? dp : dy.art === 'inflationPlus' ? inflation(d, y) + dp : inflation(d, y)); }
     return { zieljahr: pr.zieljahr, abschlagMonate: pr.abschlagMonate || 0, auskunft: pr.auskunft, gekauft, weitere: p4(weitere), vorAbschlag: p4(vor), abschlag, summe: p4(summe), renteMonat, renteNominal: renteMonat != null && faktor != null ? r2(renteMonat * faktor) : null, faktor };
   }
   // Laufende Prognose der Kontostände zum 31.12. (monatlicher Check, wie die „Dezember Prognose“ im Excel)
