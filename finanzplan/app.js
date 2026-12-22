@@ -712,19 +712,24 @@ function renderPrognose() {
   const plan = Kern.jahresSumme(d, y, jd.planStand ? 'planStand' : 'plan');
   const lp = Kern.letztePrognose(d, y);
   const artText = { plan: '', laufend: 'hochgerechnet', einmalig: 'Ist bisher, mindestens Plan' };
-  $('v-prognose').innerHTML = `<div class="leiste" style="margin:0 0 10px">${jahrWahl('prog', y, jahre)}</div>${vermoegenPrognoseHtml(y)}
+  if (!ui.progTeil || (ui.progTeil === 'vermoegen' && !d.vermoegen.konten.length)) ui.progTeil = d.vermoegen.konten.length ? 'vermoegen' : 'cashflow';
+  const teile = [['cashflow', 'Cashflow'], ['verlauf', 'Verlauf']]; if (d.vermoegen.konten.length) teile.unshift(['vermoegen', 'Vermögen']);
+  const kopf = `<div class="leiste" style="margin:0 0 10px">${jahrWahl('prog', y, jahre)}<button class="b" data-aktion="prog-speichern" title="Stand vom ${datum(stichtag)} speichern">Stand speichern</button></div>
+    <div class="leiste" style="margin:0 0 10px">${seg('progTeil', teile, ui.progTeil)}</div>`;
+  if (ui.progTeil === 'vermoegen') { $('v-prognose').innerHTML = kopf + vermoegenPrognoseHtml(y); return; }
+  if (ui.progTeil === 'verlauf') { $('v-prognose').innerHTML = kopf + `<div class="card"><h2>Verlauf ${y}</h2>${verlauf(y)}</div>`; return; }
+  $('v-prognose').innerHTML = kopf + `
     <div class="card"><div class="leiste"><h2 style="margin:0">Cashflow ${y}</h2>${seg('einheit', [['monat', 'Monat'], ['jahr', 'Jahr']], ui.einheit)}</div>
     <div class="tiles" style="margin-top:12px"><div class="tile"><div class="v">${eur(s.uebrigMonat)}</div><div class="l">Überschuss pro Monat, Prognose</div></div>
     <div class="tile"><div class="v">${eur(plan.uebrigMonat)}</div><div class="l">${jd.planStand ? 'Plan 1.1.' : 'Plan'}</div></div>
     <div class="tile"><div class="v">${lp ? eur(lp.uebrigMonat) : '–'}</div><div class="l">${lp ? 'Stand vom ' + datum(lp.datum) : 'noch kein Stand gespeichert'}</div></div></div>
     <p class="klein">Stichtag ${datum(stichtag)}. Protokollierte Positionen werden aus den Einträgen hochgerechnet, alle anderen folgen dem Plan, bis du einen eigenen Wert einträgst. Eigene Werte gelten bis zum Jahresende.</p>
-    <div class="btns"><button class="b" data-aktion="prog-speichern">Stand ${datum(stichtag)} speichern</button></div></div>
+    </div>
     <div class="card"><div class="scroll"><table><tr><th class="l">Position</th><th>Plan</th><th>Ist bisher</th><th>Prognose ${einh()}</th><th>Abw.</th></tr>
     ${d.gruppen.map(g => `<tr class="gr"><td class="l" colspan="5">${esc(g.name)}</td></tr>` + l.filter(x => x.gruppe === g.id).map(x => `<tr${x.manuell != null ? ' class="mark"' : ''}><td class="l">${esc(x.name)}<span class="q">${x.manuell != null ? 'eigener Wert · rechnerisch ' + eur(anz(x.rechnerisch)) : artText[x.art]}</span></td><td>${eur(anz(x.plan))}</td><td>${x.ist == null ? '' : eur(anz(x.ist))}</td>
       <td><input data-prog="${x.id}" inputmode="decimal" value="${eingabeWert(x.wert)}"></td><td>${eur(anz(x.wert != null && x.plan != null ? x.wert - x.plan : null))}</td></tr>`).join('') +
       `<tr class="sum"><td class="l">Summe</td><td>${eur(anz(plan.gruppen[g.id]))}</td><td></td><td>${eur(anz(s.gruppen[g.id] || 0))}</td><td>${eur(anz((s.gruppen[g.id] || 0) - (plan.gruppen[g.id] || 0)))}</td></tr>`).join('')}
-    </table></div><p class="klein">Feld leeren = wieder rechnerischer Wert. Markierte Zeilen haben einen eigenen Wert.</p></div>
-    <div class="card"><h2>Verlauf ${y}</h2>${verlauf(y)}</div>`;
+    </table></div><p class="klein">Feld leeren = wieder rechnerischer Wert. Markierte Zeilen haben einen eigenen Wert.</p></div>`;
 }
 // Rechner: aktueller Stand → erwarteter Stand zum 31.12.
 let rech = null;
@@ -753,7 +758,7 @@ function vermoegenPrognoseHtml(y) {
   const zeilen = vp.konten.map(k => { const v = k.prognose != null ? k.prognose : k.plan; sp += k.plan || 0; sv += v || 0;
     return `<tr${k.prognose != null ? ' class="mark"' : ''}><td class="l">${esc(k.name)}<button class="info" data-aktion="vp-rechner" data-id="${k.id}" aria-label="Rechner" title="Rechner">🧮</button></td><td>${eur(k.plan)}</td><td><input data-vp="${k.id}" inputmode="decimal" placeholder="${k.plan != null ? zahlText(k.plan) : ''}" value="${k.prognose != null ? zahlText(k.prognose) : ''}"></td><td>${k.prognose != null && k.plan != null ? eur(k.prognose - k.plan) : ''}</td></tr>`; }).join('');
   return `<div class="card"><h2>Vermögen zum 31.12.${y} (Prognose)</h2>
-    <p class="klein">Dein erwarteter Kontostand am Jahresende, zum Beispiel beim monatlichen Check. Leer = Rechnung. ${vp.datum ? 'Zuletzt geändert am ' + datum(vp.datum) + '. ' : ''}Beim Jahresabschluss sind diese Werte als Ist vorbelegt. „Stand speichern“ unter Cashflow nimmt die Summe in den Verlauf auf.</p>
+    <p class="klein">Dein erwarteter Kontostand am Jahresende, zum Beispiel beim monatlichen Check. Leer = Rechnung. ${vp.datum ? 'Zuletzt geändert am ' + datum(vp.datum) + '. ' : ''}Beim Jahresabschluss sind diese Werte als Ist vorbelegt. „Stand speichern“ oben nimmt Cashflow und Vermögen in den Verlauf auf.</p>
     <div class="scroll"><table class="fix1"><tr><th class="l">Konto</th><th>Rechnung</th><th>Prognose</th><th>Abw.</th></tr>${zeilen}
     <tr class="sum"><td class="l">Summe</td><td>${eur(sp)}</td><td>${eur(sv)}</td><td>${eur(sv - sp)}</td></tr></table></div></div>`;
 }
@@ -826,7 +831,7 @@ document.addEventListener('click', ev => {
     'erf-speichern': erfSpeichern, 'erf-neu': () => { erf = ERF_LEER(); render(); },
     'erf-bearbeiten': () => { const art = t.dataset.art || ui.erfArt, e = d.protokolle[art].find(x => x.id === t.dataset.id); if (!e) return; if (Kern.jahrGesperrt(d, e.jahr)) return toast('Das Jahr ' + e.jahr + ' ist abgeschlossen und kann nicht mehr geändert werden.'); if (t.dataset.art) { ui.erfArt = art; ui.view = 'erfassen'; } erf = Object.assign(ERF_LEER(), { id: e.id, datum: e.datum || heute(), kat: ui.erfArt === 'auto' ? e.art : e.kostenart, unterart: e.unterart || null, reise: e.reise || '', status: e.status || 'bezahlt', betrag: String(Math.abs(e.betrag)).replace('.', ','), liter: e.liter ? String(e.liter).replace('.', ',') : '', notiz: e.notiz || '', ausgabe: e.ausgabe || '', erstattung: e.betrag < 0 }); render(); window.scrollTo(0, 0); },
     'erf-loeschen': () => { if (confirm('Eintrag löschen?')) { try { Kern.eintragLoeschen(d, ui.erfArt, erf.id); erf = ERF_LEER(); geaendert(); toast('Gelöscht'); } catch (err) { toast(err.message); } } },
-    'prog-speichern': () => { try { const y = ui.progJahr, a = aktJahr(); const st = Kern.prognoseStandSpeichern(d, y, y === a ? heute() : y < a ? y + '-12-31' : y + '-01-01'); geaendert(); toast('Stand gespeichert: ' + nf0.format(Math.round(st.uebrigMonat)) + ' € pro Monat'); } catch (e) { toast(e.message); } },
+    'prog-speichern': () => { try { const y = ui.progJahr, a = aktJahr(); const st = Kern.prognoseStandSpeichern(d, y, y === a ? heute() : y < a ? y + '-12-31' : y + '-01-01'); geaendert(); toast('Stand gespeichert: ' + nf0.format(Math.round(st.uebrigMonat)) + ' € pro Monat' + (st.vermoegen ? ', Vermögen ' + nf0.format(Math.round(st.vermoegen.summe)) + ' €' : '')); } catch (e) { toast(e.message); } },
     'pflege-export': pflegeExport, 'pflege-import': pflegeImport,
     'pflege-uebernehmen': () => { d = Kern.normalisieren(bereit); bereit = null; dialogZu(); geaendert(); toast('Änderungen übernommen'); },
     'editor': () => editorStart(t.dataset.id), 'ed-fortschreiben': editorFortschreiben,
