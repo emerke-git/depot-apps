@@ -35,8 +35,8 @@
       .forEach((t, i) => { const r = info.addRow([t]); if (i === 0) r.font = { bold: true, size: 14 }; });
 
     const jahre = Kern.jahresListe(d);
-    const plan = wb.addWorksheet('Plan', { views: [{ state: 'frozen', xSplit: 3, ySplit: 1 }] });
-    plan.columns = [{ width: 8 }, { width: 26 }, { width: 40 }, { width: 8 }, { width: 28 }].concat(jahre.map(() => ({ width: 11 })));
+    const plan = wb.addWorksheet('Plan', { views: [{ state: 'frozen', ySplit: 1 }] });   // nur Kopfzeile: breite fixierte Spalten blockieren das Scrollen in Excel am iPhone
+    plan.columns = [{ width: 5 }, { width: 16 }, { width: 34 }, { width: 8 }, { width: 28 }].concat(jahre.map(() => ({ width: 11 })));
     kopf(plan, ['ID', 'Gruppe', 'Position', 'Einheit', 'Notiz'].concat(jahre));
     d.gruppen.forEach(g => Kern.positionenVon(d, g.id).forEach(p => {
       const monat = g.basis !== 'jahr';
@@ -47,8 +47,8 @@
 
     // Vermögen: Planstand je Konto zum 31.12.
     const vj = Kern.vermoegenJahre(d);
-    const vm = wb.addWorksheet('Vermögen', { views: [{ state: 'frozen', xSplit: 2, ySplit: 1 }] });
-    vm.columns = [{ width: 8 }, { width: 36 }, { width: 10 }, { width: 10 }, { width: 28 }].concat(vj.map(() => ({ width: 12 })));
+    const vm = wb.addWorksheet('Vermögen', { views: [{ state: 'frozen', ySplit: 1 }] });
+    vm.columns = [{ width: 5 }, { width: 28 }, { width: 10 }, { width: 10 }, { width: 28 }].concat(vj.map(() => ({ width: 12 })));
     kopf(vm, ['ID', 'Konto', 'Depotwert', 'Rendite %', 'Notiz'].concat(vj));
     d.vermoegen.konten.forEach(k => {
       const r = vm.addRow([k.id, k.name, k.depotwert ? 'ja' : 'nein', Kern.istZahl(k.rendite) ? Math.round(k.rendite * 1e8) / 1e6 : null, k.notiz || ''].concat(vj.map(y => Kern.wert(k, y))));

@@ -37,7 +37,7 @@
     const ue2 = wb.addWorksheet('Übersicht');   // zuerst anlegen, damit sie das erste Blatt ist
     // ---------- Plan-Ist ----------
     const pi = wb.addWorksheet('Plan-Ist', { views: [{ state: 'frozen', ySplit: 3, xSplit: 1 }] });
-    pi.columns = [{ width: 44 }, { width: 14 }, { width: 14 }, { width: 14 }, { width: 14 }, { width: 10 }, { width: 14 }, { width: 14 }, { width: 14 }, { width: 40 }];
+    pi.columns = [{ width: 30 }, { width: 14 }, { width: 14 }, { width: 14 }, { width: 14 }, { width: 10 }, { width: 14 }, { width: 14 }, { width: 14 }, { width: 40 }];
     const lp = Kern.letztePrognose(d, jahr);
     pi.addRow(['Plan-Ist ' + jahr + ' (' + status + ')' + (hatIst ? '' : ', Ist als Vorschlag aus Protokollen und Plan')]).font = { bold: true, size: 14 };
     pi.addRow(['Jahreswerte in Euro. Ausgaben positiv, Erstattungen negativ.']).font = { italic: true, color: { argb: 'FF666666' } };
@@ -136,7 +136,7 @@
     const stände = (j.prognosen || []);
     if (stände.length) {
       const pv = wb.addWorksheet('Prognoseverlauf', { views: [{ state: 'frozen', ySplit: 1, xSplit: 2 }] });
-      pv.columns = [{ width: 44 }, { width: 13 }].concat(stände.map(() => ({ width: 12 })));
+      pv.columns = [{ width: 30 }, { width: 13 }].concat(stände.map(() => ({ width: 12 })));
       kopfzeile(pv, ['Position (Jahreswerte)', 'Plan 1.1.'].concat(stände.map(s => s.datum.slice(8, 10) + '.' + s.datum.slice(5, 7) + '.')));
       d.gruppen.forEach(g => {
         const gr = pv.addRow([g.name]); gr.font = { bold: true }; for (let c = 1; c <= stände.length + 2; c++) gr.getCell(c).fill = GRUPPE;
@@ -149,7 +149,7 @@
     // ---------- Planjahre ----------
     const jahre = Kern.jahresListe(d);
     const pj = wb.addWorksheet('Planjahre', { views: [{ state: 'frozen', ySplit: 2, xSplit: 1 }] });
-    pj.columns = [{ width: 44 }].concat(jahre.map(() => ({ width: 11 })));
+    pj.columns = [{ width: 30 }].concat(jahre.map(() => ({ width: 11 })));
     pj.addRow(['Plan pro Monat (Stand ' + new Date().toISOString().slice(0, 10) + '), Ausgaben positiv']).font = { bold: true };
     kopfzeile(pj, ['Position'].concat(jahre));
     const gz = {};
@@ -179,7 +179,7 @@
     const ws = wb.addWorksheet('Vermögen', { views: [{ state: 'frozen', ySplit: 2, xSplit: 1 }] });
     const j = d.jahre[jahr] || {}, istDa = !!j.vermoegen;
     const jahre = Kern.vermoegenJahre(d).filter(y => y >= jahr && V.konten.some(k => Kern.kontoStand(d, k, y) != null));
-    ws.columns = [{ width: 40 }, { width: 14 }, { width: 14 }, { width: 14 }].concat(jahre.slice(1).map(() => ({ width: 13 })));
+    ws.columns = [{ width: 28 }, { width: 14 }, { width: 14 }, { width: 14 }].concat(jahre.slice(1).map(() => ({ width: 13 })));
     ws.addRow([`Vermögen zum 31.12.${jahr}${istDa ? '' : ' (noch nicht abgeschlossen: Ist = Plan)'}`]).font = { bold: true, size: 13 };
     kopfzeile(ws, ['Konto', 'Plan', 'Ist', 'Abweichung'].concat(jahre.slice(1).map(y => 'Plan ' + y)));
     const von = ws.rowCount + 1;
