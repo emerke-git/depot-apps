@@ -711,7 +711,8 @@ function renderPrognose() {
   const plan = Kern.jahresSumme(d, y, jd.planStand ? 'planStand' : 'plan');
   const lp = Kern.letztePrognose(d, y);
   const artText = { plan: '', laufend: 'hochgerechnet', einmalig: 'Ist bisher, mindestens Plan' };
-  $('v-prognose').innerHTML = `<div class="card"><div class="leiste">${jahrWahl('prog', y, jahre)}${seg('einheit', [['monat', 'Monat'], ['jahr', 'Jahr']], ui.einheit)}</div>
+  $('v-prognose').innerHTML = `<div class="leiste" style="margin:0 0 10px">${jahrWahl('prog', y, jahre)}</div>${vermoegenPrognoseHtml(y)}
+    <div class="card"><div class="leiste"><h2 style="margin:0">Cashflow ${y}</h2>${seg('einheit', [['monat', 'Monat'], ['jahr', 'Jahr']], ui.einheit)}</div>
     <div class="tiles" style="margin-top:12px"><div class="tile"><div class="v">${eur(s.uebrigMonat)}</div><div class="l">Überschuss pro Monat, Prognose</div></div>
     <div class="tile"><div class="v">${eur(plan.uebrigMonat)}</div><div class="l">${jd.planStand ? 'Plan 1.1.' : 'Plan'}</div></div>
     <div class="tile"><div class="v">${lp ? eur(lp.uebrigMonat) : '–'}</div><div class="l">${lp ? 'Stand vom ' + datum(lp.datum) : 'noch kein Stand gespeichert'}</div></div></div>
@@ -722,7 +723,7 @@ function renderPrognose() {
       <td><input data-prog="${x.id}" inputmode="decimal" value="${eingabeWert(x.wert)}"></td><td>${eur(anz(x.wert != null && x.plan != null ? x.wert - x.plan : null))}</td></tr>`).join('') +
       `<tr class="sum"><td class="l">Summe</td><td>${eur(anz(plan.gruppen[g.id]))}</td><td></td><td>${eur(anz(s.gruppen[g.id] || 0))}</td><td>${eur(anz((s.gruppen[g.id] || 0) - (plan.gruppen[g.id] || 0)))}</td></tr>`).join('')}
     </table></div><p class="klein">Feld leeren = wieder rechnerischer Wert. Markierte Zeilen haben einen eigenen Wert.</p></div>
-    <div class="card"><h2>Verlauf ${y}</h2>${verlauf(y)}</div>${vermoegenPrognoseHtml(y)}`;
+    <div class="card"><h2>Verlauf ${y}</h2>${verlauf(y)}</div>`;
 }
 // Rechner: aktueller Stand → erwarteter Stand zum 31.12.
 let rech = null;
@@ -731,7 +732,7 @@ function rechnerZeigen() {
   const y = ui.progJahr, st = y === aktJahr() ? heute() : y + '-01-01', x = Kern.restjahrRechner(d, rech.id, y, st); if (!x) return;
   const e = Kern.restjahrErgebnis(x, rech.aktuell, rech.betrag, rech.aus), p = v => (v > 0 ? '+' : '') + eur(v);
   dialog(`<h2>Rechner: ${esc(x.konto)}</h2>
-    <p class="klein">Stand zum 31.12.${y}, gerechnet ab ${datum(st)} (noch ${String(Math.round(x.restZeit * 10) / 10).replace('.', ',')} Monate${x.restMonate ? ', ' + x.restMonate + ' weitere Monatsanfänge' : ''})${x.regel ? ` mit ${pct3(x.satz)} % pro Jahr` : ' (Konto ohne Regel: kein Zins, keine Sparrate)'}.</p>
+    <p class="klein">Stand zum 31.12.${y}, gerechnet ab ${datum(st)} (${x.monatlich ? 'Zins monatlich, laufender Monat voll: ' + x.restZeit + (x.restZeit === 1 ? ' Monat' : ' Monate') : 'noch ' + String(Math.round(x.restZeit * 10) / 10).replace('.', ',') + ' Monate'}${x.restMonate ? ', ' + x.restMonate + ' weitere Monatsanfänge' : ''})${x.regel ? ` mit ${pct3(x.satz)} % pro Jahr` : ' (Konto ohne Regel: kein Zins, keine Sparrate)'}.</p>
     <div class="row2"><label class="f"><span>Aktueller Wert</span><input data-rech="aktuell" inputmode="decimal" value="${rech.aktuell != null ? zahlText(rech.aktuell) : ''}" placeholder="z. B. 25000"></label>
     <label class="f"><span>Eigener Betrag ±</span><input data-rech="betrag" inputmode="decimal" value="${rech.betrag != null ? zahlText(rech.betrag) : ''}" placeholder="z. B. -2000"></label></div>
     <table><tr><td class="l">Aktueller Wert</td><td>${eur(rech.aktuell || 0)}</td></tr>
