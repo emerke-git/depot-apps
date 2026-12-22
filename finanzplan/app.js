@@ -575,23 +575,24 @@ function renderProtokolle() {
   const eintr = y ? Kern.eintraegeJahr(d, art, y).slice().sort((a, b) => String(a.datum || '').localeCompare(String(b.datum || ''))) : [];
   const ak = art === 'auto' && y ? Kern.autoKennzahlen(d, y) : null;
   const kat = e => art === 'auto' ? e.art : art === 'gesundheit' ? (e.kostenart + (e.unterart ? ' / ' + e.unterart : '')) : e.reise + (e.kostenart ? ' · ' + e.kostenart : '');
+  const zu = y && Kern.jahrGesperrt(d, y), dis = zu ? ' disabled' : '';
   $('v-protokolle').innerHTML = `<div class="card"><div class="leiste">${seg('protArt', Kern.PROTOKOLLE.map(a => [a, PROT[a]]), art)}${y ? jahrWahl('prot', y, jahre) : ''}</div>
-    <p class="klein" style="margin-bottom:0">Neue Einträge erfasst du unter „Erfassen“. Hier ordnest du Kategorien und einzelne Einträge den Planpositionen zu. Mit ✎ änderst oder löschst du einen Eintrag.</p></div>
+    <p class="klein" style="margin-bottom:0">Neue Einträge erfasst du unter „Erfassen“. Hier ordnest du Kategorien und einzelne Einträge den Planpositionen zu. Mit ✎ änderst oder löschst du einen Eintrag.</p>${zu ? `<p class="klein" style="margin:6px 0 0"><span class="tag">abgeschlossen</span> ${y} ist abgeschlossen. Einträge, Kilometerstand und Einzelzuordnung sind nur noch lesbar.</p>` : ''}</div>
     ${ak ? `<div class="card"><div class="tiles"><div class="tile"><div class="v">${eur(ak.summe)}</div><div class="l">Kosten ${y}</div></div><div class="tile"><div class="v">${eur(ak.proMonat)}</div><div class="l">pro Monat</div></div>
       <div class="tile"><div class="v">${ak.euroProKm == null ? '–' : z(nf2.format(ak.euroProKm) + ' €')}</div><div class="l">pro km${ak.km ? ' (' + nf0.format(ak.km) + ' km)' : ''}</div></div>
       <div class="tile"><div class="v">${ak.verbrauch == null ? '–' : z(nf2.format(ak.verbrauch))}</div><div class="l">l/100 km</div></div><div class="tile"><div class="v">${ak.euroProLiter == null ? '–' : z(nf2.format(ak.euroProLiter) + ' €')}</div><div class="l">pro Liter</div></div>
       <div class="tile"><div class="v">${ak.tankProMonat == null ? '–' : eur(ak.tankProMonat)}</div><div class="l">Tanken pro Monat (Ist${ak.monate < 12 ? ', ' + dez(ak.monate) + ' Monate' : ''})</div></div>
       <div class="tile"><div class="v">${ak.tankJahr == null ? '–' : eur(ak.tankJahr)}</div><div class="l">Tanken ${ak.monate < 12 ? 'hochgerechnet auf 12 Monate' : 'im Jahr'}</div></div></div>
       ${(() => { const k = d.protokolle.km[y] || {}, vor = d.protokolle.km[y - 1] || {}; return `<h3 style="margin:14px 0 4px;font-size:15px">Kilometerstand ${y}</h3><div class="row2">
-        <label class="f"><span>Stand am 1.1.</span><input data-km="start" inputmode="numeric" placeholder="${Kern.istZahl(vor.ende) ? nf0.format(vor.ende) : ''}" value="${Kern.istZahl(k.start) ? k.start : ''}"></label>
-        <label class="f"><span>Stand am 31.12. oder aktuell</span><input data-km="ende" inputmode="numeric" value="${Kern.istZahl(k.ende) ? k.ende : ''}"></label>
-        <label class="f"><span>davon fremd getankt, km</span><input data-km="fremd" inputmode="numeric" value="${k.fremd || ''}"><small>Fahrten, deren Sprit jemand anderes bezahlt hat. Zählt nicht für den Verbrauch.</small></label></div>`; })()}</div>` : ''}
+        <label class="f"><span>Stand am 1.1.</span><input data-km="start"${dis} inputmode="numeric" placeholder="${Kern.istZahl(vor.ende) ? nf0.format(vor.ende) : ''}" value="${Kern.istZahl(k.start) ? k.start : ''}"></label>
+        <label class="f"><span>Stand am 31.12. oder aktuell</span><input data-km="ende"${dis} inputmode="numeric" value="${Kern.istZahl(k.ende) ? k.ende : ''}"></label>
+        <label class="f"><span>davon fremd getankt, km</span><input data-km="fremd"${dis} inputmode="numeric" value="${k.fremd || ''}"><small>Fahrten, deren Sprit jemand anderes bezahlt hat. Zählt nicht für den Verbrauch.</small></label></div>`; })()}</div>` : ''}
     <div class="card"><h2>Zuordnung zur Planposition</h2><p class="klein">Bestimmt, welcher Planposition die Summen im Jahresabschluss zugerechnet werden.</p>
       <div class="scroll"><table><tr><th class="l">${art === 'urlaub' ? 'Reise' : 'Kategorie'}</th><th>Anzahl</th><th>Summe</th><th class="l">Planposition</th></tr>
       ${schl.map(x => `<tr><td class="l">${esc(x.schluessel)}${x.abweichend ? `<span class="q">${x.abweichend} Einträge einzeln anders zugeordnet</span>` : ''}</td><td>${x.anzahl}</td><td>${eur2(x.summe)}</td><td class="l">${positionsAuswahl('zu|' + art + '|' + x.schluessel, x.position, '– nicht zugeordnet –')}</td></tr>`).join('')}
       </table></div></div>
     <div class="card"><h2>Einträge ${y || ''} (${eintr.length})</h2><div class="scroll"><table><tr><th class="l">Datum</th><th class="l">${art === 'urlaub' ? 'Reise' : 'Kategorie'}</th><th>Betrag</th><th class="l">Kommentar</th><th class="l">Abweichende Position</th></tr>
-      ${eintr.map(e => `<tr><td class="l" style="white-space:nowrap"><button class="info" style="margin:0 4px 0 0;padding:2px 4px" data-aktion="erf-bearbeiten" data-art="${art}" data-id="${e.id}" title="Eintrag ändern">✎</button> ${e.datum ? datum(e.datum) : ''}${e.datumText && !/^\d/.test(e.datumText) ? `<span class="q">${esc(e.datumText)}</span>` : ''}</td><td class="l">${esc(kat(e))}</td><td>${eur2(e.betrag)}</td><td class="l klein">${esc(art === 'gesundheit' ? [e.ausgabe, e.notiz].filter(Boolean).join(' · ') : e.notiz)}</td><td class="l">${positionsAuswahl('ein|' + art + '|' + e.id, e.position, 'wie Zuordnung')}</td></tr>`).join('')}
+      ${eintr.map(e => `<tr><td class="l" style="white-space:nowrap">${zu ? '' : `<button class="info" style="margin:0 4px 0 0;padding:2px 4px" data-aktion="erf-bearbeiten" data-art="${art}" data-id="${e.id}" title="Eintrag ändern">✎</button> `}${e.datum ? datum(e.datum) : ''}${e.datumText && !/^\d/.test(e.datumText) ? `<span class="q">${esc(e.datumText)}</span>` : ''}</td><td class="l">${esc(kat(e))}</td><td>${eur2(e.betrag)}</td><td class="l klein">${esc(art === 'gesundheit' ? [e.ausgabe, e.notiz].filter(Boolean).join(' · ') : e.notiz)}</td><td class="l">${zu ? esc(e.position ? (Kern.position(d, e.position) || {}).name || '' : 'wie Zuordnung') : positionsAuswahl('ein|' + art + '|' + e.id, e.position, 'wie Zuordnung')}</td></tr>`).join('')}
     </table></div></div>`;
 }
 
@@ -818,8 +819,8 @@ document.addEventListener('click', ev => {
     'erf-chip': () => { erf[t.dataset.feld] = t.dataset.wert; if (t.dataset.feld === 'kat') erf.unterart = null; render(); },
     'erf-tag': () => { const x = new Date(); x.setDate(x.getDate() - +t.dataset.tage); erf.datum = new Date(x.getTime() - x.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); render(); },
     'erf-speichern': erfSpeichern, 'erf-neu': () => { erf = ERF_LEER(); render(); },
-    'erf-bearbeiten': () => { if (t.dataset.art) { ui.erfArt = t.dataset.art; ui.view = 'erfassen'; } const e = d.protokolle[ui.erfArt].find(x => x.id === t.dataset.id); if (!e) return; erf = Object.assign(ERF_LEER(), { id: e.id, datum: e.datum || heute(), kat: ui.erfArt === 'auto' ? e.art : e.kostenart, unterart: e.unterart || null, reise: e.reise || '', status: e.status || 'bezahlt', betrag: String(Math.abs(e.betrag)).replace('.', ','), liter: e.liter ? String(e.liter).replace('.', ',') : '', notiz: e.notiz || '', ausgabe: e.ausgabe || '', erstattung: e.betrag < 0 }); render(); window.scrollTo(0, 0); },
-    'erf-loeschen': () => { if (confirm('Eintrag löschen?')) { Kern.eintragLoeschen(d, ui.erfArt, erf.id); erf = ERF_LEER(); geaendert(); toast('Gelöscht'); } },
+    'erf-bearbeiten': () => { const art = t.dataset.art || ui.erfArt, e = d.protokolle[art].find(x => x.id === t.dataset.id); if (!e) return; if (Kern.jahrGesperrt(d, e.jahr)) return toast('Das Jahr ' + e.jahr + ' ist abgeschlossen und kann nicht mehr geändert werden.'); if (t.dataset.art) { ui.erfArt = art; ui.view = 'erfassen'; } erf = Object.assign(ERF_LEER(), { id: e.id, datum: e.datum || heute(), kat: ui.erfArt === 'auto' ? e.art : e.kostenart, unterart: e.unterart || null, reise: e.reise || '', status: e.status || 'bezahlt', betrag: String(Math.abs(e.betrag)).replace('.', ','), liter: e.liter ? String(e.liter).replace('.', ',') : '', notiz: e.notiz || '', ausgabe: e.ausgabe || '', erstattung: e.betrag < 0 }); render(); window.scrollTo(0, 0); },
+    'erf-loeschen': () => { if (confirm('Eintrag löschen?')) { try { Kern.eintragLoeschen(d, ui.erfArt, erf.id); erf = ERF_LEER(); geaendert(); toast('Gelöscht'); } catch (err) { toast(err.message); } } },
     'prog-speichern': () => { try { const y = ui.progJahr, a = aktJahr(); const st = Kern.prognoseStandSpeichern(d, y, y === a ? heute() : y < a ? y + '-12-31' : y + '-01-01'); geaendert(); toast('Stand gespeichert: ' + nf0.format(Math.round(st.uebrigMonat)) + ' € pro Monat'); } catch (e) { toast(e.message); } },
     'pflege-export': pflegeExport, 'pflege-import': pflegeImport,
     'pflege-uebernehmen': () => { d = Kern.normalisieren(bereit); bereit = null; dialogZu(); geaendert(); toast('Änderungen übernommen'); },
@@ -945,7 +946,7 @@ document.addEventListener('change', ev => {
   if (t.dataset.feld && t.dataset.feld.includes('|')) {
     const [, typ, art, k] = t.dataset.feld.match(/^([^|]+)\|([^|]+)\|(.*)$/) || [];
     if (typ === 'zu') { if (t.value) d.zuordnung[art][k] = t.value; else delete d.zuordnung[art][k]; }
-    else if (typ === 'ein') { const e = d.protokolle[art].find(x => x.id === k); if (e) { if (t.value) e.position = t.value; else delete e.position; } }
+    else if (typ === 'ein') { const e = d.protokolle[art].find(x => x.id === k); if (e && Kern.jahrGesperrt(d, e.jahr)) { toast('Das Jahr ist abgeschlossen.'); return render(); } if (e) { if (t.value) e.position = t.value; else delete e.position; } }
     return geaendert();
   }
   if (t.dataset.param) {
@@ -957,7 +958,7 @@ document.addEventListener('change', ev => {
     return geaendert();
   }
   if (t.dataset.km) {
-    const y = ui.protJahr, v = betrag(t.value); if (Number.isNaN(v)) return toast('Bitte eine Zahl eingeben.');
+    const y = ui.protJahr, v = betrag(t.value); if (Kern.jahrGesperrt(d, y)) { toast('Das Jahr ist abgeschlossen.'); return render(); } if (Number.isNaN(v)) return toast('Bitte eine Zahl eingeben.');
     const k = d.protokolle.km[y] = d.protokolle.km[y] || {};
     if (v == null) delete k[t.dataset.km]; else k[t.dataset.km] = Math.round(v);
     if (!Object.keys(k).length) delete d.protokolle.km[y];
