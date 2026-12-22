@@ -478,7 +478,9 @@
   // Buchungen kommen aus der Zerlegung der Jahresrechnung; mit Monat zählt nur, was nach dem Stichtag liegt.
   function restjahrRechner(d, kontoId, jahr, stichtag) {
     const k = konto(d, kontoId); if (!k) return null;
-    const m0 = Math.min(12, Math.floor(monateVergangen(stichtag))), r = 12 - m0;
+    // rest: genaue Restlaufzeit in Monaten ab dem Stichtag (für den aktuellen Wert);
+    // r: Monatsanfänge nach dem Stichtag (Sparraten, Entnahmen, Buchungen mit Monat). Der laufende Monat steckt schon im aktuellen Wert.
+    const mv = Math.min(12, Math.max(0, monateVergangen(stichtag))), rest = 12 - mv, m0 = Math.min(12, Math.floor(mv) + 1), r = 12 - m0;
     const regel = !!regelKonto(k), satz = regel ? kontoSatz(d, k) : 0;
     const s = regel && k.sparrate && istZahl(k.sparrate[jahr]) ? k.sparrate[jahr] : 0;
     const R = vermoegenRechnung(d), z = R && R.zerlegung[jahr] && R.zerlegung[jahr][kontoId];
@@ -493,10 +495,10 @@
       });
       if (z.ueberschuss) posten.push({ id: 'ue', text: 'Überschuss', betrag: r2(z.ueberschuss), zins: 0, wann: 'Jahresende' });
     }
-    return { konto: k.name, regel, satz, restMonate: r, sparrateMonat: s, sparrate: r2(s * r), zinsSparrate: r2(s * satz * r * (r + 1) / 24), posten };
+    return { konto: k.name, regel, satz, restMonate: r, restZeit: rest, sparrateMonat: s, sparrate: r2(s * r), zinsSparrate: r2(s * satz * r * (r + 1) / 24), posten };
   }
   function restjahrErgebnis(x, aktuell, betrag, aus) {
-    const a = aktuell || 0, zinsA = r2(a * x.satz * x.restMonate / 12);
+    const a = aktuell || 0, zinsA = r2(a * x.satz * x.restZeit / 12);
     let e = a + zinsA + x.sparrate + x.zinsSparrate;
     x.posten.forEach(p => { if (!aus || !aus.has(p.id)) e += p.betrag + p.zins; });
     return { zinsAktuell: zinsA, ergebnis: r2(e + (betrag || 0)) };
