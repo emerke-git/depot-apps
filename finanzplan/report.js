@@ -222,7 +222,7 @@
       const t = ws.addRow(['Rentenpunkte-Prognose ' + (e.zieljahr ? 'Ende ' + e.zieljahr : 'bei Rentenbeginn')]); t.font = { bold: true, size: 13 };
       [['Rentenauskunft', e.auskunft], ['+ gekaufte Punkte', e.gekauft], ['+ weitere Beitragspunkte', e.weitere], ['Summe vor Abschlag', e.vorAbschlag], ['Abschlag', -(e.vorAbschlag - e.summe)], ['Rentenpunkte nach Abschlag', e.summe]]
         .forEach(([n, v], i) => { const r = ws.addRow([n, v]); r.getCell(2).numFmt = '0.0000'; if (i === 3 || i === 5) r.font = { bold: true }; });
-      if (e.renteMonat != null) { const r = ws.addRow(['Bruttorente pro Monat (Rentenwert heute)', e.renteMonat]); format(r, 2, 2, EUR2); }
+      if (e.renteMonat != null) { const r = ws.addRow(['Bruttorente pro Monat (Rentenwert ' + (Kern.istZahl(V.rentenpunkte.rentenwertJahr) ? V.rentenpunkte.rentenwertJahr : 'heute') + ')', e.renteMonat]); format(r, 2, 2, EUR2); }
     }
   }
 

@@ -419,13 +419,17 @@ function kontoFeld(el) {
   else if (f === 'sparrate') { const v = betrag(el.value); if (Number.isNaN(v)) return toast('Bitte eine Zahl eingeben.'); k.sparrate = k.sparrate || {}; if (v == null) delete k.sparrate[el.dataset.jahr]; else k.sparrate[el.dataset.jahr] = Kern.r2(v); }
   else if (f === 'wert') { const v = betrag(el.value); if (Number.isNaN(v)) return toast('Bitte eine Zahl eingeben.'); if (v == null) delete k.werte[el.dataset.jahr]; else k.werte[el.dataset.jahr] = Kern.r2(v); }
 }
+// Jahr, für das der eingetragene Rentenwert gilt (ohne Angabe: aktuelles Jahr)
+function rwJahr() { const j = d.vermoegen.rentenpunkte.rentenwertJahr; return Kern.istZahl(j) ? j : aktJahr(); }
 function renderRente() {
   const rp = d.vermoegen.rentenpunkte, s = Kern.rentenpunkteSumme(d), la = Kern.letztesAbgeschlossen(d), si = la ? Kern.rentenpunkteSumme(d, la) : null;
   $('v-plan').innerHTML = `<div class="card">${bereichWahl()}
-    <div class="kpis"><div class="kpi"><b>${punkteText(s.punkte)}</b><span>Rentenpunkte gesamt (Plan)</span></div><div class="kpi"><b>${eur(s.renteMonat)}</b><span>Rente pro Monat aus Käufen, Rentenwert heute</span></div><div class="kpi"><b>${eur(s.netto)}</b><span>Einzahlung nach Steuererstattung</span></div></div>
+    <div class="kpis"><div class="kpi"><b>${punkteText(s.punkte)}</b><span>Rentenpunkte gesamt (Plan)</span></div><div class="kpi"><b>${eur(s.renteMonat)}</b><span>Rente pro Monat aus Käufen, Rentenwert ${rwJahr()}</span></div><div class="kpi"><b>${eur(s.netto)}</b><span>Einzahlung nach Steuererstattung</span></div></div>
     ${si ? `<p class="klein">Bis Ende ${la} (abgeschlossen): ${punkteText(si.punkte)} Punkte, ${eur(si.renteMonat)} Rente pro Monat.</p>` : ''}
     <div class="row2"><label class="f"><span>Rentenwert je Punkt (€ pro Monat)</span><input data-vr="rentenwert" inputmode="decimal" value="${rp.rentenwert == null ? '' : String(rp.rentenwert).replace('.', ',')}"></label>
-    <p class="klein">Käufe bezahlt von ${esc(rp.vonKonto ? kontoName(rp.vonKonto) : '–')}, Steuererstattung auf ${esc(rp.erstattungKonto ? kontoName(rp.erstattungKonto) : '–')} · <a class="lnk" data-v="einst">in den Einstellungen ändern</a></p></div></div>
+    <label class="f"><span>Rentenwert gilt für Jahr</span><input data-vr="rentenwertJahr" inputmode="numeric" placeholder="${aktJahr()}" value="${rp.rentenwertJahr == null ? '' : rp.rentenwertJahr}"></label></div>
+    ${rp.rentenwert != null && rwJahr() < aktJahr() ? `<p class="klein">Der Rentenwert gilt für ${rwJahr()}. Neuen Wert für ${aktJahr()} eintragen?</p>` : ''}
+    <div class="row2"><p class="klein">Käufe bezahlt von ${esc(rp.vonKonto ? kontoName(rp.vonKonto) : '–')}, Steuererstattung auf ${esc(rp.erstattungKonto ? kontoName(rp.erstattungKonto) : '–')} · <a class="lnk" data-v="einst">in den Einstellungen ändern</a></p></div></div>
     ${prognoseRenteHtml()}
     <div class="card"><div class="scroll"><table class="tab-rp"><tr><th class="l">Jahr</th><th class="l">Datum / Text</th><th>Betrag</th><th>Punkte</th><th>€ je Punkt</th><th>Steuererstattung</th><th></th></tr>
       ${rp.kaeufe.map(x => `<tr class="klick${x.ist ? ' ist' : ''}" data-aktion="kauf" data-id="${x.id}"><td class="l">${x.jahr}</td><td class="l">${esc(x.text || '–')}${x.notiz ? `<span class="q">${esc(x.notiz)}</span>` : ''}</td><td>${eur(x.betrag)}</td><td>${punkteText(x.punkte)}</td><td>${x.punkte ? eur(x.betrag / x.punkte) : '–'}</td><td>${eur(x.erstattung)}</td><td>${x.ist ? '<span class="tag ok">Ist</span>' : '<span class="tag">Plan</span>'}</td></tr>`).join('')}
@@ -441,7 +445,7 @@ function prognoseRenteHtml() {
   const ar = (d.alternativ && d.alternativ.rente) || {}, mitSzenario = Kern.alternativVorhanden(d) || Kern.alternativRentenpunkte(d) || !!(d.alternativ && d.alternativ.name);
   const ende = pr.zieljahr ? 'Ende ' + pr.zieljahr : 'bei Rentenbeginn';
   return `<div class="card"><h2>Rentenpunkte ${ende}</h2>
-    <div class="kpis"><div class="kpi"><b>${punkteText(e.summe)}</b><span>Rentenpunkte nach Abschlag</span></div><div class="kpi"><b>${eur(e.renteMonat)}</b><span>Bruttorente pro Monat, Rentenwert heute</span></div>${e.renteNominal != null ? `<div class="kpi"><b>${eur(e.renteNominal)}</b><span>Bruttorente pro Monat bei Rentenbeginn ${e.zieljahr + 1}, nominal ${dynText()}</span></div>` : ''}</div>
+    <div class="kpis"><div class="kpi"><b>${punkteText(e.summe)}</b><span>Rentenpunkte nach Abschlag</span></div><div class="kpi"><b>${eur(e.renteMonat)}</b><span>Bruttorente pro Monat, Rentenwert ${rwJahr()}</span></div>${e.renteNominal != null ? `<div class="kpi"><b>${eur(e.renteNominal)}</b><span>Bruttorente pro Monat bei Rentenbeginn ${e.zieljahr + 1}, nominal ${dynText()}</span></div>` : ''}</div>
     <div class="row2"><label class="f"><span>Rentenbeginn nach Ende Jahr</span><input data-rpp="zieljahr" inputmode="numeric" value="${pr.zieljahr || ''}"></label>
     <label class="f"><span>Punkte laut Rentenauskunft</span><input data-rpp="auskunft" inputmode="decimal" value="${dez(pr.auskunft)}"></label></div>
     <div class="scroll"><table><tr><th class="l">Weitere Beitragspunkte bis Rentenbeginn</th><th>Punkte</th></tr>
@@ -457,7 +461,7 @@ function prognoseRenteHtml() {
     <table><tr><td class="l">Rentenauskunft</td><td>${punkteText(e.auskunft)}</td></tr><tr><td class="l">+ gekaufte Punkte${pr.zieljahr ? ' bis ' + pr.zieljahr : ''}</td><td>${punkteText(e.gekauft)}</td></tr><tr><td class="l">+ weitere Beitragspunkte</td><td>${punkteText(e.weitere)}</td></tr>
       <tr class="sum"><td class="l">Summe vor Abschlag</td><td>${punkteText(e.vorAbschlag)}</td></tr><tr><td class="l">− Abschlag ${dez(Kern.r2(e.abschlag * 100))} %</td><td>${punkteText(e.vorAbschlag - e.summe)}</td></tr>
       <tr class="sum"><td class="l">Rentenpunkte ${ende}</td><td>${punkteText(e.summe)}</td></tr>
-      ${ea ? `<tr><td class="l">${an}: Rentenpunkte ${ea.zieljahr ? 'Ende ' + ea.zieljahr : ''}${ea.abschlag !== e.abschlag ? ` (Abschlag ${dez(Kern.r2(ea.abschlag * 100))} %)` : ''}</td><td>${punkteText(ea.summe)}</td></tr><tr><td class="l">${an}: Bruttorente pro Monat, Rentenwert heute</td><td>${eur(ea.renteMonat)}</td></tr>${ea.renteNominal != null ? `<tr><td class="l">${an}: Bruttorente bei Rentenbeginn ${ea.zieljahr + 1}, nominal</td><td>${eur(ea.renteNominal)}</td></tr>` : ''}` : ''}</table></div>`;
+      ${ea ? `<tr><td class="l">${an}: Rentenpunkte ${ea.zieljahr ? 'Ende ' + ea.zieljahr : ''}${ea.abschlag !== e.abschlag ? ` (Abschlag ${dez(Kern.r2(ea.abschlag * 100))} %)` : ''}</td><td>${punkteText(ea.summe)}</td></tr><tr><td class="l">${an}: Bruttorente pro Monat, Rentenwert ${rwJahr()}</td><td>${eur(ea.renteMonat)}</td></tr>${ea.renteNominal != null ? `<tr><td class="l">${an}: Bruttorente bei Rentenbeginn ${ea.zieljahr + 1}, nominal</td><td>${eur(ea.renteNominal)}</td></tr>` : ''}` : ''}</table></div>`;
 }
 function dynText() { const dy = d.vermoegen.rentenpunkte.prognose.dynamik || {}, p = dez(Kern.r2((dy.prozent || 0) * 100)); return dy.art === 'prozent' ? `mit ${p} % pro Jahr` : dy.art === 'inflationPlus' ? `mit Inflation ${(dy.prozent || 0) >= 0 ? '+' : ''}${p} %` : 'mit Inflation'; }
 function weitereStart(id, sicherung) { editorSicherung = sicherung || { daten: JSON.stringify(d), ungespeichert }; weitereEditor(id); }
@@ -1037,6 +1041,12 @@ document.addEventListener('change', ev => {
   }
   if (t.dataset.vr === 'ueberschussKonto' || t.dataset.vr === 'vonKonto' || t.dataset.vr === 'erstattungKonto') {
     if (t.dataset.vr === 'ueberschussKonto') d.vermoegen.ueberschussKonto = t.value || null; else d.vermoegen.rentenpunkte[t.dataset.vr] = t.value || null;
+    return geaendert();
+  }
+  if (t.dataset.vr === 'rentenwertJahr') {
+    const v = t.value.trim(), rp = d.vermoegen.rentenpunkte;
+    if (!v) delete rp.rentenwertJahr;
+    else { const j = Number(v); if (!Number.isInteger(j) || j < 1990 || j > 2100) return toast('Bitte ein Jahr eingeben.'); rp.rentenwertJahr = j; }
     return geaendert();
   }
   if (t.dataset.vr) {
