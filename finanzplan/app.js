@@ -753,19 +753,24 @@ function vermoegenPrognoseHtml(y) {
   const zeilen = vp.konten.map(k => { const v = k.prognose != null ? k.prognose : k.plan; sp += k.plan || 0; sv += v || 0;
     return `<tr${k.prognose != null ? ' class="mark"' : ''}><td class="l">${esc(k.name)}<button class="info" data-aktion="vp-rechner" data-id="${k.id}" aria-label="Rechner" title="Rechner">🧮</button></td><td>${eur(k.plan)}</td><td><input data-vp="${k.id}" inputmode="decimal" placeholder="${k.plan != null ? zahlText(k.plan) : ''}" value="${k.prognose != null ? zahlText(k.prognose) : ''}"></td><td>${k.prognose != null && k.plan != null ? eur(k.prognose - k.plan) : ''}</td></tr>`; }).join('');
   return `<div class="card"><h2>Vermögen zum 31.12.${y} (Prognose)</h2>
-    <p class="klein">Dein erwarteter Kontostand am Jahresende, zum Beispiel beim monatlichen Check. Leer = Rechnung. ${vp.datum ? 'Zuletzt geändert am ' + datum(vp.datum) + '. ' : ''}Beim Jahresabschluss sind diese Werte als Ist vorbelegt.</p>
+    <p class="klein">Dein erwarteter Kontostand am Jahresende, zum Beispiel beim monatlichen Check. Leer = Rechnung. ${vp.datum ? 'Zuletzt geändert am ' + datum(vp.datum) + '. ' : ''}Beim Jahresabschluss sind diese Werte als Ist vorbelegt. „Stand speichern“ unter Cashflow nimmt die Summe in den Verlauf auf.</p>
     <div class="scroll"><table class="fix1"><tr><th class="l">Konto</th><th>Rechnung</th><th>Prognose</th><th>Abw.</th></tr>${zeilen}
     <tr class="sum"><td class="l">Summe</td><td>${eur(sp)}</td><td>${eur(sv)}</td><td>${eur(sv - sp)}</td></tr></table></div></div>`;
 }
+function verlaufChart(st, wert, plan, titel, abNull = true) {
+  const werte = st.map(wert).concat([plan]), min = abNull ? Math.min(0, ...werte) : Math.min(...werte), max = Math.max(...werte), W = 600, H = 160, P = 28;
+  const x = i => P + (st.length === 1 ? (W - 2 * P) / 2 : i * (W - 2 * P) / (st.length - 1)), yy = v => H - P - (v - min) / ((max - min) || 1) * (H - 2 * P);
+  return `<h3 style="margin:10px 0 0;font-size:15px">${titel}</h3><div class="chart"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${titel} je Prognose-Stand"><line x1="${P}" x2="${W - P}" y1="${yy(plan)}" y2="${yy(plan)}" stroke="var(--ink2)" stroke-dasharray="4 4"/><text x="${W - P}" y="${yy(plan) - 5}" text-anchor="end" font-size="11" fill="var(--ink2)">Plan</text>
+    <polyline fill="none" stroke="var(--accent)" stroke-width="2.5" points="${st.map((s, i) => x(i) + ',' + yy(wert(s))).join(' ')}"/>${st.map((s, i) => `<circle cx="${x(i)}" cy="${yy(wert(s))}" r="4" fill="var(--accent)"/><text x="${x(i)}" y="${H - 8}" text-anchor="middle" font-size="11" fill="var(--ink2)">${s.datum.slice(8, 10)}.${s.datum.slice(5, 7)}.</text>`).join('')}</svg></div>`;
+}
 function verlauf(y) {
   const st = (d.jahre[y] && d.jahre[y].prognosen) || [];
-  if (!st.length) return '<p class="muted">Noch keine gespeicherten Stände. Speichere monatlich oder wöchentlich einen Stand, dann siehst du hier, wie sich die Erwartung entwickelt.</p>';
+  if (!st.length) return '<p class="muted">Noch keine gespeicherten Stände. Speichere monatlich oder wöchentlich einen Stand, dann siehst du hier, wie sich Cashflow und Vermögen entwickeln.</p>';
   const plan = Kern.jahresSumme(d, y, d.jahre[y].planStand ? 'planStand' : 'plan').uebrigMonat;
-  const werte = st.map(s => s.uebrigMonat).concat([plan]), min = Math.min(0, ...werte), max = Math.max(...werte), W = 600, H = 160, P = 28;
-  const x = i => P + (st.length === 1 ? (W - 2 * P) / 2 : i * (W - 2 * P) / (st.length - 1)), yy = v => H - P - (v - min) / ((max - min) || 1) * (H - 2 * P);
-  const svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Überschuss pro Monat je Prognose-Stand"><line x1="${P}" x2="${W - P}" y1="${yy(plan)}" y2="${yy(plan)}" stroke="var(--ink2)" stroke-dasharray="4 4"/><text x="${W - P}" y="${yy(plan) - 5}" text-anchor="end" font-size="11" fill="var(--ink2)">Plan</text>
-    <polyline fill="none" stroke="var(--accent)" stroke-width="2.5" points="${st.map((s, i) => x(i) + ',' + yy(s.uebrigMonat)).join(' ')}"/>${st.map((s, i) => `<circle cx="${x(i)}" cy="${yy(s.uebrigMonat)}" r="4" fill="var(--accent)"/><text x="${x(i)}" y="${H - 8}" text-anchor="middle" font-size="11" fill="var(--ink2)">${s.datum.slice(8, 10)}.${s.datum.slice(5, 7)}.</text>`).join('')}</svg>`;
-  return `<div class="chart">${svg}</div><div class="scroll"><table><tr><th class="l">Stand</th><th>Überschuss pro Monat</th><th>zum Plan</th></tr>${st.slice().reverse().map(s => `<tr><td class="l">${datum(s.datum)}</td><td>${eur(s.uebrigMonat)}</td><td>${eur(s.uebrigMonat - plan)}</td></tr>`).join('')}</table></div>`;
+  const sv = st.filter(s => s.vermoegen), vPlan = sv.length ? sv[sv.length - 1].vermoegen.plan : null;
+  return verlaufChart(st, s => s.uebrigMonat, plan, 'Überschuss pro Monat')
+    + (sv.length ? verlaufChart(sv, s => s.vermoegen.summe, vPlan, 'Vermögen zum 31.12.', false) : '<p class="klein">Das Vermögen wird ab dem nächsten gespeicherten Stand mit aufgezeichnet.</p>')
+    + `<div class="scroll"><table><tr><th class="l">Stand</th><th>Überschuss pro Monat</th><th>zum Plan</th>${sv.length ? '<th>Vermögen 31.12.</th><th>zum Plan</th>' : ''}</tr>${st.slice().reverse().map(s => `<tr><td class="l">${datum(s.datum)}</td><td>${eur(s.uebrigMonat)}</td><td>${eur(s.uebrigMonat - plan)}</td>${sv.length ? (s.vermoegen ? `<td>${eur(s.vermoegen.summe)}</td><td>${eur(s.vermoegen.summe - s.vermoegen.plan)}</td>` : '<td>–</td><td></td>') : ''}</tr>`).join('')}</table></div>`;
 }
 
 // ---------- Pflege-Excel ----------

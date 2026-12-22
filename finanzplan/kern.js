@@ -284,6 +284,12 @@
     const l = prognose(d, jahr, stichtag), werte = {};
     l.forEach(x => { if (x.wert != null) werte[x.id] = x.wert; });
     const stand = { datum: stichtag, werte, uebrigMonat: prognoseSumme(d, l).uebrigMonat };
+    // Vermögen zum 31.12.: eigene Prognose je Konto, sonst die Rechnung
+    if (d.vermoegen && d.vermoegen.konten.length) {
+      const vk = {}; let summe = 0, plan = 0;
+      vermoegenPrognose(d, jahr).konten.forEach(k => { const v = k.prognose != null ? k.prognose : k.plan; if (istZahl(v)) { vk[k.id] = r2(v); summe += v; } plan += k.plan || 0; });
+      stand.vermoegen = { summe: r2(summe), plan: r2(plan), werte: vk };
+    }
     j.prognosen = (j.prognosen || []).filter(s => s.datum !== stichtag).concat([stand]).sort((a, b) => a.datum.localeCompare(b.datum));
     return stand;
   }
