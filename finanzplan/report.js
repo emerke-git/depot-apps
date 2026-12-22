@@ -144,6 +144,14 @@
       });
       const r = pv.addRow(['Überschuss pro Monat', Kern.jahresSumme(d, jahr, 'planStand').uebrigMonat].concat(stände.map(s => s.uebrigMonat)));
       r.font = { bold: true }; format(r, 2, stände.length + 2, EUR2); for (let c = 1; c <= stände.length + 2; c++) r.getCell(c).fill = SUMME;
+      if (stände.some(s => s.vermoegen)) {
+        pv.addRow([]);
+        const vp = stände.filter(s => s.vermoegen).map(s => s.vermoegen.plan);
+        const g = pv.addRow(['Vermögen zum 31.12.']); g.font = { bold: true }; for (let c = 1; c <= stände.length + 2; c++) g.getCell(c).fill = GRUPPE;
+        d.vermoegen.konten.forEach(k => { const z = pv.addRow([k.name, null].concat(stände.map(s => s.vermoegen && Kern.istZahl(s.vermoegen.werte[k.id]) ? s.vermoegen.werte[k.id] : null))); format(z, 2, stände.length + 2, EUR); });
+        const v = pv.addRow(['Vermögen gesamt', vp[vp.length - 1]].concat(stände.map(s => s.vermoegen ? s.vermoegen.summe : null)));
+        v.font = { bold: true }; format(v, 2, stände.length + 2, EUR); for (let c = 1; c <= stände.length + 2; c++) v.getCell(c).fill = SUMME;
+      }
     }
 
     // ---------- Planjahre ----------

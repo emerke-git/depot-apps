@@ -220,6 +220,9 @@
     return [...m.entries()].sort((a, b) => b[1] - a[1]).map(x => x[0]);
   }
   // Neuer oder geänderter Eintrag. Pflicht: Datum (JJJJ-MM-TT), Betrag, Kategorie bzw. Reise.
+  // Abgeschlossene Jahre sind schreibgeschützt (Protokolle wie Prognose)
+  function jahrGesperrt(d, jahr) { return !!(d.jahre && d.jahre[jahr] && d.jahre[jahr].status === 'abgeschlossen'); }
+  function sperreBei(d, jahr) { if (jahrGesperrt(d, jahr)) throw new Error('Das Jahr ' + jahr + ' ist abgeschlossen und kann nicht mehr geändert werden.'); }
   function eintragSpeichern(d, art, e) {
     if (!PROTOKOLLE.includes(art)) throw new Error('Unbekanntes Protokoll.');
     if (!/^\d{4}-\d{2}-\d{2}$/.test(e.datum || '')) throw new Error('Bitte ein Datum angeben.');
@@ -232,11 +235,12 @@
     else if (art === 'gesundheit') { x.ausgabe = norm(e.ausgabe); x.kostenart = kat; if (klein(kat) === 'arztrechnung') x.unterart = norm(e.unterart) || 'Sonstige'; }
     else { x.reise = norm(e.reise); x.kostenart = kat; x.status = norm(e.status) || 'bezahlt'; }
     const liste = d.protokolle[art], i = liste.findIndex(y => y.id === x.id);
+    sperreBei(d, x.jahr); if (i >= 0) sperreBei(d, liste[i].jahr || +String(liste[i].datum || '').slice(0, 4));
     if (i >= 0) { if (liste[i].position) x.position = liste[i].position; if (liste[i].zeile != null) x.zeile = liste[i].zeile; liste[i] = x; } else liste.push(x);
     // Neue Kategorie oder Reise: wie eine gleichartige bisher zugeordnet ist, sonst offen
     return x;
   }
-  function eintragLoeschen(d, art, id) { d.protokolle[art] = (d.protokolle[art] || []).filter(e => e.id !== id); }
+  function eintragLoeschen(d, art, id) { const alt = (d.protokolle[art] || []).find(e => e.id === id); if (alt) sperreBei(d, alt.jahr || +String(alt.datum || '').slice(0, 4)); d.protokolle[art] = (d.protokolle[art] || []).filter(e => e.id !== id); }
 
   // ---------- Prognose ----------
   function monateVergangen(stichtag) {
@@ -280,6 +284,12 @@
     const l = prognose(d, jahr, stichtag), werte = {};
     l.forEach(x => { if (x.wert != null) werte[x.id] = x.wert; });
     const stand = { datum: stichtag, werte, uebrigMonat: prognoseSumme(d, l).uebrigMonat };
+    // Vermögen zum 31.12.: eigene Prognose je Konto, sonst die Rechnung
+    if (d.vermoegen && d.vermoegen.konten.length) {
+      const vk = {}; let summe = 0, plan = 0;
+      vermoegenPrognose(d, jahr).konten.forEach(k => { const v = k.prognose != null ? k.prognose : k.plan; if (istZahl(v)) { vk[k.id] = r2(v); summe += v; } plan += k.plan || 0; });
+      stand.vermoegen = { summe: r2(summe), plan: r2(plan), werte: vk };
+    }
     j.prognosen = (j.prognosen || []).filter(s => s.datum !== stichtag).concat([stand]).sort((a, b) => a.datum.localeCompare(b.datum));
     return stand;
   }
@@ -506,6 +516,7 @@
     return { zinsAktuell: zinsA, ergebnis: r2(e + (betrag || 0)) };
   }
   function vermoegenPrognoseSetzen(d, jahr, kontoId, wert, datum) {
+    sperreBei(d, jahr);
     const j = d.jahre[jahr] || (d.jahre[jahr] = {}), vp = j.vermoegenPrognose || (j.vermoegenPrognose = { werte: {} });
     if (wert == null) delete vp.werte[kontoId]; else vp.werte[kontoId] = r2(wert);
     if (Object.keys(vp.werte).length) vp.datum = datum; else delete j.vermoegenPrognose;
@@ -690,7 +701,7 @@
     return l;
   }
 
-  return {
+  return { jahrGesperrt,
     restjahrRechner, restjahrErgebnis, vermoegenPrognose, vermoegenPrognoseSetzen, VERSION, PROTOKOLLE, leer, normalisieren, neueId, r2, istZahl, norm, klein, jahreBereich, jahresListe, gruppe, position, positionenVon, positionVerschieben, wert, wertAus,
     jahresSumme, ampel, ampelBand, inflation, fortschreiben, erweitern, schluessel, eintraegeJahr, zielPosition, protokollSchluessel, protokollIst,
     protokollGruppen, autoKennzahlen, abschlussVorschlag, folgejahreAnpassen, jahrAbschliessen, letztesAbgeschlossen, jahrOeffnen, momentaufnahme,
