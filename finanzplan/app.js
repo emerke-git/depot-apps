@@ -172,7 +172,7 @@ function renderUebersicht() {
 
 // Notiz einer Position: ⓘ neben dem Namen, Tipp klappt den Text auf (Tipp auf die Zeile öffnet weiter den Editor)
 const notizOffen = new Set();
-const regelMark = p => !p.regeln ? '' : p.regeln.some(r => r.art === 'formel') ? ' <span class="klein" title="Formel">ƒ</span>' : ' <span class="klein" title="Gespeicherte Fortschreibungsregel">↻</span>';
+const regelMark = p => !p.regeln ? '' : `<button class="info" data-aktion="regel-info" data-id="${p.id}" title="${p.regeln.some(r => r.art === 'formel') ? 'Formel' : 'Gespeicherte Fortschreibungsregel'}" aria-label="Regeln anzeigen">${p.regeln.some(r => r.art === 'formel') ? 'ƒ' : '↻'}</button>`;
 const notizInfo = p => p.notiz ? `<button class="info" data-aktion="notiz" data-id="${p.id}" aria-label="Notiz anzeigen">ⓘ</button>${notizOffen.has(p.id) ? `<span class="q notiz">${esc(p.notiz)}</span>` : ''}` : '';
 // ---------- Jahresplan ----------
 const BEREICHE = [['cashflow', 'Cashflow'], ['vermoegen', 'Vermögen'], ['rente', 'Rentenpunkte']];
@@ -617,9 +617,11 @@ function vermoegenAbschlussHtml(y) {
 function regelAb(id, y) { const p = Kern.position(d, id); return !!(p && (p.regeln || []).some(r => Kern.regelEnde(d, r) > y)); }
 function regelInfo(id) {
   const p = Kern.position(d, id); if (!p) return;
-  dialog(`<h2>Regeln: ${esc(p.name)}</h2><table>${(p.regeln || []).map(r => `<tr><td class="l">↻ ${esc(Kern.regelText(r, d))}</td><td class="l klein">${AUSF[r.ausfuehrung] || AUSF.auto}</td></tr>`).join('')}</table>
-    <p class="klein">„nach Regel“ nimmt das Ist als Ausgangswert und rechnet die Folgejahre mit diesen Regeln neu. Beginnt eine Regel im Folgejahr, bleibt ihr Startwert stehen.</p>
-    <div class="btns"><button class="b sec" data-aktion="dialog-zu">Schließen</button></div>`);
+  const imAbschluss = ui.view === 'wechsel';
+  dialog(`<h2>Regeln: ${esc(p.name)}</h2><table>${(p.regeln || []).map(r => `<tr><td class="l">${r.art === 'formel' ? 'ƒ' : '↻'} ${esc(Kern.regelText(r, d))}</td><td class="l klein">${r.art === 'formel' ? 'immer automatisch' : AUSF[r.ausfuehrung] || AUSF.auto}</td><td><button class="b sec" data-aktion="regel-bearbeiten" data-id="${p.id}" data-ab="${r.ab}" aria-label="bearbeiten">✎</button></td></tr>`).join('')}</table>
+    ${imAbschluss ? '<p class="klein">„nach Regel“ nimmt das Ist als Ausgangswert und rechnet die Folgejahre mit diesen Regeln neu. Beginnt eine Regel im Folgejahr, bleibt ihr Startwert stehen.</p>' : ''}
+    <p class="klein">✎ öffnet die Position mit der Regel in den Feldern „Ab einem Jahr“. Dort änderst du sie und tippst auf „Anwenden“.</p>
+    <div class="btns"><button class="b" data-aktion="regel-bearbeiten" data-id="${p.id}">Position öffnen</button><button class="b sec" data-aktion="dialog-zu">Schließen</button></div>`);
 }
 function regelnInflation() {
   const l = Kern.inflationsRegeln(d), ab = Kern.erstesOffenesJahr(d);
@@ -1033,7 +1035,8 @@ document.addEventListener('click', ev => {
     'pflege-export': pflegeExport, 'pflege-import': pflegeImport,
     'pflege-uebernehmen': () => { d = Kern.normalisieren(bereit); bereit = null; dialogZu(); geaendert(); toast('Änderungen übernommen'); },
     'editor': () => editorStart(t.dataset.id), 'ed-fortschreiben': editorFortschreiben,
-    'regel-info': () => regelInfo(t.dataset.id), 'regeln-inflation': regelnInflation,
+    'regel-info': () => regelInfo(t.dataset.id),
+    'regel-bearbeiten': () => { const id = t.dataset.id, ab = t.dataset.ab; editorStart(id); if (ab) { const b = $('dialog-inhalt').querySelector(`[data-aktion="ed-regel-laden"][data-ab="${ab}"]`); if (b) b.click(); } }, 'regeln-inflation': regelnInflation,
     'regeln-inflation-ok': () => { const erg = Kern.inflationsRegelnNeu(d); dialogZu(); if (erg.length) { geaendert(); toast(`${erg.length} Positionen neu berechnet`); } else toast('Keine Änderung'); },
     'pm': () => vorzeichen(t),
     'ed-ziel': () => { edZiel = t.dataset.wert; editor(editorId); },
