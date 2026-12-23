@@ -266,7 +266,7 @@ function editor(id) {
     <div class="card" style="background:var(--bg)"><h2>${alt ? 'Szenario ab einem Jahr' : 'Ab einem Jahr für alle Folgejahre'}</h2>
       <div class="row2"><label class="f"><span>Ab Jahr</span><select data-ed="ab">${jahre.map(y => `<option${y === start ? ' selected' : ''}>${y}</option>`).join('')}</select></label>
       ${alt ? `<label class="f"><span>Ab Monat</span>${monatWahl('abMonat', 1)}</label>` : ''}
-      <label class="f"><span>Wert ${edEinh()}</span><input data-ed="startwert" inputmode="decimal" placeholder="Wert im Startjahr"><small data-ed-anders="start"></small></label>
+      <label class="f"><span>Wert ${edEinh()}</span><input data-ed="startwert" inputmode="decimal" placeholder="leer = ab Vorjahr"><small data-ed-anders="start"></small></label>
       <label class="f"><span>Danach</span><select data-ed="art"><option value="konstant">gleich bleibend</option><option value="inflation">mit Inflation</option><option value="prozent">um % pro Jahr</option><option value="inflationPlus">Inflation ± %-Punkte</option>${alt ? '' : '<option value="formel">Formel: Anteil anderer Positionen</option>'}</select></label>
       <label class="f"><span>% pro Jahr bzw. ± zur Inflation</span><input data-ed="prozent" inputmode="decimal" placeholder="z. B. 6,5 oder -0,5"><small>Bei „Inflation ±“: z. B. 1 für Inflation + 1 %, -0,5 für Inflation − 0,5 %.</small></label>
       <label class="f"><span>Bis Jahr</span><select data-ed="bis">${alt ? '' : '<option value="" selected>Planende (offen)</option>'}${bisListe.map(y => `<option${alt && y === bis ? ' selected' : ''}>${y}</option>`).join('')}</select></label>
@@ -342,9 +342,16 @@ function formelSichtbar() { const q = s => $('dialog-inhalt').querySelector(`[da
 function editorFortschreiben() {
   const p = Kern.position(d, editorId); const q = s => $('dialog-inhalt').querySelector(`[data-ed="${s}"]`);
   if (edZiel !== 'alt' && q('art').value === 'formel') return formelAnwenden(p, q);
-  const v = edAus(q('startwert').value); if (v == null || Number.isNaN(v)) return toast('Bitte einen Startwert eingeben.');
+  let v = edAus(q('startwert').value); if (Number.isNaN(v)) return toast('Bitte einen Startwert eingeben.');
   const art = q('art').value, pr = betrag(q('prozent').value);
   if ((art === 'prozent' || art === 'inflationPlus') && (pr == null || isNaN(pr))) return toast(art === 'prozent' ? 'Bitte % pro Jahr eingeben.' : 'Bitte die Abweichung zur Inflation in %-Punkten eingeben.');
+  // Leerer Startwert: auf dem Vorjahreswert aufbauen (ein Schritt der neuen Regel)
+  if (v == null) {
+    const a0 = +q('ab').value, vor = edZiel === 'alt' ? Kern.alternativWert(d, p, a0 - 1) : Kern.wert(p, a0 - 1);
+    if (!Kern.istZahl(vor)) return toast(`Bitte einen Startwert eingeben (${a0 - 1} hat keinen Wert).`);
+    const f = art === 'inflation' ? Kern.inflation(d, a0) : art === 'prozent' ? (pr || 0) / 100 : art === 'inflationPlus' ? Kern.inflation(d, a0) + (pr || 0) / 100 : 0;
+    v = Kern.r2(vor * (1 + f));
+  }
   const ab = +q('ab').value, offen = q('bis').value === '', bis = offen ? Math.max(ab, Kern.jahresListe(d).slice(-1)[0] || ab) : +q('bis').value; if (bis < ab) return toast('„Bis Jahr“ liegt vor „Ab Jahr“.');
   if (edZiel === 'alt') { const m0 = +q('abMonat').value, m1 = +q('bisMonat').value; if (bis === ab && m1 < m0) return toast('„Bis Monat“ liegt vor „Ab Monat“.'); Kern.alternativFortschreiben(d, p, ab, m0, v, art, (pr || 0) / 100, bis, m1); editor(editorId); return toast(`Szenario ${ab} bis ${bis} gesetzt (noch nicht gespeichert)`); }
   const ausf = q('ausf') ? q('ausf').value : 'nein';
