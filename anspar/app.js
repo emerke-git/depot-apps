@@ -84,27 +84,43 @@ function breite() { const m = document.querySelector('main'); return Math.round(
 function svg(w, h, inner) { return `<svg viewBox="0 0 ${w} ${h}" role="img">${inner}</svg>`; }
 function skala(roh, n) { const st = niceMax(roh / n); return { max: st * Math.ceil(roh / st), step: st }; }
 function niceMax(v) { const p = Math.pow(10, Math.floor(Math.log10(v))); const s = [1, 2, 2.5, 5, 10].find(x => x * p >= v); return s * p; }
+// Tooltip: Maus zeigt beim Überfahren; Touch zeigt beim Antippen und bleibt stehen, bis derselbe Punkt,
+// der Tooltip oder eine Stelle außerhalb der Grafik angetippt wird
+let tipAktiv = null; // { el, p }
+function tipWeg() {
+  const tip = $('tip'); if (tip) tip.style.display = 'none';
+  if (tipAktiv) { const c = tipAktiv.el.querySelector('.cross'); if (c) c.style.display = 'none'; }
+  tipAktiv = null;
+}
 function tipBind(el, punkte) {
-  // punkte: [{x (0..1 der Breite), html}]
+  // punkte: [{x (0..1 der Breite), px, html}]
   const tip = $('tip');
-  const zeigen = ev => {
+  const naechster = ev => {
     const r = el.getBoundingClientRect(), cx = (ev.touches ? ev.touches[0].clientX : ev.clientX) - r.left;
     let best = null, bd = 1e9; punkte.forEach(p => { const dd = Math.abs(p.x * r.width - cx); if (dd < bd) { bd = dd; best = p; } });
+    return best;
+  };
+  const zeigen = best => {
     if (!best) return;
+    if (tipAktiv && tipAktiv.el !== el) tipWeg();
     tip.innerHTML = best.html; tip.style.display = 'block';
     const host = el.getBoundingClientRect();
     let left = host.left + best.x * host.width + window.scrollX + 12;
     if (left + tip.offsetWidth > window.scrollX + document.documentElement.clientWidth - 8) left -= tip.offsetWidth + 24;
     tip.style.left = left + 'px'; tip.style.top = (host.top + window.scrollY + 8) + 'px';
     const cross = el.querySelector('.cross'); if (cross) { cross.setAttribute('x1', best.px); cross.setAttribute('x2', best.px); cross.style.display = ''; }
+    tipAktiv = { el, p: best };
   };
-  const weg = () => { tip.style.display = 'none'; const c = el.querySelector('.cross'); if (c) c.style.display = 'none'; };
-  el.addEventListener('mousemove', zeigen); el.addEventListener('touchstart', zeigen, { passive: true });
-  el.addEventListener('mouseleave', weg); el.addEventListener('touchend', () => setTimeout(weg, 1800));
+  el.addEventListener('mousemove', ev => { if (!beruehrt) zeigen(naechster(ev)); }); // nach Touch kommen nachgeahmte Mausereignisse: ignorieren
+  el.addEventListener('mouseleave', () => { if (!beruehrt) tipWeg(); });
+  el.addEventListener('touchstart', ev => { beruehrt = true; const b = naechster(ev); if (tipAktiv && tipAktiv.el === el && tipAktiv.p === b) tipWeg(); else zeigen(b); }, { passive: true });
+  el.addEventListener('touchmove', ev => zeigen(naechster(ev)), { passive: true });
 }
+let beruehrt = false;
+document.addEventListener('touchstart', ev => { if (tipAktiv && !tipAktiv.el.contains(ev.target)) tipWeg(); }, { passive: true });
 
 // ---------- Zeit-Diagramme (Pfad und Dividenden) ----------
-let zeitraum = 'alles';
+let zeitraum = 'alles'; // gemerkt in der Daten-Datei (einstellungen.zeitraum), nicht im Browser
 const ZEITRAEUME = [['ytd', 'YTD'], ['1', '1 J.'], ['3', '3 J.'], ['5', '5 J.'], ['alles', 'Alles']];
 function zeitraumSeg() { return `<div class="seg" style="margin-bottom:10px">${ZEITRAEUME.map(([k, t]) => `<button data-zr="${k}" class="${zeitraum === k ? 'on' : ''}">${t}</button>`).join('')}</div>`; }
 // Anzeigebereich: „Alles“ = Plan-Start bis Ende der Planlaufzeit; sonst zurück ab dem letzten Stichtag (bzw. heute)
@@ -588,7 +604,7 @@ async function piStart() {
 // ---------- Steuerung ----------
 let ansicht = 'cockpit';
 function zeige(v) {
-  ansicht = v;
+  ansicht = v; tipWeg();
   document.querySelectorAll('section.view').forEach(s => s.classList.toggle('on', s.id === 'v-' + v));
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
   window.scrollTo(0, 0);
@@ -624,7 +640,7 @@ function datenAnwenden(j, name) {
   const p = j.app === 'ansparphase' ? j.plan : j;
   if (!p || !p.meilensteine || !p.sparplan || !p.toepfe) throw new Error('keine Daten-Datei');
   const voll = j.app === 'ansparphase';
-  plan = p; notizen = Object.assign(LEER(), voll ? j.notizen : {}); einstellungen = (voll && j.einstellungen) || {};
+  plan = p; notizen = Object.assign(LEER(), voll ? j.notizen : {}); einstellungen = (voll && j.einstellungen) || {}; zeitraum = einstellungen.zeitraum || 'alles';
   stichtageApp = (voll && Array.isArray(j.stichtage)) ? j.stichtage : [];
   if (modus === 'pi') einstellungen.piAdresse = location.origin;
   meta.datenName = name; meta.gespeichert = (voll && j.gespeichert) || null;
@@ -698,7 +714,11 @@ async function zuletzt() {
 document.addEventListener('click', e => {
   const t = e.target.closest('button'); if (!t) return;
   if (t.dataset.v) zeige(t.dataset.v);
-  else if (t.dataset.zr) { zeitraum = t.dataset.zr; const D = ableiten(); if (ansicht === 'div') dividenden(D); else pfad(D); }
+  else if (t.dataset.zr) {
+    zeitraum = einstellungen.zeitraum = t.dataset.zr; tipWeg();
+    const D = ableiten(); pfad(D); dividenden(D); // beide Grafiken nutzen denselben Zeitraum
+    if (autoSpeichern()) speichernJetzt(false); // auf dem iPhone kommt die Wahl beim nächsten Speichern mit
+  }
   else if (t.dataset.topf) { topfTab = t.dataset.topf; toepfe(ableiten()); }
   else if (t.dataset.load) oeffnen(t.dataset.load === 'plan' ? 'daten' : 'excel');
   else if (t.id === 'zuletzt') zuletzt();
