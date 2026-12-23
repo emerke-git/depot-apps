@@ -17,6 +17,13 @@ const datum = s => s ? s.slice(8, 10) + '.' + s.slice(5, 7) + '.' + s.slice(0, 4
 const anz = v => v == null ? null : ui.einheit === 'monat' ? v / 12 : v;
 const einh = () => ui.einheit === 'monat' ? 'pro Monat' : 'pro Jahr';
 const eingabeWert = v => v == null ? '' : String(Kern.r2(anz(v))).replace('.', ',');
+// ±-Taste neben Feldern, die negativ sein dürfen (die iPhone-Zahlentastatur hat kein Minus)
+const PM = '<button type="button" class="b sec pm" data-aktion="pm" aria-label="Vorzeichen wechseln">±</button>';
+function vorzeichen(t) {
+  const i = t.previousElementSibling && t.previousElementSibling.tagName === 'INPUT' ? t.previousElementSibling : t.parentElement.querySelector('input'); if (!i) return;
+  const v = i.value.trim(); i.value = v.startsWith('-') ? v.slice(1) : '-' + (v || ''); if (i.value === '-') { i.focus(); return; }
+  i.dispatchEvent(new Event('change', { bubbles: true }));
+}
 function betrag(s) {
   s = String(s == null ? '' : s).trim().replace(/\s|€/g, ''); if (!s) return null;
   if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.');
@@ -268,7 +275,7 @@ function editor(id) {
       ${alt ? `<label class="f"><span>Ab Monat</span>${monatWahl('abMonat', 1)}</label>` : ''}
       <label class="f"><span>Wert ${edEinh()}</span><input data-ed="startwert" inputmode="decimal" placeholder="leer = ab Vorjahr"><small data-ed-anders="start"></small></label>
       <label class="f"><span>Danach</span><select data-ed="art"><option value="konstant">gleich bleibend</option><option value="inflation">mit Inflation</option><option value="prozent">um % pro Jahr</option><option value="inflationPlus">Inflation ± %-Punkte</option>${alt ? '' : '<option value="formel">Formel: Anteil anderer Positionen</option>'}</select></label>
-      <label class="f"><span>% pro Jahr bzw. ± zur Inflation</span><input data-ed="prozent" inputmode="decimal" placeholder="z. B. 6,5 oder -0,5"><small>Bei „Inflation ±“: z. B. 1 für Inflation + 1 %, -0,5 für Inflation − 0,5 %.</small></label>
+      <label class="f"><span>% pro Jahr bzw. ± zur Inflation</span><span class="pmw"><input data-ed="prozent" inputmode="decimal" placeholder="z. B. 6,5 oder -0,5">${PM}</span><small>Bei „Inflation ±“: z. B. 1 für Inflation + 1 %, -0,5 für Inflation − 0,5 %.</small></label>
       <label class="f"><span>Bis Jahr</span><select data-ed="bis">${alt ? '' : '<option value="" selected>Planende (offen)</option>'}${bisListe.map(y => `<option${alt && y === bis ? ' selected' : ''}>${y}</option>`).join('')}</select></label>
       ${alt ? '' : formelBlock(p)}
       ${alt ? '' : `<label class="f"><span>Regel</span><select data-ed="ausf">${Object.entries(AUSF).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}<option value="nein">nicht merken (einmalig)</option></select><small>Gemerkte Regeln rechnen die Folgejahre neu, wenn du einen Wert änderst.</small></label>`}
@@ -320,7 +327,7 @@ function formelBlock(p) {
   return `<div id="ed-formel" class="f" style="grid-column:1/-1;display:none"><span>Formel</span>
     <p class="klein" style="margin:2px 0 6px">Wert je Jahr = Grundbetrag (Feld „Wert“ oben, darf leer bleiben) + Anteile anderer Positionen im selben Jahr. Negativer Anteil zieht ab, z. B. −100 % Dividende.</p>
     <label class="f"><span>Grundbetrag danach</span><select data-ed="grundArt"><option value="konstant">gleich bleibend</option><option value="inflation">mit Inflation</option><option value="prozent">um % pro Jahr</option><option value="inflationPlus">Inflation ± %-Punkte</option></select><small>Der Satz kommt aus dem Feld „% pro Jahr“.</small></label>
-    ${[1, 2].map(n => `<div style="display:flex;gap:6px;align-items:center;margin-top:6px"><input data-ed="fa${n}" inputmode="decimal" placeholder="%" style="width:5.5em;flex:none"><span class="klein" style="flex:none">% von</span>${wahl(n)}</div>`).join('')}
+    ${[1, 2].map(n => `<div style="display:flex;gap:6px;align-items:center;margin-top:6px"><input data-ed="fa${n}" inputmode="decimal" placeholder="%" style="width:5.5em;flex:none">${PM}<span class="klein" style="flex:none">% von</span>${wahl(n)}</div>`).join('')}
     <small>Formeln rechnen sich immer automatisch nach, wenn sich eine Quelle ändert, auch im Szenario „${esc(Kern.alternativName(d))}“.</small></div>`;
 }
 function formelAnwenden(p, q) {
@@ -469,7 +476,7 @@ function stufenHtml(ziel, titel, grund) {
   const m = stufenMap(ziel) || {}, ys = Object.keys(m).map(Number).sort((a, b) => a - b), frei = [];
   for (let y = aktJahr(); y <= aktJahr() + 40; y++) if (!ys.includes(y)) frei.push(y);
   return `<div class="f" style="grid-column:1/-1"><span>${titel}</span>
-    ${ys.map(y => `<div style="display:flex;gap:6px;align-items:center;margin-top:6px"><span class="klein" style="flex:none">ab ${y}</span><input data-stufe="${ziel}" data-jahr="${y}" inputmode="decimal" value="${pct(m[y])}"><span class="klein" style="flex:none">%</span><button class="b sec" style="flex:none" data-aktion="stufe-weg" data-ziel="${ziel}" data-jahr="${y}" aria-label="entfernen">✕</button></div>`).join('')}
+    ${ys.map(y => `<div style="display:flex;gap:6px;align-items:center;margin-top:6px"><span class="klein" style="flex:none">ab ${y}</span><input data-stufe="${ziel}" data-jahr="${y}" inputmode="decimal" value="${pct(m[y])}">${PM}<span class="klein" style="flex:none">%</span><button class="b sec" style="flex:none" data-aktion="stufe-weg" data-ziel="${ziel}" data-jahr="${y}" aria-label="entfernen">✕</button></div>`).join('')}
     <div style="display:flex;gap:6px;align-items:center;margin-top:6px"><select id="stufe-jahr-${ziel}" style="width:auto;flex:none">${frei.map(y => `<option${y === aktJahr() + 5 ? ' selected' : ''}>${y}</option>`).join('')}</select><button class="b sec" data-aktion="stufe-neu" data-ziel="${ziel}">+ anderer Satz ab Jahr</button></div>
     <small>${grund}</small></div>`;
 }
@@ -540,7 +547,7 @@ function prognoseRenteHtml() {
     <div class="row2"><label class="f"><span>Abschlag: Monate vor Regelaltersgrenze</span><input data-rpp="abschlagMonate" inputmode="numeric" value="${dez(pr.abschlagMonate)}"></label>
     <label class="f"><span>Abschlag je Monat, %</span><input data-rpp="abschlagProzent" inputmode="decimal" value="${dez(Kern.r2(pr.abschlagProzent * 1e4) / 100)}"></label></div>
     ${(() => { const dy = pr.dynamik || {}; return `<div class="row2"><label class="f"><span>Rentenwert steigt bis Rentenbeginn</span><select data-rpd="art"><option value="inflation"${!dy.art || dy.art === 'inflation' ? ' selected' : ''}>mit Inflation</option><option value="inflationPlus"${dy.art === 'inflationPlus' ? ' selected' : ''}>Inflation ± %-Punkte</option><option value="prozent"${dy.art === 'prozent' ? ' selected' : ''}>um % pro Jahr</option></select></label>
-    <label class="f"><span>% pro Jahr bzw. ± zur Inflation</span><input data-rpd="prozent" inputmode="decimal" placeholder="z. B. 0,5 oder -0,5" value="${Kern.istZahl(dy.prozent) ? dez(Kern.r2(dy.prozent * 100)) : ''}"></label></div>`; })()}
+    <label class="f"><span>% pro Jahr bzw. ± zur Inflation</span><span class="pmw"><input data-rpd="prozent" inputmode="decimal" placeholder="z. B. 0,5 oder -0,5" value="${Kern.istZahl(dy.prozent) ? dez(Kern.r2(dy.prozent * 100)) : ''}">${PM}</span></label></div>`; })()}
     ${mitSzenario ? `<h3 style="margin:14px 0 4px;font-size:15px">${an}</h3><div class="row2"><label class="f"><span>Rentenbeginn nach Ende Jahr</span><input data-rpa="zieljahr" inputmode="numeric" placeholder="${pr.zieljahr || ''}" value="${Kern.istZahl(ar.zieljahr) ? ar.zieljahr : ''}"></label>
     <label class="f"><span>Abschlag: Monate vor Regelaltersgrenze</span><input data-rpa="abschlagMonate" inputmode="numeric" placeholder="${dez(pr.abschlagMonate)}" value="${Kern.istZahl(ar.abschlagMonate) ? ar.abschlagMonate : ''}"></label></div><p class="klein" style="margin-top:0">Leer = wie oben.</p>` : ''}
     <table><tr><td class="l">Rentenauskunft</td><td>${punkteText(e.auskunft)}</td></tr><tr><td class="l">+ gekaufte Punkte${pr.zieljahr ? ' bis ' + pr.zieljahr : ''}</td><td>${punkteText(e.gekauft)}</td></tr><tr><td class="l">+ weitere Beitragspunkte</td><td>${punkteText(e.weitere)}</td></tr>
@@ -767,7 +774,7 @@ function renderEinst() {
         const abw = Object.keys(e.inflation).filter(y => Kern.istZahl(e.inflation[y])).map(Number).sort((a, b) => a - b);
         const frei = []; for (let y = (jahre[0] || aktJahr()); y <= (jahre[jahre.length - 1] || aktJahr()) + 20; y++) if (!abw.includes(y)) frei.push(y);
         return `<h3 style="margin:14px 0 4px;font-size:15px">Abweichende Inflation</h3>
-        ${abw.length ? `<div class="scroll"><table>${abw.map(y => `<tr><td class="l">${y}</td><td><input data-inflation="${y}" inputmode="decimal" value="${pct(e.inflation[y])}"> %</td></tr>`).join('')}</table></div><p class="klein">Feld leeren = Jahr folgt wieder dem Standard.</p>` : '<p class="klein">Keine, alle Jahre nutzen den Standard.</p>'}
+        ${abw.length ? `<div class="scroll"><table>${abw.map(y => `<tr><td class="l">${y}</td><td><span class="pmw"><input data-inflation="${y}" inputmode="decimal" value="${pct(e.inflation[y])}"> %${PM}</span></td></tr>`).join('')}</table></div><p class="klein">Feld leeren = Jahr folgt wieder dem Standard.</p>` : '<p class="klein">Keine, alle Jahre nutzen den Standard.</p>'}
         <div class="leiste"><select id="infl-jahr">${frei.map(y => `<option${y === aktJahr() + 1 ? ' selected' : ''}>${y}</option>`).join('')}</select><button class="b sec" data-aktion="infl-neu">+ Jahr</button></div>`;
       })()}</div>
     ${alternativHtml()}
@@ -1028,6 +1035,7 @@ document.addEventListener('click', ev => {
     'editor': () => editorStart(t.dataset.id), 'ed-fortschreiben': editorFortschreiben,
     'regel-info': () => regelInfo(t.dataset.id), 'regeln-inflation': regelnInflation,
     'regeln-inflation-ok': () => { const erg = Kern.inflationsRegelnNeu(d); dialogZu(); if (erg.length) { geaendert(); toast(`${erg.length} Positionen neu berechnet`); } else toast('Keine Änderung'); },
+    'pm': () => vorzeichen(t),
     'ed-ziel': () => { edZiel = t.dataset.wert; editor(editorId); },
     'ed-regel-weg': () => { const p = Kern.position(d, editorId); if (p && confirm('Regel löschen? Die Werte bleiben stehen.')) { Kern.regelLoeschen(p, +t.dataset.ab); editor(editorId); } },
     'ed-regel-laden': () => {
