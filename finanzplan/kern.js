@@ -184,6 +184,88 @@
   }
   function erweitern(d, von, bis) { const j = d.einstellungen.jahre; if (!j.von || von < j.von) j.von = von; if (!j.bis || bis > j.bis) j.bis = bis; }
 
+  // ---------- Gespeicherte Fortschreibungsregeln je Position ----------
+  // p.regeln (optional): [{ ab, bis (null = bis Planende), art, prozent, ausfuehrung: 'auto' | 'frage' | 'manuell' }]
+  // Der Startwert steht als Wert im Jahr „ab“. Innerhalb einer Position deckt jedes Jahr höchstens eine Regel ab.
+  function regelEnde(d, r) { return istZahl(r.bis) ? r.bis : (jahreBereich(d).bis || r.ab); }
+  function regelFuer(d, p, jahr) { return (p.regeln || []).find(r => jahr >= r.ab && jahr <= regelEnde(d, r)) || null; }
+  function regelSchritt(d, r, y, v) {
+    if (r.art === 'inflation') return v * (1 + inflation(d, y));
+    if (r.art === 'prozent') return v * (1 + (r.prozent || 0));
+    if (r.art === 'inflationPlus') return v * (1 + inflation(d, y) + (r.prozent || 0));
+    return v;
+  }
+  function regelnSortieren(p) { if (!p.regeln || !p.regeln.length) { delete p.regeln; return; } p.regeln.sort((a, b) => a.ab - b.ab); }
+  // Neue Regel speichern; überlappende Regeln werden gekürzt oder geteilt. Rückgabe: Texte der Kürzungen.
+  function regelSetzen(d, p, neu) {
+    const r = { ab: neu.ab, bis: istZahl(neu.bis) ? neu.bis : null, art: neu.art || 'konstant', ausfuehrung: neu.ausfuehrung || 'auto' };
+    if (r.art === 'prozent' || r.art === 'inflationPlus') r.prozent = neu.prozent || 0;
+    const ende = x => istZahl(x.bis) ? x.bis : Infinity, rEnde = ende(r), hinweise = [], liste = [];
+    (p.regeln || []).forEach(x => {
+      const xEnde = ende(x);
+      if (xEnde < r.ab || x.ab > rEnde) { liste.push(x); return; }
+      const txt = regelText(x);
+      if (x.ab < r.ab) liste.push(Object.assign({}, x, { bis: r.ab - 1 }));
+      if (xEnde > rEnde) liste.push(Object.assign({}, x, { ab: rEnde + 1 }));
+      const teile = (x.ab < r.ab ? 1 : 0) + (xEnde > rEnde ? 1 : 0);
+      hinweise.push(teile ? `Regel ${txt} wird gekürzt` : `Regel ${txt} wird ersetzt`);
+    });
+    liste.push(r); p.regeln = liste; regelnSortieren(p);
+    return hinweise;
+  }
+  function regelLoeschen(p, ab) { p.regeln = (p.regeln || []).filter(r => r.ab !== ab); regelnSortieren(p); }
+  function regelText(r) {
+    const art = { konstant: 'gleich bleibend', inflation: 'mit Inflation', prozent: `+${String(r2((r.prozent || 0) * 100)).replace('.', ',')} % pro Jahr`, inflationPlus: `Inflation ${(r.prozent || 0) < 0 ? '−' : '+'} ${String(r2(Math.abs(r.prozent || 0) * 100)).replace('.', ',')} %-Punkte` }[r.art] || r.art;
+    return `${r.ab} bis ${istZahl(r.bis) ? r.bis : 'Planende'}: ${art}`;
+  }
+  // Abschnitt einer Regel ab Jahr „von“ neu rechnen. Ausgangswert ist der Wert des Vorjahres (oder basis[jahr]).
+  // Beginnt die Regel in „von“, bleibt ihr Startwert stehen und die Rechnung beginnt im Folgejahr.
+  // Abgeschlossene Jahre werden nicht verändert. Rückgabe: geänderte Jahre.
+  function regelRechnen(d, p, r, von, basis) {
+    const ende = regelEnde(d, r), geaendert = []; let start = Math.max(von, r.ab);
+    if (start === r.ab) start = r.ab + 1;
+    const b = (basis && istZahl(basis[start - 1])) ? basis[start - 1] : wert(p, start - 1);
+    if (!istZahl(b)) return geaendert;
+    let v = b;
+    for (let y = start; y <= ende; y++) {
+      if (jahrGesperrt(d, y)) { const w = wert(p, y); v = istZahl(w) ? w : regelSchritt(d, r, y, v); continue; }
+      v = regelSchritt(d, r, y, v); const neu = r2(v);
+      if (p.werte[y] !== neu) { p.werte[y] = neu; geaendert.push(y); }
+    }
+    return geaendert;
+  }
+  // Alle Regeln einer Position ab einem Jahr neu rechnen (in Reihenfolge, damit Folgeabschnitte den neuen Stand sehen)
+  function regelnNeuRechnen(d, p, abJahr, basis) {
+    const g = []; (p.regeln || []).forEach(r => { if (regelEnde(d, r) >= abJahr) g.push(...regelRechnen(d, p, r, abJahr, basis)); }); return g;
+  }
+  // Nach einer Wertänderung in Jahr y: Folgejahre der Regel ab y+1 neu (der eingegebene Wert bleibt stehen)
+  function regelNachWert(d, p, y) { const r = regelFuer(d, p, y); return r && y < regelEnde(d, r) ? regelRechnen(d, p, r, y + 1) : []; }
+  // „nur dieses Jahr“: Regel um Jahr y herum teilen, Folgejahre behalten ihre Werte
+  function regelTeilen(d, p, y) {
+    const r = regelFuer(d, p, y); if (!r) return false;
+    const ende = regelEnde(d, r), liste = (p.regeln || []).filter(x => x !== r);
+    if (r.ab < y) liste.push(Object.assign({}, r, { bis: y - 1 }));
+    if (y < ende) liste.push(Object.assign({}, r, { ab: y + 1 }));
+    p.regeln = liste; regelnSortieren(p); return true;
+  }
+  // Planende verlängert: Regeln ohne Ende füllen die neuen Jahre
+  function regelnErweitern(d, altBis) {
+    const neu = jahreBereich(d).bis; if (!istZahl(altBis) || !neu || neu <= altBis) return [];
+    const betroffen = [];
+    d.positionen.forEach(p => (p.regeln || []).forEach(r => { if (!istZahl(r.bis) && r.ab <= altBis && regelRechnen(d, p, r, altBis + 1).length) betroffen.push(p); }));
+    return betroffen;
+  }
+  // Positionen mit Inflationsregel ab dem ersten offenen Jahr
+  function inflationsRegeln(d) {
+    return d.positionen.filter(p => (p.regeln || []).some(r => r.art === 'inflation' || r.art === 'inflationPlus'));
+  }
+  function erstesOffenesJahr(d) { const b = jahreBereich(d); let y = b.von || 0; while (y <= (b.bis || 0) && jahrGesperrt(d, y)) y++; return y; }
+  function inflationsRegelnNeu(d) {
+    const ab = erstesOffenesJahr(d), erg = [];
+    inflationsRegeln(d).forEach(p => { const g = regelnNeuRechnen(d, p, ab); if (g.length) erg.push({ id: p.id, name: p.name, jahre: g }); });
+    return erg;
+  }
+
   // ---------- Protokolle ----------
   const norm = s => String(s == null ? '' : s).replace(/\s+/g, ' ').trim();
   const klein = s => norm(s).toLowerCase();
@@ -376,6 +458,9 @@
     if (modus === 'differenz') {
       const diff = ist - (plan || 0);
       for (let y = jahr + 1; y <= bis; y++) { const v = wert(p, y); if (v != null) { p.werte[y] = r2(v + diff); geaendert.push(y); } }
+    } else if (modus === 'regel') {
+      // Ist wird Ausgangswert, Folgejahre nach den gespeicherten Regeln
+      return regelnNeuRechnen(d, p, jahr + 1, { [jahr]: ist });
     } else if (modus === 'inflation') {
       let v = ist;
       for (let y = jahr + 1; y <= bis; y++) { v = v * (1 + inflation(d, y)); p.werte[y] = r2(v); geaendert.push(y); }
@@ -767,7 +852,8 @@
     return l;
   }
 
-  return { jahrGesperrt, alternativ, alternativName, alternativRentenpunkte, alternativVorhanden, alternativAktiv, alternativWert, hatAlternativ, alternativFortschreiben, alternativLoeschen, alternativUmstellen, quelleFuer,
+  return { regelEnde, regelFuer, regelSetzen, regelLoeschen, regelText, regelRechnen, regelnNeuRechnen, regelNachWert, regelTeilen, regelnErweitern, inflationsRegeln, inflationsRegelnNeu, erstesOffenesJahr,
+    jahrGesperrt, alternativ, alternativName, alternativRentenpunkte, alternativVorhanden, alternativAktiv, alternativWert, hatAlternativ, alternativFortschreiben, alternativLoeschen, alternativUmstellen, quelleFuer,
     restjahrRechner, restjahrErgebnis, vermoegenPrognose, vermoegenPrognoseSetzen, VERSION, PROTOKOLLE, leer, normalisieren, neueId, r2, istZahl, norm, klein, jahreBereich, jahresListe, gruppe, position, positionenVon, positionVerschieben, wert, wertAus,
     jahresSumme, ampel, ampelBand, inflation, fortschreiben, erweitern, schluessel, eintraegeJahr, zielPosition, protokollSchluessel, protokollIst,
     protokollGruppen, autoKennzahlen, abschlussVorschlag, folgejahreAnpassen, jahrAbschliessen, letztesAbgeschlossen, jahrOeffnen, momentaufnahme,
