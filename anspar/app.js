@@ -103,34 +103,93 @@ function tipBind(el, punkte) {
   el.addEventListener('mouseleave', weg); el.addEventListener('touchend', () => setTimeout(weg, 1800));
 }
 
-function pfadDiagramm(host, D) {
-  const W = Math.max(320, breite()), H = Math.round(W < 500 ? 260 : 300), L = 58, R = 10, T = 14, B = 28;
-  const ziel = Kern.fortschreiben(plan, plan.rendite.ziel, plan.start.datum, { Wachstum: plan.start.wert }, { monatlich: true });
-  const unter = Kern.fortschreiben(plan, plan.rendite.untergrenze, plan.start.datum, { Wachstum: plan.start.wert }, { monatlich: true });
-  const t0 = Kern.d(plan.start.datum).getTime(), t1 = Kern.d(Kern.endJahr(plan) + '-12-31').getTime();
-  const ymin = Math.floor(Math.min(plan.start.wert, ...D.st.map(s => s.wert)) * 0.9 / 100000) * 100000;
-  const sk = skala(Math.max(ziel[ziel.length - 1].wert, ...D.st.map(s => s.wert), D.prog.ziel.ende.wert) * 1.03 - ymin, 4), ymax = ymin + sk.max;
-  const X = s => L + (Kern.d(s).getTime() - t0) / (t1 - t0) * (W - L - R), Y = v => T + (1 - (v - ymin) / (ymax - ymin)) * (H - T - B);
+// ---------- Zeit-Diagramme (Pfad und Dividenden) ----------
+let zeitraum = 'alles';
+const ZEITRAEUME = [['ytd', 'YTD'], ['1', '1 J.'], ['3', '3 J.'], ['5', '5 J.'], ['alles', 'Alles']];
+function zeitraumSeg() { return `<div class="seg" style="margin-bottom:10px">${ZEITRAEUME.map(([k, t]) => `<button data-zr="${k}" class="${zeitraum === k ? 'on' : ''}">${t}</button>`).join('')}</div>`; }
+// Anzeigebereich: „Alles“ = Plan-Start bis Ende der Planlaufzeit; sonst zurück ab dem letzten Stichtag (bzw. heute)
+function bereich(D) {
+  if (zeitraum === 'alles') return { von: plan.start.datum, bis: Kern.endJahr(plan) + '-12-31', alles: true };
+  const ende = [heute(), D.letzt.datum].sort().pop(), e = Kern.d(ende);
+  const frueh = [plan.start.datum, D.st[0].datum].sort()[0]; // nicht vor den ersten Daten beginnen
+  let von = zeitraum === 'ytd' ? ende.slice(0, 4) + '-01-01' : Kern.iso(new Date(Date.UTC(e.getUTCFullYear() - +zeitraum, e.getUTCMonth(), e.getUTCDate())));
+  if (von < frueh) von = frueh;
+  const rand = Math.max(7, Math.round((e - Kern.d(von)) / 864e5 * 0.04));
+  return { von, bis: Kern.iso(new Date(e.getTime() + rand * 864e5)), alles: false };
+}
+const MON = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'];
+// cfg: { band(datum) -> [unter, ziel] | null, ist: [{datum, wert}], linien: [[{datum, wert}]] (gestrichelt), tip(datum) -> html, H }
+function zeitDiagramm(host, D, cfg) {
+  const W = Math.max(320, breite()), H = cfg.H || Math.round(W < 500 ? 260 : 300), L = 58, R = 10, T = 14, B = 28;
+  const b = bereich(D), t0 = Kern.d(b.von).getTime(), t1 = Kern.d(b.bis).getTime();
+  const tage = [];
+  for (let t = t0; t <= t1; t += Math.max(1, Math.round((t1 - t0) / 864e5 / 120)) * 864e5) tage.push(Kern.iso(new Date(t)));
+  if (tage[tage.length - 1] !== b.bis) tage.push(b.bis);
+  const bandP = tage.map(d => ({ d, w: cfg.band(d) })).filter(x => x.w);
+  const ist = cfg.ist.filter(p => p.datum >= b.von && p.datum <= b.bis && p.wert != null);
+  const linien = (cfg.linien || []).map(l => l.filter(p => p.datum >= b.von && p.datum <= b.bis));
+  const werte = [].concat(...bandP.map(x => x.w), ist.map(p => p.wert), ...linien.map(l => l.map(p => p.wert)));
+  if (!werte.length) { host.innerHTML = '<p class="muted">Keine Werte in diesem Zeitraum.</p>'; return; }
+  let lo = Math.min(...werte), hi = Math.max(...werte); if (hi - lo < hi * 0.02) { lo -= hi * 0.02; hi += hi * 0.02; }
+  const sk = skala((hi - lo) * 1.1, 4), ymin = Math.max(0, Math.floor((lo - (hi - lo) * 0.05) / sk.step) * sk.step), ymax = ymin + sk.step * Math.ceil((hi - ymin) / sk.step);
+  const X = d => L + (Kern.d(d).getTime() - t0) / (t1 - t0) * (W - L - R), Y = v => T + (1 - (v - ymin) / (ymax - ymin)) * (H - T - B);
   let g = '';
-  for (let v = ymin; v <= ymax + 1; v += sk.step) g += `<line x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--grid)"/><text x="${L - 8}" y="${Y(v) + 4}" text-anchor="end" font-size="12" fill="var(--ink2)">${keur(v)}</text>`;
-  for (let j = +plan.start.datum.slice(0, 4) + 1; j <= Kern.endJahr(plan); j++) if (!(W < 500 && j === Kern.endJahr(plan) - 1)) g += `<text x="${X(j + '-12-31')}" y="${H - 8}" text-anchor="${j === Kern.endJahr(plan) ? 'end' : 'middle'}" font-size="12" fill="var(--ink2)">${j}</text>`;
-  const band = ziel.map(p => `${X(p.datum)},${Y(p.wert)}`).join(' ') + ' ' + unter.slice().reverse().map(p => `${X(p.datum)},${Y(p.wert)}`).join(' ');
-  g += `<polygon points="${band}" fill="var(--band)"/>`;
-  g += `<polyline points="${ziel.map(p => `${X(p.datum)},${Y(p.wert)}`).join(' ')}" fill="none" stroke="var(--accent)" stroke-width="1.5" opacity=".55"/>`;
-  g += `<polyline points="${unter.map(p => `${X(p.datum)},${Y(p.wert)}`).join(' ')}" fill="none" stroke="var(--accent)" stroke-width="1.5" opacity=".55"/>`;
-  ['ziel', 'untergrenze'].forEach(a => { const p = D.prog[a].punkte; g += `<polyline points="${p.map(q => `${X(q.datum)},${Y(q.wert)}`).join(' ')}" fill="none" stroke="var(--ink2)" stroke-width="2" stroke-dasharray="5 4"/>`; });
-  g += `<polyline points="${D.st.map(s => `${X(s.datum)},${Y(s.wert)}`).join(' ')}" fill="none" stroke="var(--ink)" stroke-width="2"/>`;
-  D.st.forEach(s => g += `<circle cx="${X(s.datum)}" cy="${Y(s.wert)}" r="5" fill="var(--ink)" stroke="var(--card)" stroke-width="2"/>`);
+  for (let v = ymin; v <= ymax + 1e-6; v += sk.step) g += `<line x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--grid)"/><text x="${L - 8}" y="${Y(v) + 4}" text-anchor="end" font-size="12" fill="var(--ink2)">${sk.step < 1000 ? eur(v) : keur(v)}</text>`;
+  // Achse: Jahre (31.12. = Meilenstein) bei mehr als zwei Jahren, sonst Quartale
+  const j0 = +b.von.slice(0, 4), j1 = +b.bis.slice(0, 4);
+  if ((t1 - t0) / 864e5 > 730) {
+    const n = j1 - j0, schritt = W < 500 && n > 7 ? 2 : 1;
+    for (let j = j0; j <= j1; j++) { const d = j + '-12-31'; if (d < b.von || d > b.bis || (j1 - j) % schritt) continue; g += `<text x="${X(d)}" y="${H - 8}" text-anchor="${X(d) > W - R - 20 ? 'end' : 'middle'}" font-size="12" fill="var(--ink2)">${j}</text>`; }
+  } else if ((t1 - t0) / 864e5 < 100) {
+    const schritt = Math.max(1, Math.round((t1 - t0) / 864e5 / 4)) * 864e5;
+    for (let t = t0; t <= t1 - schritt / 2; t += schritt) { const d = Kern.iso(new Date(t)); g += `<text x="${X(d)}" y="${H - 8}" text-anchor="${t === t0 ? 'start' : 'middle'}" font-size="12" fill="var(--ink2)">${d.slice(8, 10)}.${d.slice(5, 7)}.</text>`; }
+  } else {
+    const monate = (t1 - t0) / 864e5 > 400 ? [0, 6] : [0, 3, 6, 9];
+    for (let j = j0; j <= j1; j++) monate.forEach(m => { const d = Kern.iso(new Date(Date.UTC(j, m, 1))); if (d < b.von || d > b.bis) return; g += `<line x1="${X(d)}" x2="${X(d)}" y1="${T}" y2="${H - B}" stroke="var(--grid)"/><text x="${X(d)}" y="${H - 8}" text-anchor="${X(d) > W - R - 24 ? 'end' : X(d) < L + 20 ? 'start' : 'middle'}" font-size="12" fill="var(--ink2)">${MON[m]} ${String(j).slice(2)}</text>`; });
+  }
+  if (bandP.length > 1) {
+    g += `<polygon points="${bandP.map(x => `${X(x.d)},${Y(x.w[1])}`).join(' ')} ${bandP.slice().reverse().map(x => `${X(x.d)},${Y(x.w[0])}`).join(' ')}" fill="var(--band)"/>`;
+    [0, 1].forEach(k => g += `<polyline points="${bandP.map(x => `${X(x.d)},${Y(x.w[k])}`).join(' ')}" fill="none" stroke="var(--accent)" stroke-width="1.5" opacity=".55"/>`);
+  }
+  linien.forEach(l => { if (l.length > 1) g += `<polyline points="${l.map(q => `${X(q.datum)},${Y(q.wert)}`).join(' ')}" fill="none" stroke="var(--ink2)" stroke-width="2" stroke-dasharray="5 4"/>`; });
+  if (ist.length > 1) g += `<polyline points="${ist.map(p => `${X(p.datum)},${Y(p.wert)}`).join(' ')}" fill="none" stroke="var(--ink)" stroke-width="2"/>`;
+  const r = ist.length > 40 ? 3 : 5;
+  ist.forEach(p => g += `<circle cx="${X(p.datum)}" cy="${Y(p.wert)}" r="${r}" fill="var(--ink)" stroke="var(--card)" stroke-width="2"/>`);
   g += `<line class="cross" x1="0" x2="0" y1="${T}" y2="${H - B}" stroke="var(--ink2)" stroke-width="1" style="display:none"/>`;
   host.innerHTML = svg(W, H, g);
-  const pts = [];
-  for (let j = +plan.start.datum.slice(0, 4) + 1; j <= Kern.endJahr(plan); j++) {
-    const m = Kern.meilenstein(plan, j), ist = D.st.filter(s => s.datum.slice(0, 4) === String(j)).pop();
-    const pr = D.prog.ziel.punkte.find(p => p.jahr === j), pu = D.prog.untergrenze.punkte.find(p => p.jahr === j);
-    const px = X(j + '-12-31');
-    pts.push({ x: px / W, px, html: `<b>31.12.${j}</b><br>Ziel ${eur(m && m.ziel)}<br>Untergrenze ${eur(m && m.untergrenze)}` + (ist ? `<br>Ist ${datum(ist.datum)}: <b>${eur(ist.wert)}</b>` : '') + (pr && pu ? `<br>Fortschreibung ${keur(pu.wert)} bis ${keur(pr.wert)}` : '') });
-  }
-  tipBind(host, pts);
+  // Hover: jeder Stichtag, dazu im Gesamtbild die Jahresenden
+  const punkte = ist.map(p => p.datum);
+  if (b.alles) for (let j = j0; j <= j1; j++) { const d = j + '-12-31'; if (!punkte.some(x => x.slice(0, 4) === String(j) && x.slice(5, 7) === '12')) punkte.push(d); }
+  tipBind(host, punkte.filter(d => d >= b.von && d <= b.bis).map(d => { const px = X(d); return { x: px / W, px, html: cfg.tip(d) }; }));
+}
+function pfadDiagramm(host, D) {
+  const b = bereich(D), mitProg = b.alles;
+  zeitDiagramm(host, D, {
+    band: d => d < plan.start.datum ? null : [Kern.planWert(plan, 'untergrenze', d), Kern.planWert(plan, 'ziel', d)],
+    ist: D.st.map(s => ({ datum: s.datum, wert: s.wert })),
+    linien: mitProg ? ['ziel', 'untergrenze'].map(a => D.prog[a].punkte.map(q => ({ datum: q.datum, wert: q.wert }))) : [],
+    tip: d => { const s = D.st.find(x => x.datum === d), m = d.slice(5) === '12-31' ? Kern.meilenstein(plan, +d.slice(0, 4)) : null;
+      const pr = D.prog.ziel.punkte.find(p => p.datum === d), pu = D.prog.untergrenze.punkte.find(p => p.datum === d);
+      return `<b>${datum(d)}</b>` + (s ? `<br>Ist: <b>${eur(s.wert)}</b>` : '') + (m ? `<br>Meilenstein ${keur(m.untergrenze)} bis ${keur(m.ziel)}` : d >= plan.start.datum ? `<br>Plan ${keur(Kern.planWert(plan, 'untergrenze', d))} bis ${keur(Kern.planWert(plan, 'ziel', d))}` : '') + (!s && pr && pu ? `<br>Fortschreibung ${keur(pu.wert)} bis ${keur(pr.wert)}` : ''); }
+  });
+}
+function divDiagramm(host, D) {
+  // Plan je Datum: linear zwischen den Meilensteinen (31.12.); im ersten Jahr ab den Dividenden des ersten Stichtags (wie die Dividenden-Ampel)
+  const ms = plan.meilensteine.slice().sort((x, y) => x.jahr - y.jahr), st0 = D.st[0];
+  const stuetz = [{ d: (ms[0].jahr - 1) + '-12-31', u: st0 ? st0.dividenden : ms[0].divUntergrenze, z: st0 ? st0.dividenden : ms[0].divZiel }].concat(ms.map(m => ({ d: m.jahr + '-12-31', u: m.divUntergrenze, z: m.divZiel })));
+  const band = d => {
+    for (let i = 1; i < stuetz.length; i++) if (d <= stuetz[i].d && d >= stuetz[i - 1].d) {
+      const a = stuetz[i - 1], c = stuetz[i], f = (Kern.d(d) - Kern.d(a.d)) / (Kern.d(c.d) - Kern.d(a.d));
+      return [a.u + (c.u - a.u) * f, a.z + (c.z - a.z) * f];
+    }
+    return null;
+  };
+  zeitDiagramm(host, D, {
+    H: 240, band,
+    ist: D.st.map(s => ({ datum: s.datum, wert: s.dividenden })),
+    tip: d => { const s = D.st.find(x => x.datum === d), w = band(d);
+      return `<b>${datum(d)}</b>` + (s ? `<br>Ist (erwartet p.a.): <b>${eur(s.dividenden)}</b>` : '') + (w ? `<br>Plan ${eur(w[0])} bis ${eur(w[1])}` : ''); }
+  });
 }
 
 function stapelBalken(werte) {
@@ -139,31 +198,6 @@ function stapelBalken(werte) {
 }
 const legende = () => '<div class="legend">' + Kern.TOEPFE.map(t => `<span><i style="background:${FARBE[t]}"></i>${t}</span>`).join('') + '</div>';
 
-function divDiagramm(host, D) {
-  const W = Math.max(320, breite()), H = 230, L = 58, R = 10, T = 14, B = 28;
-  const jahre = plan.meilensteine.map(m => m.jahr);
-  const istJ = {}; D.st.filter(s => s.datum.slice(5, 7) === '12').forEach(s => istJ[s.datum.slice(0, 4)] = s);
-  const sk = skala(Math.max(...plan.meilensteine.map(m => m.divZiel), ...D.st.map(s => s.dividenden)) * 1.05, 4), ymax = sk.max;
-  const bw = (W - L - R) / (jahre.length + 1);
-  const X = i => L + bw * (i + 1), Y = v => T + (1 - v / ymax) * (H - T - B);
-  let g = '';
-  for (let v = 0; v <= ymax + 1; v += sk.step) g += `<line x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--grid)"/><text x="${L - 8}" y="${Y(v) + 4}" text-anchor="end" font-size="12" fill="var(--ink2)">${keur(v)}</text>`;
-  const st0 = D.st[0];
-  g += `<text x="${L + bw * 0}" y="${H - 8}" text-anchor="middle" font-size="12" fill="var(--ink2)">${st0.datum.slice(0, 4)}</text><circle cx="${L}" cy="${Y(st0.dividenden)}" r="5" fill="var(--ink)" stroke="var(--card)" stroke-width="2"/>`;
-  const pts = [{ x: L / W, px: L, html: `<b>Start ${datum(st0.datum)}</b><br>Dividenden p.a. ${eur(st0.dividenden)}` }];
-  jahre.forEach((j, i) => {
-    const m = Kern.meilenstein(plan, j), x = X(i);
-    g += `<line x1="${x}" x2="${x}" y1="${Y(m.divZiel)}" y2="${Y(m.divUntergrenze)}" stroke="var(--accent)" stroke-width="2"/>`;
-    g += `<line x1="${x - 7}" x2="${x + 7}" y1="${Y(m.divZiel)}" y2="${Y(m.divZiel)}" stroke="var(--accent)" stroke-width="2"/><line x1="${x - 7}" x2="${x + 7}" y1="${Y(m.divUntergrenze)}" y2="${Y(m.divUntergrenze)}" stroke="var(--accent)" stroke-width="2"/>`;
-    const ist = istJ[j];
-    if (ist) g += `<circle cx="${x}" cy="${Y(ist.dividenden)}" r="5" fill="var(--ink)" stroke="var(--card)" stroke-width="2"/>`;
-    g += `<text x="${x}" y="${H - 8}" text-anchor="middle" font-size="12" fill="var(--ink2)">${j}</text>`;
-    pts.push({ x: x / W, px: x, html: `<b>${j}</b><br>Plan ${eur(m.divUntergrenze)} bis ${eur(m.divZiel)}` + (ist ? `<br>Ist: <b>${eur(ist.dividenden)}</b>` : '') });
-  });
-  g += `<line class="cross" x1="0" x2="0" y1="${T}" y2="${H - B}" stroke="var(--ink2)" stroke-width="1" style="display:none"/>`;
-  host.innerHTML = svg(W, H, g);
-  tipBind(host, pts);
-}
 
 // ---------- Ansichten ----------
 const AMPEL_TEXT = { gruen: 'Über dem Zielpfad', gelb: 'Zwischen Untergrenze und Ziel', rot: 'Unter der Untergrenze', start: 'Ausgangsstand' };
@@ -231,8 +265,8 @@ function pfad(D) {
     return `<tr><td>${m.jahr}</td><td>${eur(m.divUntergrenze)} – ${eur(m.divZiel)}</td><td>${s ? eur(s.dividenden) : ''}</td><td>${s ? status(a) : ''}</td></tr>`; }).join('');
   const pz = D.prog.ziel, pu = D.prog.untergrenze;
   $('v-pfad').innerHTML = `
-    <div class="card"><h2>Depotwert gegen Zielpfad</h2><div class="chart" id="c-pfad"></div>
-      <div class="legend"><span><i style="background:var(--band)"></i>Band Untergrenze bis Ziel</span><span><i style="background:var(--ink)"></i>Ist (Stichtage)</span><span><i style="background:var(--ink2)"></i>Fortschreibung ab ${datum(L.datum)} (gestrichelt)</span></div></div>
+    <div class="card"><h2>Depotwert gegen Zielpfad</h2>${zeitraumSeg()}<div class="chart" id="c-pfad"></div>
+      <div class="legend"><span><i style="background:var(--band)"></i>Band Untergrenze bis Ziel</span><span><i style="background:var(--ink)"></i>Ist (Stichtage)</span>${zeitraum === 'alles' ? `<span><i style="background:var(--ink2)"></i>Fortschreibung ab ${datum(L.datum)} (gestrichelt)</span>` : ''}</div></div>
     <div class="card"><h2>Meilensteine am 31.12.</h2><div class="scroll"><h3 class="muted" style="font-size:14px;margin:4px 0">Depotwert</h3><table><tr><th>Jahr</th><th>Untergrenze – Ziel</th><th>Ist</th><th></th></tr>${rows}</table>
       <h3 class="muted" style="font-size:14px;margin:16px 0 4px">Brutto-Dividenden pro Jahr</h3><table><tr><th>Jahr</th><th>Untergrenze – Ziel</th><th>Ist</th><th></th></tr>${divRows}</table></div>
       <p class="muted">Ziel rechnet mit ${pct(plan.rendite.ziel)} Gesamtrendite nach Steuern, Untergrenze mit ${pct(plan.rendite.untergrenze, 0)}. Sonderzahlungen sind im Jahr ihres Eingangs enthalten.${plan.entnahme ? (plan.entnahme.nurDividenden ? ' Ab ' + plan.entnahme.abJahr + ' zieht der Pfad nur die Dividenden ab (Variante „nur Dividenden“, Lücke aus dem Cash-Puffer).' : ' Ab ' + plan.entnahme.abJahr + ' zieht der Pfad die Entnahme ab (' + pct(plan.entnahme.quote) + ' auf den Depotwert Ende ' + (plan.entnahme.abJahr - 1) + ', zuerst Dividenden, Rest aus dem Wachstum).') : ''} Dividenden-Ist ist die erwartete Jahresdividende am Dezember-Stichtag. Im April vergleicht das Cockpit mit dem anteiligen Pfad.</p></div>
@@ -315,8 +349,8 @@ function toepfeUeberblick(D) {
 function dividenden(D) {
   const L = D.letzt, dr = Kern.divRenditen(L);
   $('v-div').innerHTML = `
-    <div class="card"><h2>Brutto-Dividenden pro Jahr</h2><div class="chart" id="c-div"></div>
-      <div class="legend"><span><i style="background:var(--accent)"></i>Plan: Untergrenze bis Ziel</span><span><i style="background:var(--ink)"></i>Ist (Dezember-Stichtag, erwartete Jahresdividende)</span></div></div>
+    <div class="card"><h2>Erwartete Brutto-Dividenden pro Jahr</h2>${zeitraumSeg()}<div class="chart" id="c-div"></div>
+      <div class="legend"><span><i style="background:var(--accent)"></i>Plan: Untergrenze bis Ziel</span><span><i style="background:var(--ink)"></i>Ist je Stichtag (erwartete Jahresdividende)</span></div></div>
     <div class="card"><h2>Dividendendeckung</h2><dl class="kv">
       <dt>Heute bei ${pct(plan.entnahmeQuote)} Entnahme</dt><dd>${pct(D.deckung)}</dd>
       <dt>Ende ${Kern.uebergabeJahr(plan)} bei ${pct(plan.rendite.untergrenze, 0)} / ${pct(plan.rendite.ziel)}</dt><dd>${pct(D.prog.untergrenze.deckung)} / ${pct(D.prog.ziel.deckung)}</dd>
@@ -664,6 +698,7 @@ async function zuletzt() {
 document.addEventListener('click', e => {
   const t = e.target.closest('button'); if (!t) return;
   if (t.dataset.v) zeige(t.dataset.v);
+  else if (t.dataset.zr) { zeitraum = t.dataset.zr; const D = ableiten(); if (ansicht === 'div') dividenden(D); else pfad(D); }
   else if (t.dataset.topf) { topfTab = t.dataset.topf; toepfe(ableiten()); }
   else if (t.dataset.load) oeffnen(t.dataset.load === 'plan' ? 'daten' : 'excel');
   else if (t.id === 'zuletzt') zuletzt();
