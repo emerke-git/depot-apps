@@ -200,28 +200,38 @@
   function regelSetzen(d, p, neu) {
     const r = { ab: neu.ab, bis: istZahl(neu.bis) ? neu.bis : null, art: neu.art || 'konstant', ausfuehrung: neu.ausfuehrung || 'auto' };
     if (r.art === 'prozent' || r.art === 'inflationPlus') r.prozent = neu.prozent || 0;
+    if (r.art === 'formel') { r.ausfuehrung = 'auto'; r.anteile = (neu.anteile || []).filter(a => a.position); if (neu.grund && istZahl(neu.grund.wert)) r.grund = Object.assign({ art: 'konstant' }, neu.grund); }
     const ende = x => istZahl(x.bis) ? x.bis : Infinity, rEnde = ende(r), hinweise = [], liste = [];
     (p.regeln || []).forEach(x => {
       const xEnde = ende(x);
       if (xEnde < r.ab || x.ab > rEnde) { liste.push(x); return; }
-      const txt = regelText(x);
+      const txt = regelText(x, d);
       if (x.ab < r.ab) liste.push(Object.assign({}, x, { bis: r.ab - 1 }));
-      if (xEnde > rEnde) liste.push(Object.assign({}, x, { ab: rEnde + 1 }));
+      if (xEnde > rEnde) liste.push(regelAb(d, x, rEnde + 1));
       const teile = (x.ab < r.ab ? 1 : 0) + (xEnde > rEnde ? 1 : 0);
       hinweise.push(teile ? `Regel ${txt} wird gekürzt` : `Regel ${txt} wird ersetzt`);
     });
     liste.push(r); p.regeln = liste; regelnSortieren(p);
     return hinweise;
   }
+  function regelAb(d, r, ab) { const n = Object.assign({}, r, { ab }); if (r.art === 'formel' && r.grund) n.grund = Object.assign({}, r.grund, { wert: r2(grundWert(d, r, ab)) }); return n; }
   function regelLoeschen(p, ab) { p.regeln = (p.regeln || []).filter(r => r.ab !== ab); regelnSortieren(p); }
-  function regelText(r) {
+  function regelText(r, d) {
     const art = { konstant: 'gleich bleibend', inflation: 'mit Inflation', prozent: `+${String(r2((r.prozent || 0) * 100)).replace('.', ',')} % pro Jahr`, inflationPlus: `Inflation ${(r.prozent || 0) < 0 ? '−' : '+'} ${String(r2(Math.abs(r.prozent || 0) * 100)).replace('.', ',')} %-Punkte` }[r.art] || r.art;
-    return `${r.ab} bis ${istZahl(r.bis) ? r.bis : 'Planende'}: ${art}`;
+    const zeit = `${r.ab} bis ${istZahl(r.bis) ? r.bis : 'Planende'}`;
+    if (r.art === 'formel') {
+      const teile = [];
+      if (r.grund && istZahl(r.grund.wert)) teile.push(`${String(r2(r.grund.wert)).replace('.', ',')} € im Jahr, ${regelText(Object.assign({ ab: 0 }, r.grund)).split(': ')[1]}`);
+      (r.anteile || []).forEach(a => teile.push(`${(a.anteil || 0) < 0 ? (teile.length ? '− ' : '−') : teile.length ? '+ ' : ''}${String(r2(Math.abs(a.anteil || 0) * 100)).replace('.', ',')} % von ${(d && position(d, a.position) || {}).name || '?'}`));
+      return `${zeit}: ${teile.join(' ') || 'Formel'}`;
+    }
+    return `${zeit}: ${art}`;
   }
   // Abschnitt einer Regel ab Jahr „von“ neu rechnen. Ausgangswert ist der Wert des Vorjahres (oder basis[jahr]).
   // Beginnt die Regel in „von“, bleibt ihr Startwert stehen und die Rechnung beginnt im Folgejahr.
   // Abgeschlossene Jahre werden nicht verändert. Rückgabe: geänderte Jahre.
   function regelRechnen(d, p, r, von, basis) {
+    if (r.art === 'formel') return formelRegelRechnen(d, p, r, von);
     const ende = regelEnde(d, r), geaendert = []; let start = Math.max(von, r.ab);
     if (start === r.ab) start = r.ab + 1;
     const b = (basis && istZahl(basis[start - 1])) ? basis[start - 1] : wert(p, start - 1);
@@ -245,24 +255,73 @@
     const r = regelFuer(d, p, y); if (!r) return false;
     const ende = regelEnde(d, r), liste = (p.regeln || []).filter(x => x !== r);
     if (r.ab < y) liste.push(Object.assign({}, r, { bis: y - 1 }));
-    if (y < ende) liste.push(Object.assign({}, r, { ab: y + 1 }));
+    if (y < ende) liste.push(regelAb(d, r, y + 1));
     p.regeln = liste; regelnSortieren(p); return true;
   }
   // Planende verlängert: Regeln ohne Ende füllen die neuen Jahre
   function regelnErweitern(d, altBis) {
     const neu = jahreBereich(d).bis; if (!istZahl(altBis) || !neu || neu <= altBis) return [];
     const betroffen = [];
-    d.positionen.forEach(p => (p.regeln || []).forEach(r => { if (!istZahl(r.bis) && r.ab <= altBis && regelRechnen(d, p, r, altBis + 1).length) betroffen.push(p); }));
+    d.positionen.forEach(p => (p.regeln || []).forEach(r => { if (r.art !== 'formel' && !istZahl(r.bis) && r.ab <= altBis && regelRechnen(d, p, r, altBis + 1).length) betroffen.push(p); }));
+    formelnRechnen(d).forEach(x => { const p = position(d, x.id); if (!betroffen.includes(p)) betroffen.push(p); });
     return betroffen;
   }
   // Positionen mit Inflationsregel ab dem ersten offenen Jahr
   function inflationsRegeln(d) {
-    return d.positionen.filter(p => (p.regeln || []).some(r => r.art === 'inflation' || r.art === 'inflationPlus'));
+    const infl = a => a === 'inflation' || a === 'inflationPlus';
+    return d.positionen.filter(p => (p.regeln || []).some(r => infl(r.art) || (r.art === 'formel' && r.grund && infl(r.grund.art))));
   }
-  function erstesOffenesJahr(d) { const b = jahreBereich(d); let y = b.von || 0; while (y <= (b.bis || 0) && jahrGesperrt(d, y)) y++; return y; }
+  // ---------- Formelregeln: Grundbetrag + Anteile anderer Positionen ----------
+  // r.art = 'formel', r.grund = { wert (Jahreswert im Jahr ab), art, prozent } (optional), r.anteile = [{ position, anteil }]
+  // Wert_y = Grundbetrag_y + Σ anteil × Wert der Quelle im selben Jahr. Formeln werden immer automatisch nachgerechnet.
+  function grundWert(d, r, y) {
+    const g = r.grund; if (!g || !istZahl(g.wert)) return 0;
+    let v = g.wert; for (let j = r.ab + 1; j <= y; j++) v = regelSchritt(d, g, j, v); return v;
+  }
+  function formelWert(d, r, y, wertVon) {
+    return grundWert(d, r, y) + (r.anteile || []).reduce((s, a) => { const q = position(d, a.position), w = q ? wertVon(q, y) : null; return s + (istZahl(w) ? w * (a.anteil || 0) : 0); }, 0);
+  }
+  const formelRegeln = p => (p.regeln || []).filter(r => r.art === 'formel');
+  const quellenVon = p => [...new Set(formelRegeln(p).flatMap(r => (r.anteile || []).map(a => a.position)))];
+  // Positionen, deren Formeln die Position id nutzen
+  function formelNutzer(d, id) { return d.positionen.filter(p => p.id !== id && quellenVon(p).includes(id)); }
+  // Würde die Position p mit diesen Quellen einen Kreisbezug erzeugen?
+  function formelKreis(d, p, quellen) {
+    const besucht = new Set(), stapel = [...quellen];
+    while (stapel.length) { const id = stapel.pop(); if (id === p.id) return true; if (besucht.has(id)) continue; besucht.add(id); const q = position(d, id); if (q) stapel.push(...quellenVon(q)); }
+    return false;
+  }
+  // Reihenfolge: Quellen vor abhängigen Positionen
+  function formelReihenfolge(d) {
+    const erg = [], fertig = new Set(), aktiv = new Set();
+    const besuche = p => { if (fertig.has(p.id) || aktiv.has(p.id)) return; aktiv.add(p.id); quellenVon(p).forEach(id => { const q = position(d, id); if (q) besuche(q); }); aktiv.delete(p.id); fertig.add(p.id); if (formelRegeln(p).length) erg.push(p); };
+    d.positionen.forEach(besuche); return erg;
+  }
+  function formelRegelRechnen(d, p, r, von) {
+    const ende = regelEnde(d, r), g = [];
+    for (let y = Math.max(von || r.ab, r.ab); y <= ende; y++) {
+      if (jahrGesperrt(d, y)) continue;
+      const neu = r2(formelWert(d, r, y, (q, j) => wert(q, j)));
+      if (p.werte[y] !== neu) { p.werte[y] = neu; g.push(y); }
+      // Szenario: hat eine Quelle in diesem Jahr einen Szenario-Wert, bekommt die Position einen berechneten Szenario-Wert
+      const mitAlt = (r.anteile || []).some(a => { const q = position(d, a.position); return q && q.alt && istZahl(q.alt[y]); });
+      if (mitAlt) { p.alt = p.alt || {}; p.altFormel = p.altFormel || {}; p.alt[y] = r2(formelWert(d, r, y, (q, j) => alternativWert(d, q, j))); p.altFormel[y] = true; }
+      else if (p.altFormel && p.altFormel[y]) { delete p.altFormel[y]; if (p.alt) delete p.alt[y]; }
+    }
+    if (p.altFormel && !Object.keys(p.altFormel).length) delete p.altFormel;
+    if (p.alt && !Object.keys(p.alt).length) delete p.alt;
+    return g;
+  }
+  // Alle Formeln in Abhängigkeitsreihenfolge nachrechnen. Rückgabe: [{ id, name, jahre }]
+  function formelnRechnen(d) {
+    const erg = [];
+    formelReihenfolge(d).forEach(p => { const g = []; formelRegeln(p).forEach(r => g.push(...formelRegelRechnen(d, p, r))); if (g.length) erg.push({ id: p.id, name: p.name, jahre: g }); });
+    return erg;
+  }
   function inflationsRegelnNeu(d) {
     const ab = erstesOffenesJahr(d), erg = [];
     inflationsRegeln(d).forEach(p => { const g = regelnNeuRechnen(d, p, ab); if (g.length) erg.push({ id: p.id, name: p.name, jahre: g }); });
+    formelnRechnen(d).forEach(x => { if (!erg.some(e => e.id === x.id)) erg.push(x); });
     return erg;
   }
 
@@ -484,6 +543,7 @@
     j.ist = { datum, werte };
     if (!j.planStand) j.planStand = { datum: null, werte: momentaufnahme(d, jahr), nachtraeglich: true };
     j.status = 'abgeschlossen'; j.abgeschlossenAm = datum;
+    formelnRechnen(d).forEach(x => { folge[x.id] = [...new Set([...(folge[x.id] || []), ...x.jahre])]; });
     return { werte, folge };
   }
   // Nur das zuletzt abgeschlossene Jahr darf wieder geöffnet werden (späte Korrektur)
@@ -860,7 +920,7 @@
     return l;
   }
 
-  return { regelEnde, regelFuer, regelSetzen, regelLoeschen, regelText, regelRechnen, regelnNeuRechnen, regelNachWert, regelTeilen, regelnErweitern, inflationsRegeln, inflationsRegelnNeu, erstesOffenesJahr,
+  return { formelnRechnen, formelNutzer, formelKreis, formelWert, grundWert, regelEnde, regelFuer, regelSetzen, regelLoeschen, regelText, regelRechnen, regelnNeuRechnen, regelNachWert, regelTeilen, regelnErweitern, inflationsRegeln, inflationsRegelnNeu,
     jahrGesperrt, alternativ, alternativName, alternativRentenpunkte, alternativVorhanden, alternativAktiv, alternativWert, hatAlternativ, alternativFortschreiben, alternativLoeschen, alternativUmstellen, quelleFuer,
     restjahrRechner, restjahrErgebnis, vermoegenPrognose, vermoegenPrognoseSetzen, VERSION, PROTOKOLLE, leer, normalisieren, neueId, r2, istZahl, norm, klein, jahreBereich, jahresListe, gruppe, position, positionenVon, positionVerschieben, wert, wertAus,
     jahresSumme, ampel, ampelBand, inflation, fortschreiben, erweitern, schluessel, eintraegeJahr, zielPosition, protokollSchluessel, protokollIst,
