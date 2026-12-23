@@ -497,10 +497,18 @@
   // Konten mit Regel „plan“ behalten ihre eingetragenen Werte. Start ist das letzte Jahr mit Ist, sonst rechnung.ab.
   let rechenCache = { sig: null, wert: null };
   function letztesVermoegenIst(d) { const l = Object.keys(d.jahre).filter(y => d.jahre[y].vermoegen).map(Number); return l.length ? Math.max(...l) : null; }
-  function kontoSatz(d, k) {
-    const r = k.regel || {}, V = d.vermoegen;
-    if (r.art === 'rendite') return (istZahl(k.rendite) ? k.rendite : V.rendite || 0) * (istZahl(r.faktor) ? r.faktor : 1);
-    if (r.art === 'zins') return ((istZahl(r.satz) ? r.satz : V.zinssatz || 0) - (r.abzug || 0)) * (istZahl(r.netto) ? r.netto : 1 - (istZahl(V.steuer) ? V.steuer : 0));
+  // Stufen „ab Jahr: Satz“ (optional): V.renditeAb, V.zinssatzAb global, k.satzAb je Konto.
+  // Gilt die letzte Stufe mit Jahr <= jahr; ohne Jahr oder ohne passende Stufe bleibt der Grundsatz.
+  function stufe(map, jahr) {
+    if (!map || !istZahl(jahr)) return null;
+    let best = null; Object.keys(map).forEach(y => { if (+y <= jahr && istZahl(map[y]) && (best == null || +y > best)) best = +y; });
+    return best == null ? null : map[best];
+  }
+  // Rangfolge: Konto-Stufe, eigener Satz des Kontos, globale Stufe, globaler Satz
+  function kontoSatz(d, k, jahr) {
+    const r = k.regel || {}, V = d.vermoegen, ks = stufe(k.satzAb, jahr);
+    if (r.art === 'rendite') { const g = ks != null ? ks : istZahl(k.rendite) ? k.rendite : (stufe(V.renditeAb, jahr) ?? V.rendite ?? 0); return g * (istZahl(r.faktor) ? r.faktor : 1); }
+    if (r.art === 'zins') { const g = ks != null ? ks : istZahl(r.satz) ? r.satz : (stufe(V.zinssatzAb, jahr) ?? V.zinssatz ?? 0); return (g - (r.abzug || 0)) * (istZahl(r.netto) ? r.netto : 1 - (istZahl(V.steuer) ? V.steuer : 0)); }
     return 0;
   }
   const regelKonto = k => k.regel && (k.regel.art === 'rendite' || k.regel.art === 'zins');
@@ -561,7 +569,7 @@
         const spar = 12 * ((k.sparrate && istZahl(k.sparrate[y])) ? k.sparrate[y] : 0);
         if (x.anfang == null && !x.rentenpunkte && !x.ereignisse && !spar && !x.ueberschuss) { s[k.id] = null; return; }
         const basis = x.anfang || 0;
-        x.satz = kontoSatz(d, k); // Sparrate zum Monatsanfang: im Mittel 6,5 von 12 Monaten verzinst
+        x.satz = kontoSatz(d, k, y); // Sparrate zum Monatsanfang: im Mittel 6,5 von 12 Monaten verzinst
         x.rendite = r2((basis + x.verzinst + spar * 6.5 / 12) * x.satz); x.sparrate = r2(spar);
         s[k.id] = r2(basis + x.rentenpunkte + x.rendite + x.sparrate + x.ueberschuss + x.ereignisse);
       });
@@ -642,7 +650,7 @@
     // rest: genaue Restlaufzeit in Monaten ab dem Stichtag (für den aktuellen Wert);
     // r: Monatsanfänge nach dem Stichtag (Sparraten, Entnahmen, Buchungen mit Monat). Der laufende Monat steckt schon im aktuellen Wert.
     const mv = Math.min(12, Math.max(0, monateVergangen(stichtag))), rest = 12 - mv, m0 = Math.min(12, Math.floor(mv) + 1), r = 12 - m0;
-    const regel = !!regelKonto(k), satz = regel ? kontoSatz(d, k) : 0;
+    const regel = !!regelKonto(k), satz = regel ? kontoSatz(d, k, jahr) : 0;
     // Zinskonten schreiben monatlich gut: der laufende Monat zählt voll
     const zeit = regel && k.regel.art === 'zins' ? 12 - Math.floor(mv) : rest;
     const s = regel && k.sparrate && istZahl(k.sparrate[jahr]) ? k.sparrate[jahr] : 0;
@@ -859,7 +867,7 @@
     protokollGruppen, autoKennzahlen, abschlussVorschlag, folgejahreAnpassen, jahrAbschliessen, letztesAbgeschlossen, jahrOeffnen, momentaufnahme,
     KATEGORIEN, UNTERARTEN, STATUS, kategorienFuer, vorschlaege, eintragSpeichern, eintragLoeschen,
     monateVergangen, prognose, prognoseSumme, prognoseStandSpeichern, letztePrognose,
-    konto, kontoIst, kontoStand, kontoPlan, kontoSatz, regelKonto, vermoegenRechnung, letztesVermoegenIst, vermoegenJahre, vermoegenSumme, kontoRendite, kontoFolgejahre, kaeufeJahr, rentenpunkteSumme, rentenpunktePrognose,
+    konto, kontoIst, kontoStand, kontoPlan, kontoSatz, stufe, regelKonto, vermoegenRechnung, letztesVermoegenIst, vermoegenJahre, vermoegenSumme, kontoRendite, kontoFolgejahre, kaeufeJahr, rentenpunkteSumme, rentenpunktePrognose,
     vermoegenAbschlussVorschlag, vermoegenUebernehmen, kontoAnlegen, kontoLoeschen, kaufSpeichern, kaufLoeschen,
     planungsVergleich, planFestschreiben, positionAnlegen, positionLoeschen, positionSichtbar, positionAusblenden, positionEinblenden, positionIstJahre, erstesOffenesJahr, idsAngleichen, planErsetzen, unterschiede
   };

@@ -344,7 +344,8 @@ const MONATE = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'A
 const vorschlagListe = (id, werte) => { const n = {}; werte.forEach(v => { v = (v || '').trim(); if (v) n[v] = (n[v] || 0) + 1; }); return `<datalist id="${id}">${Object.keys(n).sort((a, b) => n[b] - n[a] || a.localeCompare(b)).slice(0, 40).map(v => `<option value="${esc(v)}">`).join('')}</datalist>`; };
 const kontoName = id => { const k = id && Kern.konto(d, id); return k ? k.name : 'extern'; };
 const kontoWahl = (attr, wert, leerText) => `<select ${attr}><option value="">${leerText}</option>${d.vermoegen.konten.map(k => `<option value="${k.id}"${k.id === wert ? ' selected' : ''}>${esc(k.name)}</option>`).join('')}</select>`;
-const regelText = k => { const r = k.regel || {}; if (r.art === 'rendite') return 'Rendite ' + dez(Kern.r2(Kern.kontoSatz(d, k) * 100)) + ' %'; if (r.art === 'zins') return 'Zins nach Steuer ' + dez(Kern.r2(Kern.kontoSatz(d, k) * 100)) + ' %'; return ''; };
+const regelText = k => { const r = k.regel || {}, st = k.satzAb || (r.art === 'rendite' ? (Kern.istZahl(k.rendite) ? null : d.vermoegen.renditeAb) : (Kern.istZahl(r.satz) ? null : d.vermoegen.zinssatzAb)), mehr = st && Object.keys(st).length ? ', später andere Sätze' : '', satz = dez(Kern.r2(Kern.kontoSatz(d, k, aktJahr()) * 100));
+  if (r.art === 'rendite') return 'Rendite ' + satz + ' %' + mehr; if (r.art === 'zins') return 'Zins nach Steuer ' + satz + ' %' + mehr; return ''; };
 function renderVermoegen() {
   const V = d.vermoegen, R = Kern.vermoegenRechnung(d), excel = !R;
   const jahre = Kern.vermoegenJahre(d).filter(y => V.konten.some(k => (excel ? Kern.wert(k, y) : Kern.kontoStand(d, k, y)) != null));
@@ -415,6 +416,20 @@ function ereignisFeld(el) {
   else if (f === 'standJahr') { const v = el.value.trim() ? Math.round(betrag(el.value)) : null; if (v != null && !(v >= 2000 && v < e.jahr)) return toast('Bitte ein Jahr vor dem Ereignisjahr eingeben.'); if (v == null || v === e.jahr - 1) delete e.standJahr; else e.standJahr = v; }
   else { const v = betrag(el.value); if (Number.isNaN(v) || (f === 'jahr' && !(v >= 2000 && v <= 2100))) return toast('Bitte eine gültige Zahl eingeben.'); e[f] = f === 'jahr' ? Math.round(v) : Kern.r2(Math.abs(v || 0)); }
 }
+// Stufen „ab Jahr: Satz“ für Rendite und Zins. ziel: 'rendite' | 'zinssatz' (Einstellungen) oder 'konto' (Konto im Editor)
+function stufenMap(ziel, anlegen) {
+  if (ziel === 'konto') { const k = Kern.konto(d, editorId); if (!k) return null; if (!k.satzAb && anlegen) k.satzAb = {}; return k.satzAb; }
+  const f = ziel === 'rendite' ? 'renditeAb' : 'zinssatzAb', V = d.vermoegen; if (!V[f] && anlegen) V[f] = {}; return V[f];
+}
+function stufenHtml(ziel, titel, grund) {
+  const m = stufenMap(ziel) || {}, ys = Object.keys(m).map(Number).sort((a, b) => a - b), frei = [];
+  for (let y = aktJahr(); y <= aktJahr() + 40; y++) if (!ys.includes(y)) frei.push(y);
+  return `<div class="f" style="grid-column:1/-1"><span>${titel}</span>
+    ${ys.map(y => `<div style="display:flex;gap:6px;align-items:center;margin-top:6px"><span class="klein" style="flex:none">ab ${y}</span><input data-stufe="${ziel}" data-jahr="${y}" inputmode="decimal" value="${pct(m[y])}"><span class="klein" style="flex:none">%</span><button class="b sec" style="flex:none" data-aktion="stufe-weg" data-ziel="${ziel}" data-jahr="${y}" aria-label="entfernen">✕</button></div>`).join('')}
+    <div style="display:flex;gap:6px;align-items:center;margin-top:6px"><select id="stufe-jahr-${ziel}" style="width:auto;flex:none">${frei.map(y => `<option${y === aktJahr() + 5 ? ' selected' : ''}>${y}</option>`).join('')}</select><button class="b sec" data-aktion="stufe-neu" data-ziel="${ziel}">+ anderer Satz ab Jahr</button></div>
+    <small>${grund}</small></div>`;
+}
+function stufeNeuZeichnen(ziel) { if (ziel === 'konto') kontoEditor(editorId); else geaendert(); }
 function kontoStart(id, sicherung) { editorSicherung = sicherung || { daten: JSON.stringify(d), ungespeichert }; kontoEditor(id); }
 function kontoEditor(id) {
   editorId = id; const k = Kern.konto(d, id); if (!k) return dialogZu();
@@ -424,8 +439,8 @@ function kontoEditor(id) {
     <label class="f"><span>Notiz</span><input data-ko="notiz" list="dl-ko-notiz" autocomplete="off" value="${esc(k.notiz || '')}">${vorschlagListe('dl-ko-notiz', d.vermoegen.konten.map(x => x.notiz))}</label>
     <div class="row2"><label class="check"><input type="checkbox" data-ko="depotwert"${k.depotwert ? ' checked' : ''}> zählt zum Depotwert</label>
     <label class="f"><span>Entwicklung</span><select data-ko="art"><option value="plan"${r.art === 'plan' ? ' selected' : ''}>feste Werte (wie eingetragen)</option><option value="rendite"${r.art === 'rendite' ? ' selected' : ''}>mit Rendite rechnen (Depot)</option><option value="zins"${r.art === 'zins' ? ' selected' : ''}>mit Zins nach Steuer rechnen (Tagesgeld)</option></select></label></div>
-    ${r.art === 'rendite' ? `<div class="row2"><label class="f"><span>Eigene Rendite, % (leer = ${pct(d.vermoegen.rendite)} %)</span><input data-ko="rendite" inputmode="decimal" value="${pct(k.rendite)}"></label><label class="f"><span>Faktor auf die Rendite (z. B. 2 für Krypto)</span><input data-ko="faktor" inputmode="decimal" value="${dez(r.faktor == null ? 1 : r.faktor)}"></label></div>` : ''}
-    ${r.art === 'zins' ? `<div class="row2"><label class="f"><span>Eigener Zinssatz, % (leer = ${pct(d.vermoegen.zinssatz)} %)</span><input data-ko="satz" inputmode="decimal" value="${pct(r.satz)}"></label><label class="f"><span>Abzug vom Zinssatz, %-Punkte</span><input data-ko="abzug" inputmode="decimal" value="${pct(r.abzug || 0)}"></label><label class="f"><span>Netto nach Steuer, % vom Zins (leer = ${pct3(1 - (d.vermoegen.steuer || 0))} % aus den Einstellungen)</span><input data-ko="netto" inputmode="decimal" value="${r.netto == null ? '' : pct(r.netto)}"></label></div><p class="klein">Zins nach Steuer: ${dez(Kern.r2(Kern.kontoSatz(d, k) * 100))} % pro Jahr.</p>` : ''}
+    ${r.art === 'rendite' ? `<div class="row2"><label class="f"><span>Eigene Rendite, % (leer = ${pct(d.vermoegen.rendite)} %)</span><input data-ko="rendite" inputmode="decimal" value="${pct(k.rendite)}"></label><label class="f"><span>Faktor auf die Rendite (z. B. 2 für Krypto)</span><input data-ko="faktor" inputmode="decimal" value="${dez(r.faktor == null ? 1 : r.faktor)}"></label>${stufenHtml('konto', 'Rendite ab einem Jahr', 'Ersetzt ab dem Jahr die Rendite dieses Kontos, z. B. niedrigere Rendite in einigen Jahren. Der Faktor gilt weiter.')}</div>` : ''}
+    ${r.art === 'zins' ? `<div class="row2"><label class="f"><span>Eigener Zinssatz, % (leer = ${pct(d.vermoegen.zinssatz)} %)</span><input data-ko="satz" inputmode="decimal" value="${pct(r.satz)}"></label><label class="f"><span>Abzug vom Zinssatz, %-Punkte</span><input data-ko="abzug" inputmode="decimal" value="${pct(r.abzug || 0)}"></label><label class="f"><span>Netto nach Steuer, % vom Zins (leer = ${pct3(1 - (d.vermoegen.steuer || 0))} % aus den Einstellungen)</span><input data-ko="netto" inputmode="decimal" value="${r.netto == null ? '' : pct(r.netto)}"></label></div>${stufenHtml('konto', 'Zinssatz vor Steuer ab einem Jahr', 'Ersetzt ab dem Jahr den Zinssatz dieses Kontos. Abzug und Steuer gelten weiter.')}<p class="klein">Zins nach Steuer ${aktJahr()}: ${dez(Kern.r2(Kern.kontoSatz(d, k, aktJahr()) * 100))} % pro Jahr.</p>` : ''}
     <div class="scroll"><table><tr><th class="l">Ende</th>${regel ? '<th>Sparrate / Monat</th><th>Soll (berechnet)</th>' : ''}<th>Planwert</th><th>Ist</th><th class="l">Notiz</th></tr>
       ${jahre.map(y => { const i = Kern.kontoIst(d, k, y); return `<tr><td class="l">${y}</td>${regel ? `<td><input data-ko="sparrate" data-jahr="${y}" inputmode="decimal" value="${dez(k.sparrate && k.sparrate[y])}"></td><td>${R && y > R.start ? eur(Kern.kontoPlan(d, k, y)) : ''}</td>` : ''}<td><input data-ko="wert" data-jahr="${y}" inputmode="decimal" value="${Kern.wert(k, y) == null ? '' : String(Kern.wert(k, y)).replace('.', ',')}"></td><td>${i == null ? '' : eur(i)}</td><td class="l"><input data-ko="textwert" data-jahr="${y}" list="dl-ko-tw" autocomplete="off" value="${esc((k.textwerte || {})[y] || '')}" style="min-width:12em"></td></tr>`; }).join('')}
     </table></div>${vorschlagListe('dl-ko-tw', d.vermoegen.konten.flatMap(x => Object.values(x.textwerte || {})))}
@@ -715,6 +730,8 @@ function renderEinst() {
     <div class="card"><h2>Vermögensrechnung</h2><div class="row2">
       <label class="f"><span>Rendite pro Jahr (Konten ohne eigene), %</span><input data-vr="rendite" inputmode="decimal" value="${pct(d.vermoegen.rendite)}"></label>
       <label class="f"><span>Zinssatz Tagesgeld vor Steuer, %</span><input data-vr="zinssatz" inputmode="decimal" value="${pct(d.vermoegen.zinssatz)}"></label>
+      ${stufenHtml('rendite', 'Rendite ab einem Jahr (Konten ohne eigene)', 'Ab dem Jahr gilt dieser Satz statt der Rendite oben.')}
+      ${stufenHtml('zinssatz', 'Zinssatz vor Steuer ab einem Jahr (Konten ohne eigenen)', 'Ab dem Jahr gilt dieser Satz statt des Zinssatzes oben.')}
       <label class="f"><span>Steuer auf Zinsen (Abgeltungssteuer inkl. Soli), %</span><input data-vr="steuer" inputmode="decimal" value="${pct3(d.vermoegen.steuer)}"><small>Gilt für Zinskonten ohne eigenen Wert „Netto nach Steuer“.</small></label>
       <label class="f"><span>Überschuss fließt auf</span>${kontoWahl('data-vr="ueberschussKonto"', d.vermoegen.ueberschussKonto, 'kein Konto')}</label>
       <label class="f"><span>Davon bleibt auf dem Giro (€ pro Monat)</span><input data-vr="giroReserve" inputmode="decimal" value="${dez(e.giroReserve)}"></label>
@@ -1014,6 +1031,10 @@ document.addEventListener('click', ev => {
       Kern.kontoLoeschen(d, editorId); editorSicherung = null; dialogZu(); geaendert();
     },
     'kauf': () => kaufStart(t.dataset.id),
+    'stufe-neu': () => { const z = t.dataset.ziel, y = +$('stufe-jahr-' + z).value; if (!y) return; const m = stufenMap(z, true), k = z === 'konto' && Kern.konto(d, editorId);
+      m[y] = k ? Kern.kontoSatz(d, Object.assign({}, k, { regel: Object.assign({}, k.regel, { faktor: 1, abzug: 0, netto: 1 }) }), y) : z === 'rendite' ? (Kern.stufe(d.vermoegen.renditeAb, y) ?? d.vermoegen.rendite ?? 0) : (Kern.stufe(d.vermoegen.zinssatzAb, y) ?? d.vermoegen.zinssatz ?? 0); stufeNeuZeichnen(z); },
+    'stufe-weg': () => { const z = t.dataset.ziel, m = stufenMap(z); if (!m) return; delete m[t.dataset.jahr];
+      if (!Object.keys(m).length) { if (z === 'konto') delete Kern.konto(d, editorId).satzAb; else delete d.vermoegen[z === 'rendite' ? 'renditeAb' : 'zinssatzAb']; } stufeNeuZeichnen(z); },
     'infl-neu': () => { const y = +$('infl-jahr').value; if (!y) return; d.einstellungen.inflation[y] = Kern.inflation(d, y); geaendert(); },
     'zerlegung': () => zerlegung(t.dataset.id, +t.dataset.jahr),
     'ereignis': () => ereignisStart(t.dataset.id),
@@ -1152,6 +1173,7 @@ document.addEventListener('change', ev => {
     if (!Object.keys(k).length) delete d.protokolle.km[y];
     return geaendert();
   }
+  if (t.dataset.stufe) { const v = betrag(t.value); if (v == null || Number.isNaN(v)) return toast('Bitte einen Satz eingeben, zum Entfernen ✕.'); stufenMap(t.dataset.stufe, true)[t.dataset.jahr] = v / 100; return t.dataset.stufe === 'konto' ? undefined : geaendert(); }
   if (t.dataset.inflation) { const v = betrag(t.value); if (Number.isNaN(v)) return toast('Bitte eine Zahl eingeben.'); if (v == null) delete d.einstellungen.inflation[t.dataset.inflation]; else d.einstellungen.inflation[t.dataset.inflation] = v / 100; return geaendert(); }
   if (t.dataset.gruppe) { const g = Kern.gruppe(d, t.dataset.gruppe); if (g && Kern.norm(t.value)) { g.name = Kern.norm(t.value); geaendert(); } }
 });
