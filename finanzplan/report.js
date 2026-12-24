@@ -210,7 +210,7 @@
     kopf('Überblick', ['Einträge']);
     st.arten.forEach(a => reihe(PROT_NAME[a.art], a.gesamt, [a.gesamt.anzahl]));
     summe(reihe('Summe', st.gesamt, [st.gesamt.anzahl]));
-    reihe('Summe pro Monat (Jahr ÷ 12)', st.proMonat);
+    reihe('Summe pro Monat (Jahr ÷ 12)' + (mehrere && st.proMonat.nurVolle ? ', Gesamt nur aus abgelaufenen Jahren' : ''), st.proMonat).getCell(1).alignment = { wrapText: true, vertical: 'top' };
     if (st.erstattung.anzahl) reihe('darin Erstattungen', st.erstattung, [st.erstattung.anzahl]);
     if (st.geplant.anzahl) reihe('zusätzlich geplant', st.geplant, [st.geplant.anzahl]);
 

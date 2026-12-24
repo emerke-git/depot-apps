@@ -402,8 +402,9 @@
   }
 
   // ---------- Protokoll-Export: Statistik über ein oder mehrere Jahre ----------
-  function protokollJahre(d) {
-    return [...new Set(PROTOKOLLE.flatMap(a => (d.protokolle[a] || []).map(e => e.jahr != null ? e.jahr : e.datum ? +e.datum.slice(0, 4) : null)))].filter(istZahl).sort((a, b) => a - b);
+  // Jahre mit Einträgen, aufsteigend; mit „ab“ nur ab diesem Jahr
+  function protokollJahre(d, ab) {
+    return [...new Set(PROTOKOLLE.flatMap(a => (d.protokolle[a] || []).map(e => e.jahr != null ? e.jahr : e.datum ? +e.datum.slice(0, 4) : null)))].filter(y => istZahl(y) && (ab == null || y >= ab)).sort((a, b) => a - b);
   }
   // Summen je Jahr und gesamt, nach Kategorie bzw. Reise und nach Monat. Geplante Einträge zählen wie im Ist nicht mit
   // und stehen getrennt in „geplant“. Anteil: an den Ausgaben ohne Erstattungen (negative Zeilen haben keinen Anteil).
@@ -434,7 +435,9 @@
       };
     });
     const summe = f => { const z = zeile('Summe'); arten.forEach(a => { js.forEach(y => { z.je[y] = r2(z.je[y] + a[f].je[y]); }); z.summe = r2(z.summe + a[f].summe); z.anzahl += a[f].anzahl; }); return z; };
-    const gesamt = summe('gesamt'), proMonat = { je: Object.fromEntries(js.map(y => [y, r2(gesamt.je[y] / 12)])), summe: js.length ? r2(gesamt.summe / 12 / js.length) : null };
+    // Durchschnitt pro Monat über mehrere Jahre nur aus abgelaufenen Jahren, sonst drückt das laufende Jahr den Wert
+    const hj = +(heute || new Date().toISOString()).slice(0, 4), voll = js.filter(y => y < hj);
+    const gesamt = summe('gesamt'), proMonat = { je: Object.fromEntries(js.map(y => [y, r2(gesamt.je[y] / 12)])), summe: voll.length ? r2(voll.reduce((s, y) => s + gesamt.je[y], 0) / 12 / voll.length) : null, nurVolle: voll.length < js.length };
     return { jahre: js, arten, gesamt, proMonat, erstattung: summe('erstattung'), geplant: summe('geplant'), auto: eintraegeVorhanden(d, 'auto', js) ? autoGesamt(d, js, heute) : null };
   }
   function eintraegeVorhanden(d, art, jahre) { return jahre.some(y => eintraegeJahr(d, art, y).length > 0); }
