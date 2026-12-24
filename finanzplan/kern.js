@@ -147,11 +147,22 @@
     return { jahr, gruppen, ein: r2(ein), aus: r2(aus), saldo: r2(ein - aus), uebrigMonat: r2((ein - aus) / 12), vollstaendig: mitWert > 0 };
   }
 
-  // Ampel auf den monatlichen Überschuss: rot unter 0, gelb unter Schwelle, grün ab Schwelle
-  function ampel(d, uebrigMonat) {
+  // Bezugsjahr der Gelb-Schwelle: eingetragenes Jahr, sonst das erste offene Jahr
+  function ampelBezugsjahr(d) { const e = d.einstellungen; return istZahl(e.ampelGelbJahr) ? e.ampelGelbJahr : erstesOffenesJahr(d); }
+  // Gelb-Schwelle eines Jahres: Betrag mit der Kaufkraft des Bezugsjahres, mit der Inflation der Planung auf das Jahr umgerechnet
+  function ampelSchwelle(d, jahr) {
+    const basis = d.einstellungen.ampelGelb || 250, bj = ampelBezugsjahr(d);
+    if (!istZahl(jahr) || !istZahl(bj) || jahr === bj) return basis;
+    let f = 1;
+    if (jahr > bj) for (let y = bj + 1; y <= jahr; y++) f *= 1 + inflation(d, y);
+    else for (let y = jahr + 1; y <= bj; y++) f /= 1 + inflation(d, y);
+    return r2(basis * f);
+  }
+  // Ampel auf den monatlichen Überschuss: rot unter 0, gelb unter der Schwelle des Jahres, grün ab Schwelle
+  function ampel(d, uebrigMonat, jahr) {
     if (uebrigMonat == null) return 'grau';
     if (uebrigMonat < 0) return 'rot';
-    return uebrigMonat < (d.einstellungen.ampelGelb || 250) ? 'gelb' : 'gruen';
+    return uebrigMonat < ampelSchwelle(d, jahr) ? 'gelb' : 'gruen';
   }
   // Ampel je Jahr ab einem Startjahr über den Horizont (Standard 20 Jahre)
   function ampelBand(d, startJahr, anzahl, alt) {
@@ -160,7 +171,7 @@
       const ist = !!(d.jahre[y] && d.jahre[y].ist);
       const s = jahresSumme(d, y, ist ? 'ist' : 'plan', alt);
       const v = s.vollstaendig ? s.uebrigMonat : null;
-      l.push({ jahr: y, uebrigMonat: v, ampel: ampel(d, v), ist });
+      l.push({ jahr: y, uebrigMonat: v, ampel: ampel(d, v, y), schwelle: ampelSchwelle(d, y), ist });
     }
     return l;
   }
@@ -1148,7 +1159,9 @@
   }
   // Allgemeine Parameter: bis (Planende), schwelleProzent, inflationStandard (in %), sonst als Zahl. Ergebnis kann { meldung } tragen.
   function einstellungSetzen(d, feld, eingabe) {
-    const e = d.einstellungen, v = zahl(eingabe); if (v == null || isNaN(v)) return { fehler: FEHLER_ZAHL };
+    const e = d.einstellungen, v = zahl(eingabe);
+    if (feld === 'ampelGelbJahr') { if (v == null) { delete e.ampelGelbJahr; return {}; } if (!Number.isInteger(v) || v < 1990 || v > 2100) return { fehler: 'Bitte ein Jahr eingeben.' }; e.ampelGelbJahr = v; return {}; }
+    if (v == null || isNaN(v)) return { fehler: FEHLER_ZAHL };
     if (feld === 'bis') { const b = Math.round(v), alt = e.jahre.bis; if (b < (e.jahre.von || b)) return { fehler: 'Liegt vor dem ersten Planjahr.' }; e.jahre.bis = b; const n = regelnErweitern(d, alt).length; return n ? { meldung: `${n} Positionen mit Regel bis ${b} fortgeschrieben` } : {}; }
     if (feld === 'schwelleProzent') e.schwelleProzent = v / 100;
     else if (feld === 'inflationStandard') { e.inflationStandard = v / 100; Object.keys(e.inflation).forEach(y => { if (Math.abs(e.inflation[y] - e.inflationStandard) < 1e-9) delete e.inflation[y]; }); }   // gleiche Jahreswerte folgen künftig dem Standard
@@ -1268,7 +1281,7 @@
     if (monat < 11 && jahre.includes(vj) && !jahrGesperrt(d, vj)) schritte.push(`Jahr ${vj} ist noch nicht abgeschlossen.`);
     if (!(d.jahre[y] && d.jahre[y].planStand) && !istJahr) schritte.push(`Der Plan ${y} ist noch nicht festgeschrieben.`);
     if (monat === 11 && !(d.jahre[y + 1] && d.jahre[y + 1].planStand)) schritte.push(`Im Januar: Jahr ${y} abschließen und ${y + 1} planen.`);
-    return { jahr: y, istJahr, summe, ampel: ampel(d, summe.uebrigMonat), band, altDa, bandAlt, summeAlt, schritte };
+    return { jahr: y, istJahr, summe, ampel: ampel(d, summe.uebrigMonat, y), schwelle: ampelSchwelle(d, y), bezugsjahr: ampelBezugsjahr(d), band, altDa, bandAlt, summeAlt, schritte };
   }
   // Planung: Abweichung über beiden Schwellen (Betrag und Prozent), wie bei „Folgejahr vorbereiten“
   function abweichungAuffaellig(d, a, b, mitIst) {
@@ -1328,7 +1341,7 @@
   return { formelnRechnen, formelNutzer, formelKreis, formelWert, grundWert, regelEnde, regelFuer, regelSetzen, regelLoeschen, regelText, regelRechnen, regelnNeuRechnen, regelNachWert, regelTeilen, regelnErweitern, inflationsRegeln, inflationsRegelnNeu,
     jahrGesperrt, alternativ, alternativName, alternativRentenpunkte, alternativVorhanden, alternativAktiv, alternativWert, hatAlternativ, alternativFortschreiben, alternativLoeschen, alternativUmstellen, quelleFuer,
     restjahrRechner, restjahrErgebnis, vermoegenPrognose, vermoegenPrognoseSetzen, VERSION, PROTOKOLLE, leer, normalisieren, neueId, r2, istZahl, norm, klein, jahreBereich, jahresListe, gruppe, position, positionenVon, positionVerschieben, wert, wertAus,
-    jahresSumme, ampel, ampelBand, inflation, fortschreiben, erweitern, schluessel, eintraegeJahr, zielPosition, protokollSchluessel, protokollIst,
+    jahresSumme, ampel, ampelBand, ampelSchwelle, ampelBezugsjahr, inflation, fortschreiben, erweitern, schluessel, eintraegeJahr, zielPosition, protokollSchluessel, protokollIst,
     protokollGruppen, autoKennzahlen, abschlussVorschlag, folgejahreAnpassen, jahrAbschliessen, letztesAbgeschlossen, jahrOeffnen, momentaufnahme,
     KATEGORIEN, UNTERARTEN, STATUS, kategorienFuer, vorschlaege, eintragSpeichern, eintragLoeschen,
     monateVergangen, prognose, prognoseSumme, prognoseStandSpeichern, letztePrognose,

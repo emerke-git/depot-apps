@@ -147,7 +147,7 @@ const seg = (feld, optionen, wert) => `<div class="seg">${optionen.map(([v, t]) 
 function renderUebersicht() {
   const u = Kern.uebersicht(d, aktJahr(), new Date().getMonth()), jahre = Kern.jahresListe(d);
   const la = Kern.letztesAbgeschlossen(d), y = u.jahr, istJ = u.istJahr, s = u.summe, amp = u.ampel, band = u.band, altDa = u.altDa, bandAlt = u.bandAlt, sAlt = u.summeAlt, schritte = u.schritte;
-  const bandHtml = l => `<div class="band">${l.map(b => `<div class="amp ${b.ampel}" title="${b.jahr}"><b>${String(b.jahr).slice(2)}</b>${b.uebrigMonat == null ? '–' : z(nf0.format(Math.round(b.uebrigMonat)))}</div>`).join('')}</div>`;
+  const bandHtml = l => `<div class="band">${l.map(b => `<div class="amp ${b.ampel}" title="${b.jahr}: gelb unter ${nf0.format(Math.round(b.schwelle))} €" data-aktion="ampel-info" data-jahr="${b.jahr}" data-wert="${b.uebrigMonat == null ? '' : b.uebrigMonat}" data-schwelle="${b.schwelle}"><b>${String(b.jahr).slice(2)}</b>${b.uebrigMonat == null ? '–' : z(nf0.format(Math.round(b.uebrigMonat)))}</div>`).join('')}</div>`;
   const imp = d.importe[d.importe.length - 1];
   $('v-uebersicht').innerHTML = `
   <div class="card hero"><div class="label">Überschuss pro Monat ${y} (${istJ ? 'Ist' : 'Plan'})</div>
@@ -155,7 +155,7 @@ function renderUebersicht() {
     <div class="sub">Einnahmen ${eur(Kern.anzeigeWert(s.ein, 'monat'))} · Ausgaben ${eur(Kern.anzeigeWert(s.aus, 'monat'))} pro Monat · ${jahrStatus(y)}</div>${sAlt && sAlt.uebrigMonat !== s.uebrigMonat ? `<div class="sub">${esc(Kern.alternativName(d))}: ${eur(sAlt.uebrigMonat)} pro Monat</div>` : ''}</div>
   <div class="card"><h2>Ampel für 20 Jahre ab ${band[0].jahr}</h2>
     ${altDa ? '<h3 style="margin:8px 0 4px;font-size:15px">Plan</h3>' : ''}${bandHtml(band)}${altDa ? `<h3 style="margin:12px 0 4px;font-size:15px">${esc(Kern.alternativName(d))}${Kern.alternativAktiv(d) ? ' <span class="tag">in der Vermögensrechnung</span>' : ''}</h3>${bandHtml(bandAlt)}` : ''}
-    <p class="klein">Überschuss pro Monat nach Plan. Rot: Verlust, gelb: unter ${eur(d.einstellungen.ampelGelb)}, grün: ab ${eur(d.einstellungen.ampelGelb)}. Grau: keine Planwerte. Ein negativer Überschuss ist nur eine Warnung: eine Tagesgeld-Entnahme planst du selbst als Einnahme.</p></div>
+    <p class="klein">Überschuss pro Monat nach Plan. Rot: Verlust, gelb: unter ${eur(d.einstellungen.ampelGelb)} mit der Kaufkraft von ${u.bezugsjahr || y}, grün: darüber. Die Schwelle steigt mit der Inflation der Planung (${y}: ${eur(u.schwelle)}). Tippe auf ein Jahr für seine Schwelle. Grau: keine Planwerte. Ein negativer Überschuss ist nur eine Warnung: eine Tagesgeld-Entnahme planst du selbst als Einnahme.</p></div>
   ${schritte.length ? `<div class="card"><h2>Nächste Schritte</h2><ul class="liste">${schritte.map(t => '<li>' + esc(t) + '</li>').join('')}</ul><div class="btns" style="margin-top:10px"><button class="b" data-aktion="view" data-v="wechsel">Zum Jahresabschluss</button></div></div>` : ''}
   <div class="card"><h2>Jahre</h2><div class="scroll"><table><tr><th class="l">Jahr</th><th>Überschuss/Monat</th><th class="l">Stand</th></tr>
     ${jahre.map(j => { const x = Kern.jahresSumme(d, j, d.jahre[j] && d.jahre[j].ist ? 'ist' : 'plan'); return `<tr class="klick" data-aktion="plan-jahr" data-jahr="${j}"><td class="l">${j}</td><td>${eur(x.uebrigMonat)}</td><td class="l">${jahrStatus(j)}${d.jahre[j] && d.jahre[j].ist ? ' <span class="klein">Ist</span>' : ''}</td></tr>`; }).join('')}
@@ -185,7 +185,7 @@ function renderPlan() {
       ${d.gruppen.map(g => `<tr class="gr"><td class="l">${esc(g.name)}</td><td colspan="${jahre.length}"></td></tr>` +
         Kern.positionenVon(d, g.id).filter(p => jahre.some(j => Kern.positionSichtbar(p, j))).map(p => `<tr class="klick" data-aktion="editor" data-id="${p.id}"><td class="l">${esc(p.name)}${regelMark(p)}${notizInfo(p)}</td>${jahre.map(j => `<td>${eur(anz(Kern.wert(p, j)))}${p.alt && Kern.istZahl(p.alt[j]) ? `<span class="q alt">◆ ${eur(anz(p.alt[j]))}</span>` : ''}</td>`).join('')}</tr>`).join('') +
         `<tr class="sum"><td class="l">Summe</td>${jahre.map(j => `<td>${eur(anz(Kern.jahresSumme(d, j, 'plan').gruppen[g.id]))}</td>`).join('')}</tr>`).join('')}
-      <tr class="sum"><td class="l">Überschuss pro Monat</td>${jahre.map(j => { const s = Kern.jahresSumme(d, j, 'plan'); return `<td><span class="tag ${{ rot: 'bad', gelb: 'warn', gruen: 'ok' }[Kern.ampel(d, s.uebrigMonat)] || ''}">${eur(s.uebrigMonat)}</span></td>`; }).join('')}</tr>
+      <tr class="sum"><td class="l">Überschuss pro Monat</td>${jahre.map(j => { const s = Kern.jahresSumme(d, j, 'plan'); return `<td><span class="tag ${{ rot: 'bad', gelb: 'warn', gruen: 'ok' }[Kern.ampel(d, s.uebrigMonat, j)] || ''}">${eur(s.uebrigMonat)}</span></td>`; }).join('')}</tr>
     </table></div><div class="btns" style="margin-top:12px"><button class="b sec" data-aktion="neue-position">+ Position</button></div></div>`;
   } else {
     const vj = jahre.includes(y - 1) ? y - 1 : null;
@@ -684,7 +684,8 @@ function renderEinst() {
     <div class="card"><h2>Report</h2><div class="row2"><label class="f"><span>Jahr</span><select data-feld="reportJahr">${jahre.map(y => `<option${y === standardAbschlussJahr() ? ' selected' : ''}>${y}</option>`).join('')}</select></label><div></div></div>
       <div class="btns"><button class="b" data-aktion="report">Excel-Report erzeugen</button><button class="b sec" data-aktion="kurzreport">PDF-Kurzreport</button></div><p class="klein">Excel: Übersicht, Plan-Ist, Protokolle und alle Planjahre. PDF: eine Seite zum Drucken oder „Als PDF sichern“ (am iPhone im Teilen-Menü über „Drucken“). Bei einem offenen Jahr ist das Ist ein Vorschlag aus Protokollen und Plan.</p></div>
     <div class="card"><h2>Regeln</h2>
-      <div class="row2"><label class="f"><span>Ampel gelb unter (€ pro Monat)</span><input data-param="ampelGelb" inputmode="decimal" value="${e.ampelGelb}"></label>
+      <div class="row2"><label class="f"><span>Ampel gelb unter (€ pro Monat)</span><input data-param="ampelGelb" inputmode="decimal" value="${e.ampelGelb}"><small>In Kaufkraft des Bezugsjahres, für spätere Jahre mit der Inflation hochgerechnet.</small></label>
+      <label class="f"><span>Ampel-Betrag gilt für Jahr</span><input data-param="ampelGelbJahr" inputmode="numeric" placeholder="${Kern.ampelBezugsjahr(d) || ''}" value="${Kern.istZahl(e.ampelGelbJahr) ? e.ampelGelbJahr : ''}"><small>Leer = erstes offenes Jahr (wandert nach jedem Abschluss mit).</small></label>
       <label class="f"><span>Planjahre bis</span><input data-param="bis" inputmode="numeric" value="${e.jahre.bis || ''}"><small>Neue Jahre bleiben leer, bis du sie in der Planung füllst.</small></label>
       <label class="f"><span>Markieren ab Abweichung %</span><input data-param="schwelleProzent" inputmode="decimal" value="${String(Kern.r2(e.schwelleProzent * 100)).replace('.', ',')}"></label>
       <label class="f"><span>und ab Abweichung € pro Jahr</span><input data-param="schwelleBetrag" inputmode="decimal" value="${e.schwelleBetrag}"></label></div>
@@ -946,6 +947,7 @@ document.addEventListener('click', ev => {
     'regel-bearbeiten': () => { const id = t.dataset.id, ab = t.dataset.ab; editorStart(id); if (ab) { const b = $('dialog-inhalt').querySelector(`[data-aktion="ed-regel-laden"][data-ab="${ab}"]`); if (b) b.click(); } }, 'regeln-inflation': regelnInflation,
     'regeln-inflation-ok': () => { const erg = Kern.inflationsRegelnNeu(d); dialogZu(); if (erg.length) { geaendert(); toast(`${erg.length} Positionen neu berechnet`); } else toast('Keine Änderung'); },
     'pm': () => vorzeichen(t),
+    'ampel-info': () => { const w = t.dataset.wert; toast(`${t.dataset.jahr}: ${w === '' ? 'keine Planwerte' : 'Überschuss ' + nf0.format(Math.round(+w)) + ' € pro Monat'}, gelb unter ${nf0.format(Math.round(+t.dataset.schwelle))} €`); },
     'ed-ziel': () => { edZiel = t.dataset.wert; editor(editorId); },
     'ed-regel-weg': () => { const p = Kern.position(d, editorId); if (p && confirm('Regel löschen? Die Werte bleiben stehen.')) { Kern.regelLoeschen(p, +t.dataset.ab); editor(editorId); } },
     'ed-regel-laden': () => {

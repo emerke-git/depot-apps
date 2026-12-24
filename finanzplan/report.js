@@ -99,7 +99,7 @@
     }
     kopfzeile(ue2, ['Ampel Überschuss pro Monat', 'Jahr', 'Plan']);
     Kern.ampelBand(d, jahr + 1, 20).forEach(a => {
-      const r = ue2.addRow([a.ampel === 'rot' ? 'Verlust' : a.ampel === 'gelb' ? 'unter ' + d.einstellungen.ampelGelb + ' €' : a.ampel === 'gruen' ? 'in Ordnung' : 'keine Planwerte', a.jahr, a.uebrigMonat]);
+      const r = ue2.addRow([a.ampel === 'rot' ? 'Verlust' : a.ampel === 'gelb' ? 'unter ' + Math.round(a.schwelle) + ' €' : a.ampel === 'gruen' ? 'in Ordnung' : 'keine Planwerte', a.jahr, a.uebrigMonat]);
       r.getCell(3).numFmt = EUR; r.getCell(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: AMPEL[a.ampel] } };
     });
 
@@ -175,7 +175,7 @@
     const ueb = pj.addRow(['Übrig pro Monat']); ueb.font = { bold: true };
     jahre.forEach((y, i) => { const L = spalte(i + 1); ueb.getCell(i + 2).value = { formula: `(${sum(L, ein2)})-(${sum(L, aus2)})` }; });
     format(ueb, 2, jahre.length + 1, EUR);
-    jahre.forEach((y, i) => { const s = Kern.jahresSumme(d, y, 'plan'); ueb.getCell(i + 2).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: AMPEL[Kern.ampel(d, s.vollstaendig ? s.uebrigMonat : null)] } }; });
+    jahre.forEach((y, i) => { const s = Kern.jahresSumme(d, y, 'plan'); ueb.getCell(i + 2).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: AMPEL[Kern.ampel(d, s.vollstaendig ? s.uebrigMonat : null, y)] } }; });
 
     vermoegenBlatt(wb, d, jahr);
     return wb;
