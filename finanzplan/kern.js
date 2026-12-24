@@ -1395,7 +1395,7 @@
     const plan = jahresSumme(d, jahr, j.planStand ? 'planStand' : 'plan');
     const gruppen = {}; let ein = 0, aus = 0; const pos = [];
     d.gruppen.forEach(g => { let sm = 0; positionenVon(d, g.id).forEach(p => { const v = istVon(p), pl = wertAus(d, p, jahr, 'planStand'); if (istZahl(v)) sm += v; if (istZahl(v) || istZahl(pl)) pos.push({ name: p.name, gruppe: g.name, plan: pl || 0, ist: v || 0, ein: g.richtung === 'ein' }); }); gruppen[g.id] = sm; if (g.richtung === 'ein') ein += sm; else aus += sm; });
-    const top = pos.map(x => Object.assign(x, { diff: x.ist - x.plan, bewertung: abweichungBewertung(x.ist - x.plan, x.ein) })).filter(x => Math.abs(x.diff) >= 1).sort((a, b) => Math.abs(b.diff) - Math.abs(a.diff)).slice(0, 5);
+    const top = pos.map(x => Object.assign(x, { diff: x.ist - x.plan, bewertung: abweichungBewertung(x.ist - x.plan, x.ein) })).filter(x => Math.abs(x.diff) >= 1).sort((a, b) => Math.abs(b.diff) - Math.abs(a.diff)).slice(0, 7);
     const konten = d.vermoegen.konten.length ? d.vermoegen.konten.map(k => ({ name: k.name, plan: kontoPlan(d, k, jahr), ist: kontoIst(d, k, jahr), prog: (vermoegenPrognose(d, jahr).konten.find(x => x.id === k.id) || {}).prognose })).filter(x => [x.plan, x.ist, x.prog].some(v => istZahl(v) && v !== 0)) : [];
     const vIst = konten.some(x => x.ist != null), vWert = x => vIst ? x.ist : (x.prog != null ? x.prog : x.plan);
     konten.forEach(x => { x.wert = vWert(x); });

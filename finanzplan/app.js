@@ -742,19 +742,22 @@ const KR_CSS = `
 .kr-kacheln b { display: block; font-size: 19pt; line-height: 1.15; letter-spacing: -.02em; } .kr-haupt b { font-size: 27pt; } .kr-kacheln > .kr-haupt { display: grid; grid-template-columns: 1.15fr 1fr; gap: 10pt; align-items: end; } .kr-haupt > div > span { display: block; font-size: 9pt; } .kr .zahl { white-space: nowrap; } .kr-haupt .kr-trend b { font-size: 14pt; } .kr-kacheln > div > span { font-size: 9pt; }
 .kr-karte { border: .75pt solid #dedcd5; border-radius: 10pt; padding: 8pt 11pt; margin-top: 7pt; }
 .kr table { width: 100%; border-collapse: collapse; font-size: 9pt; font-variant-numeric: tabular-nums; }
-.kr th, .kr td { padding: 2.6pt 0 2.6pt 8pt; text-align: right; white-space: nowrap; border-bottom: .5pt solid #ecebe6; } .kr th { font-size: 8.5pt; font-weight: 500; color: #666; }
-.kr th.l, .kr td.l { padding-left: 0; text-align: left; white-space: normal; } .kr td.l:first-child { min-width: 0; overflow-wrap: break-word; hyphens: manual; -webkit-hyphens: manual; }
+.kr th, .kr td { padding: 2.1pt 0 2.1pt 7pt; text-align: right; white-space: nowrap; border-bottom: .5pt solid #ecebe6; } .kr th { font-size: 8.5pt; font-weight: 500; color: #666; }
+.kr th.l, .kr td.l { padding-left: 0; text-align: left; white-space: normal; } .kr td.l:first-child { min-width: 0; overflow-wrap: anywhere; hyphens: auto; -webkit-hyphens: auto; }
 .kr tr:last-child td { border-bottom: 0; } .kr tr.sum td { font-weight: 700; border-top: 1pt solid #191919; border-bottom: 0; } .kr td.kr-neben { color: #666; font-weight: 400; }
 .kr .kr-gut { color: #006c10; } .kr .kr-schlecht { color: #b3261e; } .kr-balken { display: block; width: 100%; height: 6pt; } .kr .kr-bsp { width: 18%; }
 .kr-wf { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); grid-template-rows: repeat(4, auto); margin-top: 19pt; } .kr-wf > div { display: grid; grid-row: span 4; grid-template-rows: subgrid; text-align: center; font-size: 8.5pt; }
-.kr-saeule { position: relative; height: 27mm; border-bottom: .75pt solid #8f8f8f; } .kr-saeule svg { position: absolute; inset: 0; width: 100%; height: 100%; } .kr-saeule b { position: absolute; left: 0; right: 0; line-height: 1; padding-bottom: 2.5pt; }
+.kr-saeule { position: relative; height: 25mm; border-bottom: .75pt solid #8f8f8f; } .kr-saeule svg { position: absolute; inset: 0; width: 100%; height: 100%; } .kr-saeule b { position: absolute; left: 0; right: 0; line-height: 1; padding-bottom: 2.5pt; }
 .kr-wfname { font-size: 7.6pt; font-weight: 600; line-height: 1.2; min-height: 2.4em; margin: 4pt 1pt 1pt; overflow-wrap: break-word; hyphens: auto; -webkit-hyphens: auto; } .kr-wf .kr-plan { color: #666; } .kr-schmal { display: none; }
-.kr-zwei { display: grid; grid-template-columns: 1fr 1.2fr; gap: 7pt; } .kr-zwei > div { display: flex; flex-direction: column; } .kr-zwei .kr-karte { flex: auto; } .kr-zwei > div:only-child { grid-column: 1 / -1; }
-.kr-prot { border-top: .5pt solid #ecebe6; padding: 3.5pt 0; } .kr-prot:last-child { padding-bottom: 0; } .kr-werte { display: grid; grid-template-columns: .82fr 1.12fr 1fr; gap: 6pt; align-items: baseline; } .kr-prot h3 { font-size: 9.5pt; margin: 0; } .kr-werte b { display: block; font-size: 12.5pt; line-height: 1.2; } .kr-werte > div > span, .kr-prot p { font-size: 8.5pt; color: #666; } .kr-prot p { margin: 2pt 0 0; } .kr-prot p strong { color: #191919; } .kr-werte > div > span { display: block; line-height: 1.25; } .kr-werte > div > span + span { font-weight: 600; }
-.kr-legende, .kr-fuss { font-size: 8.5pt; color: #666; margin: 5pt 0 0; } .kr-fuss { margin-top: 7pt; }
+.kr-zwei { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: 7pt; } .kr-zwei > div { display: flex; flex-direction: column; } .kr-zwei .kr-karte { flex: auto; } .kr-zwei > div:only-child { grid-column: 1 / -1; }
+.kr-prot { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 7pt; } .kr-prot .kr-karte { padding: 8pt 9pt 6pt; }
+.kr-werte { display: grid; grid-template-columns: 1fr 1fr; gap: 5pt; margin-bottom: 3pt; } .kr-werte > div { background: #f4f4f2; border-radius: 6pt; padding: 4pt 6pt; } .kr-werte b { display: block; font-size: 13pt; line-height: 1.2; } .kr-werte > div > span { display: block; font-size: 8pt; line-height: 1.3; color: #666; } .kr-werte > div > span + span { font-weight: 600; }
+.kr .kr-prot td { font-size: 8.5pt; padding-top: 1.8pt; padding-bottom: 1.8pt; } .kr .kr-prot tr.kr-fett td { font-weight: 700; }
+.kr-titel { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 0 8pt; margin-bottom: 5pt; } .kr .kr-titel h2 { margin: 0; } .kr-titel > span { font-size: 8pt; color: #666; }
+.kr-fuss { font-size: 8.5pt; color: #666; margin: 7pt 0 0; }
 @media screen and (max-width: 640px) {
-  .kr-kacheln { grid-template-columns: 1fr 1fr; } .kr-kacheln > .kr-haupt { grid-column: 1 / -1; } .kr-zwei { grid-template-columns: minmax(0, 1fr); gap: 0; }
-  .kr-wf { display: none; } .kr-schmal { display: block; } .kr-schmal tr.kr-zeile td { border-bottom: 0; padding-bottom: 0; } .kr .kr-schmal td.kr-stufe { padding: 2pt 0 5pt; }
+  .kr-kacheln { grid-template-columns: 1fr 1fr; } .kr-kacheln > .kr-haupt { grid-column: 1 / -1; } .kr-zwei { grid-template-columns: minmax(0, 1fr); gap: 0; } .kr-prot { grid-auto-flow: row; gap: 0; }
+  .kr .kr-bsp { width: 13%; } .kr-wf { display: none; } .kr-schmal { display: block; } .kr-schmal tr.kr-zeile td { border-bottom: 0; padding-bottom: 0; } .kr .kr-schmal td.kr-stufe { padding: 2pt 0 5pt; }
 }`;
 const KR_FARBE = { ein: '#00b894', aus: '#84b9f3', ueberschuss: '#0f4a96' };
 // Farbe einer Stufe: Erstattungsgruppen (negative Ausgaben) erhöhen den Überschuss und sehen aus wie Einnahmen
@@ -769,11 +772,13 @@ function krSaeulen(w, m, abw) {
   const y = v => w.max > w.min ? (w.max - v) / (w.max - w.min) * 100 : 100;
   return `<div class="kr-wf">${w.stufen.map((s, i) => {
     const o = Math.min(y(s.von), y(s.bis)), u = Math.max(y(s.von), y(s.bis)), linie = (v, a, b) => `<line x1="${a}" x2="${b}" y1="${v}" y2="${v}" stroke="#8f8f8f" stroke-width="1" vector-effect="non-scaling-stroke"/>`;
-    return `<div><div class="kr-saeule"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${w.min < 0 ? linie(y(0), 0, 100) : ''}${i ? linie(y(w.stufen[i - 1].bis), 0, 22) : ''}${i < w.stufen.length - 1 ? linie(y(s.bis), 78, 100) : ''}<rect x="22" y="${o}" width="56" height="${Math.max(u - o, .8)}" fill="${krFarbe(s)}"/></svg><b style="bottom:${100 - o}%">${m(s.art === 'aus' ? -s.ist : s.ist)}</b></div><div class="kr-wfname">${esc(s.name)}</div><div class="kr-plan">Plan ${m(s.plan)}</div>${abw(s)}</div>`;
+    return `<div><div class="kr-saeule"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${w.min < 0 ? linie(y(0), 0, 100) : ''}${i ? linie(y(w.stufen[i - 1].bis), 0, 22) : ''}${i < w.stufen.length - 1 ? linie(y(s.bis), 78, 100) : ''}<rect x="22" y="${o}" width="56" height="${Math.max(u - o, .8)}" fill="${krFarbe(s)}"/></svg><b style="bottom:${100 - o}%">${m(s.art === 'aus' ? -s.ist : s.ist)}</b></div><div class="kr-wfname">${krName(s.name)}</div><div class="kr-plan">Plan ${m(s.plan)}</div>${abw(s)}</div>`;
   }).join('')}</div>`;
 }
+// Namen dürfen nach / und + umbrechen
+const krName = s => esc(s).replace(/([/+])/g, '$1<wbr>');
 function kurzreportHtml(jahr) {
-  const k = Kern.kurzreportDaten(d, jahr), w = k.wasserfall, istName = k.hatIst ? 'Ist' : 'Ist (Vorschlag)', vSp = k.vermoegenIst ? 'Ist' : 'Prognose';
+  const k = Kern.kurzreportDaten(d, jahr), w = k.wasserfall, istName = k.hatIst ? 'Ist' : 'Vorschlag', vSp = k.vermoegenIst ? 'Ist' : 'Prognose';
   const m = v => eur(Kern.anzeigeWert(v, 'monat')), klasse = b => b ? ' class="kr-' + b + '"' : '';
   const diff = v => Math.abs(v) >= Kern.KURZREPORT_SCHWELLE ? (v > 0 ? '+' : '') + m(v) : '–', abw = x => `<b${klasse(x.bewertung)}>${diff(x.diff)}</b>`;
   const vergleich = v => !k.plan.vollstaendig ? '' : `<span>${Math.abs(v) >= Kern.KURZREPORT_SCHWELLE ? `${m(Math.abs(v))} ${v > 0 ? 'mehr' : 'weniger'} als geplant` : 'wie geplant'}</span>`;
@@ -782,24 +787,23 @@ function kurzreportHtml(jahr) {
   const t = k.trend, grenze = k.ampel === 'rot' ? `unter Grenzwert ${eur(0)}` : `${k.ampel === 'gelb' ? 'unter' : 'über'} Grenzwert ${eur(k.schwelle)}`;
   const trend = t ? `<b>${{ steigt: '▲ ' + diff(t.diff), faellt: '▼ ' + diff(t.diff), gleich: '▶ gleich' }[t.richtung]}</b><span>zu ${t.vorjahr}${t.mitIst ? '' : ' (Plan)'}, inflationsbereinigt</span>` : '';
   const haupt = `<div class="kr-haupt kr-${k.ampel}"><div>${inhalt('Überschuss', k.ueberschuss, k.ueberschuss - k.ueberschussPlan)}</div><div class="kr-trend">${trend}<span>${grenze}</span></div></div>`;
-  // Protokolle: je Art zwei Kennzahlen als Zahl (mit Trend zum Vorjahr), der Rest als Text darunter
-  const P = k.protokolle, A = P.auto, ak = A && A.kennzahlen, G = P.gesundheit, U = P.urlaub, liste = l => l.map(x => `${esc(x.name)} ${eur(x.summe)}`).join(', ');
-  const km = v => z(nf0.format(v) + ' km'), pfeil = (x, f) => x ? `<span${klasse(x.bewertung)}>${x.richtung === 'gleich' ? '▶ gleich' : `${x.richtung === 'steigt' ? '▲ +' : '▼ '}${f(x.diff)}`}</span>` : '';
-  const prot = (name, werte, text) => `<div class="kr-prot"><div class="kr-werte"><h3>${name}</h3>${werte.map(x => `<div><b>${x[1]}</b><span>${x[0]}</span>${x[2] || ''}</div>`).join('')}</div>${text.some(Boolean) ? `<p>${text.filter(Boolean).join(' · ')}</p>` : ''}</div>`;
+  // Protokolle: je Art eine Karte mit zwei Kennzahlen (mit Trend zum Vorjahr) und den übrigen Werten als Zeilen darunter
+  const P = k.protokolle, A = P.auto, ak = A && A.kennzahlen, G = P.gesundheit, U = P.urlaub;
+  const pfeil = (x, f) => x ? `<span${klasse(x.bewertung)}>${x.richtung === 'gleich' ? '▶ gleich' : `${x.richtung === 'steigt' ? '▲ +' : '▼ '}${f(x.diff)}`}</span>` : '';
+  const karte = (name, werte, zeilen) => `<div class="kr-karte"><div class="kr-titel"><h2>${name}</h2>${werte.some(x => x[2]) ? `<span>Trend zu ${P.vorjahr}</span>` : ''}</div><div class="kr-werte">${werte.map(x => `<div><b>${x[1]}</b><span>${x[0]}</span>${x[2] || ''}</div>`).join('')}</div><table>${zeilen.filter(Boolean).map(x => `<tr${x[2] ? ' class="kr-fett"' : ''}><td class="l">${x[0]}</td><td>${x[1]}</td></tr>`).join('')}</table></div>`;
+  const groesste = l => l.map(x => [krName(x.name), eur(x.summe)]);
   const protokolle = [
-    A && prot('Auto', [['Kosten pro Monat', eur(ak.proMonat), pfeil(A.trend, m)], ['Kilometer', ak.km != null ? z(nf0.format(ak.km)) : '–', pfeil(A.trendKm, km)]], [`${eur(ak.summe)} im Jahr`, ak.euroProKm != null && `${eur2(ak.euroProKm)} pro km`, ak.verbrauch != null && `${nf2.format(ak.verbrauch)} l/100 km`, ak.tankProMonat != null && `Tanken ${eur(ak.tankProMonat)} pro Monat`]),
-    G && prot('Gesundheit', [['Kosten', eur(G.kosten)], ['nach Erstattung', eur(G.summe), pfeil(G.trend, eur)]], [G.erstattung && `<strong>Erstattung ${eur(G.erstattung)}</strong>`, G.groesste.length && `Größte Kosten: ${liste(G.groesste)}`, G.geplant && `geplant ${eur(G.geplant)}`]),
-    U && prot('Urlaub', [['Kosten', eur(U.summe), pfeil(U.trend, eur)], [U.anzahl === 1 ? 'Reise' : 'Reisen', U.anzahl]], [U.groesste.length && `Größte Reisen: ${liste(U.groesste)}`, U.geplant && `noch geplant ${eur(U.geplant)}`])
-  ].filter(Boolean).join(''), mitTrend = [A && (A.trend || A.trendKm), G && G.trend, U && U.trend].some(Boolean);
-  const links = [
-    k.top.length ? `<div class="kr-karte"><h2>Größte Abweichungen, pro Monat</h2><table><tr><th class="l">Position</th><th>Plan 1.1.</th><th>${k.hatIst ? 'Ist' : 'Vorschlag'}</th><th>Abw.</th></tr>${k.top.map(x => `<tr><td class="l">${esc(x.name)}${x.ein ? ' <small>(Einnahme)</small>' : ''}</td><td>${m(x.plan)}</td><td>${m(x.ist)}</td><td>${abw(x)}</td></tr>`).join('')}</table></div>` : '',
-    protokolle ? `<div class="kr-karte"><h2>Aus den Protokollen${mitTrend ? `, Trend zu ${P.vorjahr}` : ''}</h2>${protokolle}</div>` : ''].join('');
-  const rechts = k.konten.length ? `<div class="kr-karte"><h2>Vermögen zum 31.12.${jahr}</h2><table><tr><th class="l">Konto</th><th class="kr-bsp"></th><th>${vSp}</th><th>Plan</th></tr>${k.konten.map(x => `<tr><td class="l">${esc(x.name)}</td><td class="kr-bsp">${krBalken(0, x.wert || 0, k.kontenMin, k.kontenMax, '#257de0')}</td><td>${eur(x.wert)}</td><td class="kr-neben">${eur(x.plan)}</td></tr>`).join('')}<tr class="sum"><td class="l">Summe</td><td></td><td>${eur(k.vermoegenWert)}</td><td class="kr-neben">${eur(k.vermoegenPlan)}</td></tr></table></div>` : '';
+    A && karte('Auto', [['pro Monat', eur(ak.proMonat), pfeil(A.trend, m)], ['Kilometer', ak.km != null ? z(nf0.format(ak.km)) : '–', pfeil(A.trendKm, v => z(nf0.format(v)))]], [['Kosten im Jahr', eur(ak.summe)], ak.euroProKm != null && ['Kosten pro km', eur2(ak.euroProKm)], ak.verbrauch != null && ['Liter auf 100 km', nf2.format(ak.verbrauch)], ak.tankProMonat != null && ['Tanken pro Monat', eur(ak.tankProMonat)]]),
+    G && karte('Gesundheit', [['Kosten', eur(G.kosten)], ['nach Erstattung', eur(G.summe), pfeil(G.trend, eur)]], [G.erstattung && ['Erstattung', eur(G.erstattung), true], ...groesste(G.groesste), G.geplant && ['noch geplant', eur(G.geplant)]]),
+    U && karte('Urlaub', [['Kosten', eur(U.summe), pfeil(U.trend, eur)], [U.anzahl === 1 ? 'Reise' : 'Reisen', U.anzahl]], [...groesste(U.groesste), U.geplant && ['noch geplant', eur(U.geplant)]])
+  ].filter(Boolean).join('');
+  const links = k.top.length ? `<div class="kr-karte"><h2>Größte Abweichungen, pro Monat</h2><table><tr><th class="l">Position</th><th>Plan 1.1.</th><th>${istName}</th><th>Abw.</th></tr>${k.top.map(x => `<tr><td class="l">${krName(x.name)}${x.ein ? ' <small>(Einnahme)</small>' : ''}</td><td>${m(x.plan)}</td><td>${m(x.ist)}</td><td>${abw(x)}</td></tr>`).join('')}</table></div>` : '';
+  const rechts = k.konten.length ? `<div class="kr-karte"><h2>Vermögen zum 31.12.${jahr}</h2><table><tr><th class="l">Konto</th><th class="kr-bsp"></th><th>${vSp}</th><th>Plan</th></tr>${k.konten.map(x => `<tr><td class="l">${krName(x.name)}</td><td class="kr-bsp">${krBalken(0, x.wert || 0, k.kontenMin, k.kontenMax, '#257de0')}</td><td>${eur(x.wert)}</td><td class="kr-neben">${eur(x.plan)}</td></tr>`).join('')}<tr class="sum"><td class="l">Summe</td><td></td><td>${eur(k.vermoegenWert)}</td><td class="kr-neben">${eur(k.vermoegenPlan)}</td></tr></table></div>` : '';
   return `<div class="kr"><div class="kr-kopf"><h1>Finanzplan ${jahr}</h1><span class="kr-stand">${k.zu ? 'abgeschlossen am ' + datum(k.abgeschlossenAm) : 'Zwischenstand vom ' + datum(heute())}</span></div>
     <div class="kr-kacheln">${haupt}${kachel('Einnahmen', k.ein, k.ein - k.plan.ein)}${kachel('Ausgaben', k.aus, k.aus - k.plan.aus)}</div>
-    <div class="kr-karte"><h2>Von den Einnahmen zum Überschuss, ${istName} pro Monat</h2>${krSaeulen(w, m, abw)}
-    <table class="kr-schmal"><tr><th class="l">Gruppe</th><th>Plan 1.1.</th><th>${k.hatIst ? 'Ist' : 'Vorschlag'}</th><th>Abw.</th></tr>${w.stufen.map(s => `<tr class="kr-zeile"><td class="l">${s.art === 'ueberschuss' ? `<b>${s.name}</b>` : esc(s.name)}</td><td>${m(s.plan)}</td><td>${m(s.ist)}</td><td>${abw(s)}</td></tr><tr><td class="kr-stufe" colspan="4">${krBalken(s.von, s.bis, w.min, w.max, krFarbe(s))}</td></tr>`).join('')}</table>
-    <p class="kr-legende">Abweichung zum Plan vom 1.1.: <span class="kr-gut">Grün</span> ist günstiger als geplant, <span class="kr-schlecht">Rot</span> ungünstiger.</p></div>
+    <div class="kr-karte"><div class="kr-titel"><h2>Von den Einnahmen zum Überschuss, ${istName} pro Monat</h2><span>Zum Plan: <span class="kr-gut">Grün</span> günstiger, <span class="kr-schlecht">Rot</span> ungünstiger</span></div>${krSaeulen(w, m, abw)}
+    <table class="kr-schmal"><tr><th class="l">Gruppe</th><th>Plan 1.1.</th><th>${istName}</th><th>Abw.</th></tr>${w.stufen.map(s => `<tr class="kr-zeile"><td class="l">${s.art === 'ueberschuss' ? `<b>${s.name}</b>` : krName(s.name)}</td><td>${m(s.plan)}</td><td>${m(s.ist)}</td><td>${abw(s)}</td></tr><tr><td class="kr-stufe" colspan="4">${krBalken(s.von, s.bis, w.min, w.max, krFarbe(s))}</td></tr>`).join('')}</table></div>
+    ${protokolle ? `<div class="kr-prot">${protokolle}</div>` : ''}
     <div class="kr-zwei">${links ? `<div>${links}</div>` : ''}${rechts ? `<div>${rechts}</div>` : ''}</div>
     <p class="kr-fuss">${k.alt ? `${esc(Kern.alternativName(d))}: Überschuss ${eur(k.alt.uebrigMonat)} pro Monat (Plan ${eur(k.altPlan)}). ` : ''}Erstattungen verringern die Ausgaben. ${k.hatIst ? '' : 'Ist als Vorschlag aus Protokollen und Plan. '}Erstellt mit der Finanzplan-App.</p></div>`;
 }
