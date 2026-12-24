@@ -396,9 +396,60 @@
       summe: r2(summe), proMonat: r2(summe / 12), liter: r2(liter), tankEuro: r2(tankEuro),
       monate: Math.round(monate * 10) / 10, tankProMonat: monate ? r2(tankEuro / monate) : null, tankJahr: monate ? r2(tankEuro / monate * 12) : null,
       euroProLiter: liter ? Math.round(tankEuro / liter * 1000) / 1000 : null, km: gefahren,
-      verbrauch: liter && getankt ? Math.round(liter * 100 / getankt * 100) / 100 : null,
+      getankt, verbrauch: liter && getankt ? Math.round(liter * 100 / getankt * 100) / 100 : null,
       euroProKm: gefahren ? Math.round(summe / gefahren * 1000) / 1000 : null
     };
+  }
+
+  // ---------- Protokoll-Export: Statistik über ein oder mehrere Jahre ----------
+  function protokollJahre(d) {
+    return [...new Set(PROTOKOLLE.flatMap(a => (d.protokolle[a] || []).map(e => e.jahr != null ? e.jahr : e.datum ? +e.datum.slice(0, 4) : null)))].filter(istZahl).sort((a, b) => a - b);
+  }
+  // Summen je Jahr und gesamt, nach Kategorie bzw. Reise und nach Monat. Geplante Einträge zählen wie im Ist nicht mit
+  // und stehen getrennt in „geplant“. Anteil: an den Ausgaben ohne Erstattungen (negative Zeilen haben keinen Anteil).
+  function protokollStatistik(d, jahre, heute) {
+    const js = [...new Set(jahre)].sort((a, b) => a - b);
+    const zeile = name => ({ name, je: Object.fromEntries(js.map(y => [y, 0])), summe: 0, anzahl: 0 });
+    const dazu = (z, y, e) => { const b = e.betrag || 0; z.je[y] = r2(z.je[y] + b); z.summe = r2(z.summe + b); z.anzahl++; };
+    const arten = PROTOKOLLE.map(art => {
+      const gesamt = zeile('Summe'), erstattung = zeile('Erstattungen'), geplant = zeile('Geplant');
+      const monate = Array.from({ length: 12 }, (_, i) => Object.assign(zeile(null), { monat: i + 1 })), ohneDatum = zeile(null);
+      const gruppen = [{ nach: art === 'urlaub' ? 'reise' : 'kategorie', von: e => schluessel(art, e) }];
+      if (art === 'urlaub') gruppen.push({ nach: 'kostenart', von: e => norm(e.kostenart) || 'Ohne Kostenart' });
+      gruppen.forEach(g => { g.je = new Map(); });
+      js.forEach(y => eintraegeJahr(d, art, y).forEach(e => {
+        if (e.status === 'geplant') return dazu(geplant, y, e);
+        dazu(gesamt, y, e);
+        if (e.betrag < 0) dazu(erstattung, y, e);
+        dazu(e.datum ? monate[+e.datum.slice(5, 7) - 1] : ohneDatum, y, e);
+        gruppen.forEach(g => { const n = g.von(e); if (!g.je.has(n)) g.je.set(n, zeile(n)); dazu(g.je.get(n), y, e); });
+      }));
+      return {
+        art, gesamt, erstattung, geplant, monate, ohneDatum,
+        gruppen: gruppen.map(g => {
+          const zeilen = [...g.je.values()].sort((a, b) => b.summe - a.summe), plus = zeilen.reduce((s, x) => s + Math.max(0, x.summe), 0);
+          zeilen.forEach(x => { x.anteil = plus && x.summe > 0 ? x.summe / plus : null; });
+          return { nach: g.nach, zeilen };
+        })
+      };
+    });
+    const summe = f => { const z = zeile('Summe'); arten.forEach(a => { js.forEach(y => { z.je[y] = r2(z.je[y] + a[f].je[y]); }); z.summe = r2(z.summe + a[f].summe); z.anzahl += a[f].anzahl; }); return z; };
+    const gesamt = summe('gesamt'), proMonat = { je: Object.fromEntries(js.map(y => [y, r2(gesamt.je[y] / 12)])), summe: js.length ? r2(gesamt.summe / 12 / js.length) : null };
+    return { jahre: js, arten, gesamt, proMonat, erstattung: summe('erstattung'), geplant: summe('geplant'), auto: eintraegeVorhanden(d, 'auto', js) ? autoGesamt(d, js, heute) : null };
+  }
+  function eintraegeVorhanden(d, art, jahre) { return jahre.some(y => eintraegeJahr(d, art, y).length > 0); }
+  // Auto-Kennzahlen je Jahr und über alle Jahre. Verhältniswerte gesamt nur aus Jahren, in denen beide Größen bekannt sind.
+  function autoGesamt(d, jahre, heute) {
+    const je = {}; jahre.forEach(y => { je[y] = autoKennzahlen(d, y, heute); });
+    const l = Object.values(je), sm = (liste, f) => liste.reduce((s, x) => s + (x[f] || 0), 0);
+    const mitKm = l.filter(x => x.km != null), mitVerbrauch = l.filter(x => x.verbrauch != null);
+    const km = sm(mitKm, 'km'), liter = sm(l, 'liter'), strecke = sm(mitVerbrauch, 'getankt');
+    return { je, gesamt: {
+      km: mitKm.length ? km : null, liter: r2(liter), tankEuro: r2(sm(l, 'tankEuro')),
+      euroProLiter: liter ? Math.round(sm(l, 'tankEuro') / liter * 1000) / 1000 : null,
+      verbrauch: strecke ? Math.round(sm(mitVerbrauch, 'liter') * 100 / strecke * 100) / 100 : null,
+      euroProKm: km ? Math.round(sm(mitKm, 'summe') / km * 1000) / 1000 : null
+    } };
   }
 
   // ---------- Schnelleingabe ----------
@@ -1342,7 +1393,7 @@
     jahrGesperrt, alternativ, alternativName, alternativRentenpunkte, alternativVorhanden, alternativAktiv, alternativWert, hatAlternativ, alternativFortschreiben, alternativLoeschen, alternativUmstellen, quelleFuer,
     restjahrRechner, restjahrErgebnis, vermoegenPrognose, vermoegenPrognoseSetzen, VERSION, PROTOKOLLE, leer, normalisieren, neueId, r2, istZahl, norm, klein, jahreBereich, jahresListe, gruppe, position, positionenVon, positionVerschieben, wert, wertAus,
     jahresSumme, ampel, ampelBand, ampelSchwelle, ampelBezugsjahr, inflation, fortschreiben, erweitern, schluessel, eintraegeJahr, zielPosition, protokollSchluessel, protokollIst,
-    protokollGruppen, autoKennzahlen, abschlussVorschlag, folgejahreAnpassen, jahrAbschliessen, letztesAbgeschlossen, jahrOeffnen, momentaufnahme,
+    protokollGruppen, autoKennzahlen, protokollJahre, protokollStatistik, abschlussVorschlag, folgejahreAnpassen, jahrAbschliessen, letztesAbgeschlossen, jahrOeffnen, momentaufnahme,
     KATEGORIEN, UNTERARTEN, STATUS, kategorienFuer, vorschlaege, eintragSpeichern, eintragLoeschen,
     monateVergangen, prognose, prognoseSumme, prognoseStandSpeichern, letztePrognose,
     konto, kontoIst, kontoStand, kontoPlan, kontoSatz, stufe, regelKonto, vermoegenRechnung, letztesVermoegenIst, vermoegenJahre, vermoegenSumme, kontoRendite, kontoFolgejahre, kaeufeJahr, rentenpunkteSumme, rentenpunktePrognose,
