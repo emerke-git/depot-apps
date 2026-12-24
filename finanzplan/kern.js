@@ -1111,6 +1111,7 @@
     else if (feld === 'notiz') k.notiz = String(eingabe || '').trim();
     else if (feld === 'textwert') { const t = String(eingabe || '').trim(); k.textwerte = k.textwerte || {}; if (t) k.textwerte[o.jahr] = t; else delete k.textwerte[o.jahr]; }
     else if (feld === 'depotwert') k.depotwert = !!eingabe;
+    else if (feld === 'kurzreport') { if (eingabe === 'weitere' || eingabe === 'aus') k.kurzreport = eingabe; else delete k.kurzreport; }
     else if (feld === 'rendite') { const v = zahl(eingabe); if (ungueltig(v)) return { fehler: FEHLER_ZAHL }; if (v == null) delete k.rendite; else k.rendite = v / 100; }
     else if (feld === 'art') { k.regel = Object.assign({}, k.regel, { art: eingabe }); k.sparrate = k.sparrate || {}; if (eingabe !== 'plan' && !(d.vermoegen.rechnung && d.vermoegen.rechnung.aktiv)) rechnungAnschalten(d, o.aktJahr); return { neuZeichnen: true }; }
     else if (feld === 'faktor' || feld === 'satz' || feld === 'abzug' || feld === 'netto') { const v = zahl(eingabe); if (ungueltig(v)) return { fehler: FEHLER_ZAHL }; const r = k.regel || (k.regel = { art: 'plan' }); if (v == null) delete r[feld]; else r[feld] = feld === 'faktor' ? v : v / 100; return { neuZeichnen: true }; }
@@ -1387,6 +1388,19 @@
     const auto = daten(von('auto')), ak = auto && autoKennzahlen(d, jahr, heute);
     return { vorjahr: v, auto: auto && Object.assign(auto, { kennzahlen: ak, trendKm: trend(ak.km, autoKennzahlen(d, v, heute).km, 1, false) }), gesundheit: daten(von('gesundheit')), urlaub: daten(von('urlaub')) };
   }
+  // Kurzreport: Zeilen der Vermögensliste. Je Konto (Feld kurzreport): einzeln, in „Weitere“ zusammengefasst oder ausgeblendet.
+  // Passen es zu viele Zeilen für eine Seite, kommen die kleinsten Konten zusätzlich in „Weitere“
+  function kurzreportKonten(konten) {
+    const groesse = x => Math.abs(istZahl(x.wert) ? x.wert : 0), weitere = konten.filter(x => x.zeigen === 'weitere');
+    let einzeln = konten.filter(x => x.zeigen !== 'weitere' && x.zeigen !== 'aus');
+    if (einzeln.length + (weitere.length ? 1 : 0) > KURZREPORT_KONTEN_MAX) {
+      const behalten = new Set(einzeln.slice().sort((a, b) => groesse(b) - groesse(a)).slice(0, KURZREPORT_KONTEN_MAX - 1));
+      weitere.push(...einzeln.filter(x => !behalten.has(x))); einzeln = einzeln.filter(x => behalten.has(x));
+    }
+    if (!weitere.length) return einzeln;
+    const summe = f => weitere.some(x => istZahl(x[f])) ? r2(weitere.reduce((a, x) => a + (istZahl(x[f]) ? x[f] : 0), 0)) : null;
+    return einzeln.concat({ name: `Weitere (${weitere.length} ${weitere.length === 1 ? 'Konto' : 'Konten'})`, weitere: weitere.length, plan: summe('plan'), wert: summe('wert') });
+  }
   // Kurzreport: Summen je Gruppe, größte Abweichungen, Kennzahlen der Protokolle und Vermögen
   function kurzreportDaten(d, jahr, heute) {
     const j = d.jahre[jahr] || {}, zu = j.status === 'abgeschlossen', hatIst = !!(j.ist && j.ist.werte);
@@ -1396,16 +1410,18 @@
     const gruppen = {}; let ein = 0, aus = 0; const pos = [];
     d.gruppen.forEach(g => { let sm = 0; positionenVon(d, g.id).forEach(p => { const v = istVon(p), pl = wertAus(d, p, jahr, 'planStand'); if (istZahl(v)) sm += v; if (istZahl(v) || istZahl(pl)) pos.push({ name: p.name, gruppe: g.name, plan: pl || 0, ist: v || 0, ein: g.richtung === 'ein' }); }); gruppen[g.id] = sm; if (g.richtung === 'ein') ein += sm; else aus += sm; });
     const top = pos.map(x => Object.assign(x, { diff: x.ist - x.plan, bewertung: abweichungBewertung(x.ist - x.plan, x.ein) })).filter(x => Math.abs(x.diff) >= 1).sort((a, b) => Math.abs(b.diff) - Math.abs(a.diff)).slice(0, 7);
-    const konten = d.vermoegen.konten.length ? d.vermoegen.konten.map(k => ({ name: k.name, plan: kontoPlan(d, k, jahr), ist: kontoIst(d, k, jahr), prog: (vermoegenPrognose(d, jahr).konten.find(x => x.id === k.id) || {}).prognose })).filter(x => [x.plan, x.ist, x.prog].some(v => istZahl(v) && v !== 0)) : [];
+    const konten = d.vermoegen.konten.length ? d.vermoegen.konten.map(k => ({ name: k.name, zeigen: k.kurzreport, plan: kontoPlan(d, k, jahr), ist: kontoIst(d, k, jahr), prog: (vermoegenPrognose(d, jahr).konten.find(x => x.id === k.id) || {}).prognose })).filter(x => [x.plan, x.ist, x.prog].some(v => istZahl(v) && v !== 0)) : [];
     const vIst = konten.some(x => x.ist != null), vWert = x => vIst ? x.ist : (x.prog != null ? x.prog : x.plan);
     konten.forEach(x => { x.wert = vWert(x); });
-    const vSum = f => konten.reduce((a, x) => a + (istZahl(f(x)) ? f(x) : 0), 0);
+    const auswahl = kurzreportKonten(konten), sichtbar = konten.filter(x => x.zeigen !== 'aus');   // ausgeblendete Konten zählen nicht in die Summe
+    const vSum = f => sichtbar.reduce((a, x) => a + (istZahl(f(x)) ? f(x) : 0), 0);
     const alt = alternativVorhanden(d) && !zu ? jahresSumme(d, jahr, 'plan', true) : null;
-    const kontoWerte = konten.map(x => istZahl(x.wert) ? x.wert : 0);
-    return { jahr, zu, hatIst, abgeschlossenAm: j.abgeschlossenAm, plan, gruppen, ein, aus, ueberschuss: ein - aus, ueberschussPlan: plan.ein - plan.aus, ampel: ampel(d, (ein - aus) / 12, jahr), schwelle: ampelSchwelle(d, jahr), trend: ueberschussTrend(d, jahr, ein - aus), wasserfall: wasserfall(d, plan.gruppen, gruppen), top, protokolle: protokollKurz(d, jahr, heute), konten, kontenMin: Math.min(0, ...kontoWerte), kontenMax: Math.max(0, ...kontoWerte), vermoegenIst: vIst, vermoegenPlan: vSum(x => x.plan), vermoegenWert: vSum(vWert), alt, altPlan: alt ? jahresSumme(d, jahr, 'plan').uebrigMonat : null };
+    const kontoWerte = auswahl.map(x => istZahl(x.wert) ? x.wert : 0);
+    return { jahr, zu, hatIst, abgeschlossenAm: j.abgeschlossenAm, plan, gruppen, ein, aus, ueberschuss: ein - aus, ueberschussPlan: plan.ein - plan.aus, ampel: ampel(d, (ein - aus) / 12, jahr), schwelle: ampelSchwelle(d, jahr), trend: ueberschussTrend(d, jahr, ein - aus), wasserfall: wasserfall(d, plan.gruppen, gruppen), top, protokolle: protokollKurz(d, jahr, heute), konten: auswahl, kontenAus: konten.length - sichtbar.length, kontenMin: Math.min(0, ...kontoWerte), kontenMax: Math.max(0, ...kontoWerte), vermoegenIst: vIst, vermoegenPlan: vSum(x => x.plan), vermoegenWert: vSum(vWert), alt, altPlan: alt ? jahresSumme(d, jahr, 'plan').uebrigMonat : null };
   }
   // Mindestabweichung, ab der der Kurzreport eine Differenz zeigt (Jahreswert)
   const KURZREPORT_SCHWELLE = 6;
+  const KURZREPORT_KONTEN_MAX = 14;   // Zeilen der Vermögensliste einschließlich „Weitere“
 
   // ---------- Rückfragen vor Löschen, Ausblenden und Festschreiben ----------
   // Ergebnis: { sperre } (nicht möglich, Text zum Anzeigen) oder { fragen } (der Reihe nach bestätigen lassen)
@@ -1448,6 +1464,6 @@
     vermoegenSetzen, einstellungSetzen, inflationSetzen, inflationJahrNeu, gruppeUmbenennen, zuordnungSetzen, eintragPositionSetzen, kmSetzen,
     eintragErfassen, prognoseWertSetzen, vermoegenPrognoseEingeben,
     abschlussJahre, standardAbschlussJahr, planungsJahre, standardPlanungsJahr, entwurfSetzen, entwurfVermoegenSetzen, entwurfVerwerfen, abschlussAnsicht, abschlussVorbereiten, abschlussAusfuehren, jahrWiederOeffnen, vermoegenAbschlussStand,
-    uebersicht, abweichungAuffaellig, alternativWirkung, kurzreportDaten, abweichungBewertung, ueberschussTrend, KURZREPORT_SCHWELLE, positionLoeschenPruefen, positionAusblendenFrage, kontoLoeschenPruefen, anzeigeWert, protokollSumme, ueberschussJahr
+    uebersicht, abweichungAuffaellig, alternativWirkung, kurzreportDaten, abweichungBewertung, ueberschussTrend, kurzreportKonten, KURZREPORT_SCHWELLE, KURZREPORT_KONTEN_MAX, positionLoeschenPruefen, positionAusblendenFrage, kontoLoeschenPruefen, anzeigeWert, protokollSumme, ueberschussJahr
   };
 });

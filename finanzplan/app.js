@@ -699,7 +699,7 @@ function renderEinst() {
     <div class="card"><h2>Pflege-Excel</h2><p class="muted" style="margin-top:0">Plan und Protokolle als Excel exportieren, in Excel bearbeiten und wieder einlesen. Vor dem Übernehmen siehst du jede Änderung.</p>
       <div class="btns"><button class="b" data-aktion="pflege-export">Pflege-Excel exportieren</button><button class="b sec" data-aktion="pflege-import">Pflege-Excel einlesen</button></div></div>
     <div class="card"><h2>Report</h2><div class="row2"><label class="f"><span>Jahr</span><select data-feld="reportJahr">${jahre.map(y => `<option${y === standardAbschlussJahr() ? ' selected' : ''}>${y}</option>`).join('')}</select></label><div></div></div>
-      <div class="btns"><button class="b" data-aktion="report">Excel-Report erzeugen</button><button class="b sec" data-aktion="kurzreport">PDF-Kurzreport</button></div><p class="klein">Excel: Übersicht, Plan-Ist, Protokolle und alle Planjahre. PDF: eine Seite zum Drucken oder „Als PDF sichern“ (am iPhone im Teilen-Menü über „Drucken“). Bei einem offenen Jahr ist das Ist ein Vorschlag aus Protokollen und Plan.</p></div>
+      <div class="btns"><button class="b" data-aktion="report">Excel-Report erzeugen</button><button class="b sec" data-aktion="kurzreport">PDF-Kurzreport</button><button class="b sec" data-aktion="kurzreport" data-format="html">Kurzreport als HTML</button></div><p class="klein">Excel: Übersicht, Plan-Ist, Protokolle und alle Planjahre. PDF: eine Seite A4. HTML: derselbe Report, am iPhone in schmaler Ansicht gut lesbar. Bei einem offenen Jahr ist das Ist ein Vorschlag aus Protokollen und Plan.</p>${kurzreportKontenHtml()}</div>
     <div class="card"><h2>Regeln</h2>
       <div class="row2"><label class="f"><span>Ampel gelb unter (€ pro Monat)</span><input data-param="ampelGelb" inputmode="decimal" value="${e.ampelGelb}"><small>In Kaufkraft des Bezugsjahres, für spätere Jahre mit der Inflation hochgerechnet.</small></label>
       <label class="f"><span>Ampel-Betrag gilt für Jahr</span><input data-param="ampelGelbJahr" inputmode="numeric" placeholder="${Kern.ampelBezugsjahr(d) || ''}" value="${Kern.istZahl(e.ampelGelbJahr) ? e.ampelGelbJahr : ''}"><small>Leer = erstes offenes Jahr (wandert nach jedem Abschluss mit).</small></label>
@@ -731,7 +731,13 @@ function renderEinst() {
 }
 
 // ---------- Report ----------
-// PDF-Kurzreport: eine Seite A4. Dieselben Formate gelten für den Druck am Computer und die geteilte Datei am iPhone
+// Einstellungen: Vermögensliste im Kurzreport je Konto
+function kurzreportKontenHtml() {
+  const l = d.vermoegen.konten; if (!l.length) return '';
+  const wahl = [['', 'einzeln'], ['weitere', 'in „Weitere“'], ['aus', 'ausblenden']];
+  return `<details${ui.krKonten ? ' open' : ''}><summary>Kurzreport: Konten in der Vermögensliste</summary><p class="klein">„Weitere“ fasst Konten in einer Zeile zusammen. Ausgeblendete Konten zählen im Report nicht zur Summe. Bei mehr als ${Kern.KURZREPORT_KONTEN_MAX} Zeilen kommen die kleinsten Konten von selbst in „Weitere“.</p><table>${l.map(k => `<tr><td class="l">${esc(k.name)}</td><td><select data-krkonto="${k.id}" aria-label="${esc(k.name)}">${wahl.map(w => `<option value="${w[0]}"${(k.kurzreport || '') === w[0] ? ' selected' : ''}>${w[1]}</option>`).join('')}</select></td></tr>`).join('')}</table></details>`;
+}
+// PDF-Kurzreport: eine Seite A4. Dieselben Formate gelten für das PDF und die HTML-Datei
 const KR_CSS = `
 .kr { color: #191919; color-scheme: light; font-size: 9.5pt; line-height: 1.35; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 .kr h1 { font-size: 20pt; letter-spacing: -.02em; margin: 0; } .kr h2 { font-size: 11.5pt; margin: 0 0 5pt; }
@@ -754,6 +760,7 @@ const KR_CSS = `
 .kr-werte { display: grid; grid-template-columns: 1fr 1fr; gap: 5pt; margin-bottom: 3pt; } .kr-werte > div { background: #f4f4f2; border-radius: 6pt; padding: 4pt 6pt; } .kr-werte b { display: block; font-size: 13pt; line-height: 1.2; } .kr-werte > div > span { display: block; font-size: 8pt; line-height: 1.3; color: #666; } .kr-werte > div > span + span { font-weight: 600; }
 .kr .kr-prot td { font-size: 8.5pt; padding-top: 1.8pt; padding-bottom: 1.8pt; } .kr .kr-prot tr.kr-fett td { font-weight: 700; }
 .kr-titel { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 0 8pt; margin-bottom: 5pt; } .kr .kr-titel h2 { margin: 0; } .kr-titel > span { font-size: 8pt; color: #666; }
+.kr td small { white-space: nowrap; }
 .kr-fuss { font-size: 8.5pt; color: #666; margin: 7pt 0 0; }
 @media screen and (max-width: 640px) {
   .kr-kacheln { grid-template-columns: 1fr 1fr; } .kr-kacheln > .kr-haupt { grid-column: 1 / -1; } .kr-zwei { grid-template-columns: minmax(0, 1fr); gap: 0; } .kr-prot { grid-auto-flow: row; gap: 0; }
@@ -798,7 +805,7 @@ function kurzreportHtml(jahr) {
     U && karte('Urlaub', [['Kosten', eur(U.summe), pfeil(U.trend, eur)], [U.anzahl === 1 ? 'Reise' : 'Reisen', U.anzahl]], [...groesste(U.groesste), U.geplant && ['noch geplant', eur(U.geplant)]])
   ].filter(Boolean).join('');
   const links = k.top.length ? `<div class="kr-karte"><h2>Größte Abweichungen, pro Monat</h2><table><tr><th class="l">Position</th><th>Plan 1.1.</th><th>${istName}</th><th>Abw.</th></tr>${k.top.map(x => `<tr><td class="l">${krName(x.name)}${x.ein ? ' <small>(Einnahme)</small>' : ''}</td><td>${m(x.plan)}</td><td>${m(x.ist)}</td><td>${abw(x)}</td></tr>`).join('')}</table></div>` : '';
-  const rechts = k.konten.length ? `<div class="kr-karte"><h2>Vermögen zum 31.12.${jahr}</h2><table><tr><th class="l">Konto</th><th class="kr-bsp"></th><th>${vSp}</th><th>Plan</th></tr>${k.konten.map(x => `<tr><td class="l">${krName(x.name)}</td><td class="kr-bsp">${krBalken(0, x.wert || 0, k.kontenMin, k.kontenMax, '#257de0')}</td><td>${eur(x.wert)}</td><td class="kr-neben">${eur(x.plan)}</td></tr>`).join('')}<tr class="sum"><td class="l">Summe</td><td></td><td>${eur(k.vermoegenWert)}</td><td class="kr-neben">${eur(k.vermoegenPlan)}</td></tr></table></div>` : '';
+  const rechts = k.konten.length ? `<div class="kr-karte"><h2>Vermögen zum 31.12.${jahr}</h2><table><tr><th class="l">Konto</th><th class="kr-bsp"></th><th>${vSp}</th><th>Plan</th></tr>${k.konten.map(x => `<tr><td class="l">${krName(x.name)}</td><td class="kr-bsp">${krBalken(0, x.wert || 0, k.kontenMin, k.kontenMax, '#257de0')}</td><td>${eur(x.wert)}</td><td class="kr-neben">${eur(x.plan)}</td></tr>`).join('')}<tr class="sum"><td class="l">Summe${k.kontenAus ? ' <small>(ohne ausgeblendete)</small>' : ''}</td><td></td><td>${eur(k.vermoegenWert)}</td><td class="kr-neben">${eur(k.vermoegenPlan)}</td></tr></table></div>` : '';
   return `<div class="kr"><div class="kr-kopf"><h1>Finanzplan ${jahr}</h1><span class="kr-stand">${k.zu ? 'abgeschlossen am ' + datum(k.abgeschlossenAm) : 'Zwischenstand vom ' + datum(heute())}</span></div>
     <div class="kr-kacheln">${haupt}${kachel('Einnahmen', k.ein, k.ein - k.plan.ein)}${kachel('Ausgaben', k.aus, k.aus - k.plan.aus)}</div>
     <div class="kr-karte"><div class="kr-titel"><h2>Von den Einnahmen zum Überschuss, ${istName} pro Monat</h2><span>Zum Plan: <span class="kr-gut">Grün</span> günstiger, <span class="kr-schlecht">Rot</span> ungünstiger</span></div>${krSaeulen(w, m, abw)}
@@ -807,26 +814,27 @@ function kurzreportHtml(jahr) {
     <div class="kr-zwei">${links ? `<div>${links}</div>` : ''}${rechts ? `<div>${rechts}</div>` : ''}</div>
     <p class="kr-fuss">${k.alt ? `${esc(Kern.alternativName(d))}: Überschuss ${eur(k.alt.uebrigMonat)} pro Monat (Plan ${eur(k.altPlan)}). ` : ''}Erstattungen verringern die Ausgaben. ${k.hatIst ? '' : 'Ist als Vorschlag aus Protokollen und Plan. '}Erstellt mit der Finanzplan-App.</p></div>`;
 }
-// Homescreen-App am iPhone: dort öffnet window.print() keinen Druckdialog
-const alsApp = () => window.navigator.standalone === true || !!(window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
-function kurzreport(jahr) {
-  let el = $('druck'); if (!el) { el = document.createElement('section'); el.id = 'druck'; document.body.appendChild(el); }
-  el.innerHTML = `<style>${KR_CSS}</style>` + kurzreportHtml(jahr); el.dataset.jahr = jahr;
-  if (alsApp()) return kurzreportTeilen();   // Homescreen-App am iPhone: Druckdialog geht dort nicht, Teilen schon
-  kurzreportDrucken();
+// Eigenständiges HTML des Reports; schrift: Schriftfamilie
+function kurzreportDokument(jahr, schrift) {
+  return `<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Finanzplan Kurzreport ${jahr}</title><style>@page { size: A4; margin: 10mm 12mm; } html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; } body { font: 10pt ${schrift}; margin: 0; } @media screen { body { max-width: 210mm; margin: 0 auto; padding: 16px; } }${KR_CSS}</style></head><body>${kurzreportHtml(jahr)}</body></html>`;
 }
-// Direkt aus dem Klick drucken (ohne Verzögerung, sonst blockiert Safari den Druckdialog)
-function kurzreportDrucken() {
-  const jahr = $('druck').dataset.jahr, titel = document.title; document.title = 'Finanzplan Kurzreport ' + jahr;
-  const fertig = () => { document.title = titel; window.removeEventListener('afterprint', fertig); };
-  window.addEventListener('afterprint', fertig);
-  window.print();
+// PDF: Der Browser setzt den Report unsichtbar in A4-Breite (186 mm Satzspiegel), Pdf.seite übernimmt die Positionen.
+// Ohne await, damit das Teilen-Menü am iPhone direkt aus dem Klick öffnet
+function kurzreportPdf(jahr) {
+  const f = document.createElement('iframe'); f.setAttribute('aria-hidden', 'true');
+  f.style.cssText = 'position:fixed;left:-10000px;top:0;width:186mm;height:277mm;border:0;visibility:hidden';
+  document.body.appendChild(f);
+  try {
+    const w = f.contentDocument; w.open(); w.write(kurzreportDokument(jahr, 'Arial, Helvetica, sans-serif')); w.close();
+    const st = w.createElement('style'); st.textContent = 'body { padding: 0 !important; max-width: none !important; visibility: visible; } * { font-kerning: none; font-variant-ligatures: none; text-rendering: geometricPrecision; }'; w.head.appendChild(st);
+    return Pdf.seite(w.querySelector('.kr'), { rand: [10, 12], titel: 'Finanzplan Kurzreport ' + jahr });
+  } finally { f.remove(); }
 }
-// Report als eigenständige HTML-Datei mit den Druckformaten teilen
-function kurzreportTeilen() {
-  const el = $('druck'), jahr = el.dataset.jahr;
-  const html = `<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Finanzplan Kurzreport ${jahr}</title><style>@page { size: A4; margin: 10mm 12mm; } body { font: 10pt -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; margin: 0; } @media screen { body { max-width: 210mm; margin: 0 auto; padding: 16px; } }</style></head><body>${el.innerHTML}</body></html>`;
-  Datei.ausgeben(new Blob([html], { type: 'text/html' }), `Finanzplan_Kurzreport_${jahr}.html`).catch(e => { if (e && e.name !== 'AbortError') toast(e.message); });
+function kurzreport(jahr, format) {
+  try {
+    const blob = format === 'html' ? new Blob([kurzreportDokument(jahr, '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif')], { type: 'text/html' }) : kurzreportPdf(jahr);
+    Datei.ausgeben(blob, `Finanzplan_Kurzreport_${jahr}.${format === 'html' ? 'html' : 'pdf'}`).catch(e => { if (e && e.name !== 'AbortError') toast(e.message); });
+  } catch (e) { toast('Kurzreport nicht erstellt: ' + e.message); }
 }
 async function report(jahr) {
   try {
@@ -1099,7 +1107,7 @@ document.addEventListener('click', ev => {
     'jahr-oeffnen': () => { if (confirm(`Jahr ${ui.abschlussJahr} wieder öffnen? Die Ist-Werte bleiben als Vorbelegung erhalten. Folgejahre, die beim Abschluss angepasst wurden, werden nicht zurückgesetzt.`)) { Kern.jahrWiederOeffnen(d, ui.abschlussJahr); geaendert(); } },
     'festschreiben': () => { const y = ui.planungJahr; const j = d.jahre[y]; if (j && j.planStand && j.planStand.datum && !confirm(`Plan ${y} wurde am ${datum(j.planStand.datum)} schon festgeschrieben. Mit dem aktuellen Stand ersetzen?`)) return; Kern.planFestschreiben(d, y, heute()); geaendert(); toast(`Plan ${y} festgeschrieben`); },
     'pl-vorschlag': () => { Kern.planWertSetzen(d, t.dataset.id, ui.planungJahr, +t.dataset.wert); geaendert(); },
-    'kurzreport': () => { const s = document.querySelector('[data-feld="reportJahr"]'); kurzreport(+((s && s.value) || standardAbschlussJahr())); },
+    'kurzreport': () => { const s = document.querySelector('[data-feld="reportJahr"]'); kurzreport(+((s && s.value) || standardAbschlussJahr()), t.dataset.format); },
     'report': () => { const s = document.querySelector('[data-feld="reportJahr"]'); report(+(t.dataset.jahr || (s && s.value) || ui.abschlussJahr)); },
     'report-speichern': () => { if (reportBlob) Datei.ausgeben(reportBlob.blob, reportBlob.name).then(() => dialogZu()).catch(e => { if (e && e.name !== 'AbortError') toast(e.message); }); },
     'backup': () => { const name = 'Finanzplan-Daten_' + heute() + '.json'; Datei.ausgeben(new Blob([JSON.stringify(datenInhalt(), null, 1)], { type: 'application/json' }), name).then(() => toast('Backup erstellt')).catch(e => { if (e && e.name !== 'AbortError') toast(e.message); }); },
@@ -1131,6 +1139,7 @@ document.addEventListener('change', ev => {
   if (t.dataset.prog) return fertig(Kern.prognoseWertSetzen(d, ui.progJahr, t.dataset.prog, t.value, ui.einheit, heute()));
   if (t.dataset.ed) return editorFeld(t);
   if (t.dataset.ko) return kontoFeld(t);
+  if (t.dataset.krkonto) { ui.krKonten = true; return fertig(Kern.kontoSetzen(d, t.dataset.krkonto, 'kurzreport', t.value)); }
   if (t.dataset.ev) return ereignisFeld(t);
   if (t.dataset.rp) return rpFeld(t);
   if (t.dataset.rpw) return fertig(Kern.weitereSetzen(d, editorId, t.dataset.rpw, t.type === 'checkbox' ? t.checked : t.value), true);
