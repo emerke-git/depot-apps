@@ -742,7 +742,7 @@ const KR_CSS = `
 .kr { color: #191919; color-scheme: light; font-size: 9.5pt; line-height: 1.35; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 .kr h1 { font-size: 20pt; letter-spacing: -.02em; margin: 0; } .kr h2 { font-size: 11.5pt; margin: 0 0 5pt; }
 .kr-kopf { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6pt; margin-bottom: 10pt; }
-.kr-stand { background: #e8f1fc; color: #0f4a96; border-radius: 99px; padding: 3pt 10pt; font-size: 9pt; font-weight: 600; }
+.kr-stand { background: #ffd9ad; color: #6e2e00; border-radius: 99px; padding: 3pt 10pt; font-size: 9pt; font-weight: 600; } .kr-stand.kr-zu { background: #d5efd9; color: #00520c; }
 .kr-kacheln { display: grid; grid-template-columns: 2.1fr 1fr 1fr; gap: 8pt; }
 .kr-kacheln > div { background: #f4f4f2; border-radius: 10pt; padding: 9pt 12pt; } .kr-kacheln > .kr-haupt { background: #1b64be; color: #fff; } .kr-kacheln > .kr-haupt.kr-gelb { background: #fbb315; color: #191919; } .kr-kacheln > .kr-haupt.kr-rot { background: #b3261e; }
 .kr-kacheln b { display: block; font-size: 19pt; line-height: 1.15; letter-spacing: -.02em; } .kr-haupt b { font-size: 27pt; } .kr-kacheln > .kr-haupt { display: grid; grid-template-columns: 1.15fr 1fr; gap: 10pt; align-items: end; } .kr-haupt > div > span { display: block; font-size: 9pt; } .kr .zahl { white-space: nowrap; } .kr-haupt .kr-trend b { font-size: 14pt; } .kr-kacheln > div > span { font-size: 9pt; }
@@ -807,7 +807,7 @@ function kurzreportHtml(jahr) {
   const links = k.top.length ? `<div class="kr-karte"><h2>Größte Abweichungen, pro Monat</h2><table><tr><th class="l">Position</th><th>Plan 1.1.</th><th>${istName}</th><th>Abw.</th></tr>${k.top.map(x => `<tr><td class="l">${krName(x.name)}${x.ein ? ' <small>(Einnahme)</small>' : ''}</td><td>${m(x.plan)}</td><td>${m(x.ist)}</td><td>${abw(x)}</td></tr>`).join('')}</table></div>` : '';
   const proz = x => !x ? '–' : `<b${klasse(x.bewertung)}>${Math.abs(x.anteil) < .0005 ? '–' : (x.anteil > 0 ? '+' : '') + nf1.format(x.anteil * 100) + ' %'}</b>`;
   const rechts = k.konten.length ? `<div class="kr-karte"><div class="kr-titel"><h2>Vermögen zum 31.12.${jahr}</h2><span>Farbe ab ${nf0.format(k.vermoegenSchwelle.anteil * 100)} % und ${nf0.format(k.vermoegenSchwelle.betrag)} €</span></div><table><tr><th class="l">Konto</th><th class="kr-bsp"></th><th>${vSp}</th><th class="kr-breit">Plan</th><th>Abw.</th></tr>${k.konten.map(x => `<tr><td class="l">${krName(x.name)}</td><td class="kr-bsp">${krBalken(0, x.wert || 0, k.kontenMin, k.kontenMax, '#257de0')}</td><td>${eur(x.wert)}</td><td class="kr-neben kr-breit">${eur(x.plan)}</td><td class="kr-proz">${proz(x.abweichung)}</td></tr>`).join('')}<tr class="sum"><td class="l">Summe${k.kontenAus ? ' <small>(ohne ausgeblendete)</small>' : ''}</td><td></td><td>${eur(k.vermoegenWert)}</td><td class="kr-neben kr-breit">${eur(k.vermoegenPlan)}</td><td class="kr-proz">${proz(k.vermoegenAbweichung)}</td></tr></table></div>` : '';
-  return `<div class="kr"><div class="kr-kopf"><h1>Finanzplan ${jahr}</h1><span class="kr-stand">${k.zu ? 'abgeschlossen am ' + datum(k.abgeschlossenAm) : 'Zwischenstand vom ' + datum(heute())}</span></div>
+  return `<div class="kr"><div class="kr-kopf"><h1>Finanzplan ${jahr}</h1><span class="kr-stand${k.zu ? ' kr-zu' : ''}">${k.zu ? 'Abgeschlossen am ' + datum(k.abgeschlossenAm) : (k.quelle === 'prognose' ? 'Prognose, Stand ' : 'Zwischenstand vom ') + datum(heute())}</span></div>
     <div class="kr-kacheln">${haupt}${kachel('Einnahmen', k.kacheln.ein)}${kachel('Ausgaben', k.kacheln.aus)}</div>
     <div class="kr-karte"><div class="kr-titel"><h2>Von den Einnahmen zum Überschuss, ${istName} pro Monat</h2><span>Zum Plan: <span class="kr-gut">Grün</span> günstiger, <span class="kr-schlecht">Rot</span> ungünstiger</span></div>${krSaeulen(w, m, abw)}
     <table class="kr-schmal"><tr><th class="l">Gruppe</th><th>Plan 1.1.</th><th>${istName}</th><th>Abw.</th></tr>${w.stufen.map(s => `<tr class="kr-zeile"><td class="l">${s.art === 'ueberschuss' ? `<b>${s.name}</b>` : krName(s.name)}</td><td>${m(s.plan)}</td><td>${m(s.ist)}</td><td>${abw(s)}</td></tr><tr><td class="kr-stufe" colspan="4">${krBalken(s.von, s.bis, w.min, w.max, krFarbe(s))}</td></tr>`).join('')}</table></div>
@@ -834,7 +834,8 @@ function kurzreportPdf(jahr) {
 function kurzreport(jahr, format) {
   try {
     const blob = format === 'html' ? new Blob([kurzreportDokument(jahr, '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif')], { type: 'text/html' }) : kurzreportPdf(jahr);
-    Datei.ausgeben(blob, `Finanzplan_Kurzreport_${jahr}.${format === 'html' ? 'html' : 'pdf'}`).catch(e => { if (e && e.name !== 'AbortError') toast(e.message); });
+    const { zu, quelle } = Kern.kurzreportDaten(d, jahr, heute()), stand = zu ? '' : `_${quelle === 'prognose' ? 'Prognose' : 'Zwischenstand'}_${heute()}`;
+    Datei.ausgeben(blob, `Finanzplan_Kurzreport_${jahr}${stand}.${format === 'html' ? 'html' : 'pdf'}`).catch(e => { if (e && e.name !== 'AbortError') toast(e.message); });
   } catch (e) { toast('Kurzreport nicht erstellt: ' + e.message); }
 }
 async function report(jahr) {
