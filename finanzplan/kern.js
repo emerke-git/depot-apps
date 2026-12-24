@@ -147,11 +147,22 @@
     return { jahr, gruppen, ein: r2(ein), aus: r2(aus), saldo: r2(ein - aus), uebrigMonat: r2((ein - aus) / 12), vollstaendig: mitWert > 0 };
   }
 
-  // Ampel auf den monatlichen Überschuss: rot unter 0, gelb unter Schwelle, grün ab Schwelle
-  function ampel(d, uebrigMonat) {
+  // Bezugsjahr der Gelb-Schwelle: eingetragenes Jahr, sonst das erste offene Jahr
+  function ampelBezugsjahr(d) { const e = d.einstellungen; return istZahl(e.ampelGelbJahr) ? e.ampelGelbJahr : erstesOffenesJahr(d); }
+  // Gelb-Schwelle eines Jahres: Betrag mit der Kaufkraft des Bezugsjahres, mit der Inflation der Planung auf das Jahr umgerechnet
+  function ampelSchwelle(d, jahr) {
+    const basis = d.einstellungen.ampelGelb || 250, bj = ampelBezugsjahr(d);
+    if (!istZahl(jahr) || !istZahl(bj) || jahr === bj) return basis;
+    let f = 1;
+    if (jahr > bj) for (let y = bj + 1; y <= jahr; y++) f *= 1 + inflation(d, y);
+    else for (let y = jahr + 1; y <= bj; y++) f /= 1 + inflation(d, y);
+    return r2(basis * f);
+  }
+  // Ampel auf den monatlichen Überschuss: rot unter 0, gelb unter der Schwelle des Jahres, grün ab Schwelle
+  function ampel(d, uebrigMonat, jahr) {
     if (uebrigMonat == null) return 'grau';
     if (uebrigMonat < 0) return 'rot';
-    return uebrigMonat < (d.einstellungen.ampelGelb || 250) ? 'gelb' : 'gruen';
+    return uebrigMonat < ampelSchwelle(d, jahr) ? 'gelb' : 'gruen';
   }
   // Ampel je Jahr ab einem Startjahr über den Horizont (Standard 20 Jahre)
   function ampelBand(d, startJahr, anzahl, alt) {
@@ -160,7 +171,7 @@
       const ist = !!(d.jahre[y] && d.jahre[y].ist);
       const s = jahresSumme(d, y, ist ? 'ist' : 'plan', alt);
       const v = s.vollstaendig ? s.uebrigMonat : null;
-      l.push({ jahr: y, uebrigMonat: v, ampel: ampel(d, v), ist });
+      l.push({ jahr: y, uebrigMonat: v, ampel: ampel(d, v, y), schwelle: ampelSchwelle(d, y), ist });
     }
     return l;
   }
@@ -921,15 +932,428 @@
     return l;
   }
 
+
+  // ---------- Eingaben der Oberfläche ----------
+  // Alles, was rechnet, prüft, entscheidet oder Daten ändert, steht hier und nicht in der Oberfläche.
+  // So nutzen die Web-App und eine spätere native App dieselbe Logik.
+  // Ergebnis der Setz-Funktionen: {} bei Erfolg, { fehler } bei ungültiger Eingabe (nichts geändert),
+  // { frage } wenn eine Rückfrage nötig ist (nichts geändert; erneut aufrufen mit o.antwort = true/false).
+  const FEHLER_ZAHL = 'Bitte eine Zahl eingeben.';
+  // Deutsche Zahleneingabe lesen: Zahl, null (leer) oder NaN (ungültig)
+  function zahl(s) {
+    s = String(s == null ? '' : s).trim().replace(/\s|€/g, ''); if (!s) return null;
+    if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.');
+    const n = Number(s); return isFinite(n) ? n : NaN;
+  }
+  // Betrag in der angezeigten Einheit lesen und als Jahreswert liefern
+  function jahresBetrag(s, einheit) { const n = zahl(s); return n == null || isNaN(n) ? n : r2(einheit === 'monat' ? n * 12 : n); }
+  const ungueltig = v => typeof v === 'number' && isNaN(v);
+
+  // Positionseditor: einzelne Felder
+  function positionSetzen(d, id, feld, eingabe, o) {
+    o = o || {}; const p = position(d, id); if (!p) return {};
+    if (feld === 'name') p.name = norm(eingabe) || p.name;
+    else if (feld === 'notiz') p.notiz = String(eingabe || '').trim();
+    else if (feld === 'quelle') { if (eingabe) p.quelle = eingabe; else delete p.quelle; }
+    else if (feld === 'quelleAb') { (p.quelleAb = p.quelleAb || {})[o.jahr] = eingabe || ''; }
+    else if (feld === 'altwert') { const v = jahresBetrag(eingabe, o.einheit); if (ungueltig(v)) return { fehler: FEHLER_ZAHL }; p.alt = p.alt || {}; if (v == null) delete p.alt[o.jahr]; else p.alt[o.jahr] = v; if (!hatAlternativ(p)) delete p.alt; }
+    else if (feld === 'verteilung') { if (eingabe) p.verteilung = eingabe; else delete p.verteilung; }
+    else if (feld === 'gruppe') { p.gruppe = eingabe; d.positionen = d.positionen.filter(x => x !== p); const i = d.positionen.map(x => x.gruppe).lastIndexOf(p.gruppe); d.positionen.splice(i + 1, 0, p); }
+    else if (feld === 'wert') { const v = jahresBetrag(eingabe, o.einheit); if (ungueltig(v)) return { fehler: FEHLER_ZAHL }; if (v == null) delete p.werte[o.jahr]; else p.werte[o.jahr] = v; return { wert: v }; }
+    return {};
+  }
+  function quelleNeu(d, id, jahr) { const p = position(d, id); if (!p || !jahr) return; (p.quelleAb = p.quelleAb || {})[jahr] = quelleFuer(p, +jahr) || ''; }
+  function quelleWeg(d, id, jahr) { const p = position(d, id); if (!p || !p.quelleAb) return; delete p.quelleAb[jahr]; if (!Object.keys(p.quelleAb).length) delete p.quelleAb; }
+  // Planwert eines Jahres direkt setzen (Folgejahr vorbereiten)
+  function planWertSetzen(d, id, jahr, eingabe, einheit) {
+    const p = position(d, id); if (!p) return {}; const v = typeof eingabe === 'number' ? eingabe : jahresBetrag(eingabe, einheit);
+    if (ungueltig(v)) return { fehler: FEHLER_ZAHL }; if (v == null) delete p.werte[jahr]; else p.werte[jahr] = v; return {};
+  }
+  // Formeln anderer Positionen nach einer Änderung nachrechnen; liefert deren Namen
+  function formelnNach(d, ohneId) { return formelnRechnen(d).filter(x => x.id !== ohneId).map(x => x.name); }
+
+  // Nach einer Wertänderung im Positionseditor: Folgejahre nach der gespeicherten Regel anpassen oder Regel teilen.
+  // o: { nurJahr, einheit, antwort }. Ergebnis: { frage } | { meldung, formeln, neuZeichnen }
+  function wertNachRegel(d, id, y, v, o) {
+    o = o || {}; const p = position(d, id); if (!p) return {};
+    const r = regelFuer(d, p, y);
+    if (!r) return { formeln: formelnNach(d, p.id) };
+    if (r.art === 'formel' && !o.nurJahr) {
+      if (o.antwort === undefined) return { frage: `${y} wird per Formel berechnet. Formel für ${y} aussetzen, damit dein Wert stehen bleibt?` };
+      let meldung;
+      if (o.antwort) { regelTeilen(d, p, y); meldung = `Formel für ${y} ausgesetzt`; } else { regelRechnen(d, p, r, y); meldung = 'Wert wieder aus der Formel berechnet'; }
+      return { meldung, formeln: formelnNach(d, p.id), neuZeichnen: true };
+    }
+    if (o.nurJahr) { regelTeilen(d, p, y); return { formeln: formelnNach(d, p.id), neuZeichnen: true, meldung: `Regel bei ${y} geteilt, Folgejahre unverändert` }; }
+    if (v == null || y >= regelEnde(d, r) || r.ausfuehrung === 'manuell') return {};
+    if (r.ausfuehrung === 'frage') {
+      if (o.antwort === undefined) return { frage: `Folgejahre ${y + 1} bis ${regelEnde(d, r)} nach der Regel „${regelText(r, d, o.einheit)}“ anpassen?` };
+      if (!o.antwort) return {};
+    }
+    const g = regelNachWert(d, p, y);
+    return { formeln: formelnNach(d, p.id), neuZeichnen: true, meldung: g.length ? `${g[0]}–${g[g.length - 1]} nach Regel angepasst (noch nicht gespeichert)` : null };
+  }
+
+  // „Anwenden“ im Positionseditor: Werte ab einem Jahr fortschreiben, Regel oder Formel speichern, Szenario setzen.
+  // e: { ziel: 'plan'|'alt', ab, bis ('' = Planende), abMonat, bisMonat, art, startwert, prozent, ausf, grundArt, anteile: [{ position, anteil }], einheit }
+  // o: { antwort } für die Rückfrage bei Überschneidungen. Ergebnis: { fehler } | { frage } | { meldung }
+  function regelAnwenden(d, id, e, o) {
+    o = o || {}; const p = position(d, id); if (!p) return {};
+    const alt = e.ziel === 'alt', pr = zahl(e.prozent);
+    // Rückfrage bei Überschneidung mit gespeicherten Regeln (erst an einer Kopie prüfen)
+    const pruefen = neu => { if (o.antwort) return null; const probe = { regeln: (p.regeln || []).map(r => Object.assign({}, r)) }, hinw = regelSetzen(d, probe, neu); return hinw.length ? { frage: hinw.join('\n') + '\n\nFortfahren?' } : null; };
+    if (!alt && e.art === 'formel') {
+      const g = jahresBetrag(e.startwert, e.einheit); if (ungueltig(g)) return { fehler: 'Grundbetrag: bitte eine Zahl eingeben.' };
+      const ga = e.grundArt;
+      if (g != null && (ga === 'prozent' || ga === 'inflationPlus') && (pr == null || isNaN(pr))) return { fehler: 'Bitte den Satz für den Grundbetrag in „% pro Jahr“ eingeben.' };
+      const anteile = [];
+      for (const x of e.anteile || []) { const a = zahl(x.anteil); if (!x.position) continue; if (a == null || isNaN(a)) return { fehler: 'Bitte den Anteil in % eingeben.' }; anteile.push({ position: x.position, anteil: a / 100 }); }
+      if (!anteile.length && g == null) return { fehler: 'Bitte einen Grundbetrag oder mindestens einen Anteil eingeben.' };
+      if (formelKreis(d, p, anteile.map(a => a.position))) return { fehler: 'Kreisbezug: eine Quelle hängt selbst von dieser Position ab.' };
+      const ab = +e.ab, offen = e.bis === '' || e.bis == null, bis = offen ? null : +e.bis; if (bis != null && bis < ab) return { fehler: '„Bis Jahr“ liegt vor „Ab Jahr“.' };
+      const neu = { ab, bis, art: 'formel', anteile, grund: g != null ? { wert: g, art: ga, prozent: (pr || 0) / 100 } : null };
+      const f = pruefen(neu); if (f) return f;
+      regelSetzen(d, p, neu); formelnRechnen(d);
+      return { meldung: `Formel ab ${ab} gesetzt (noch nicht gespeichert)` };
+    }
+    let v = jahresBetrag(e.startwert, e.einheit); if (ungueltig(v)) return { fehler: 'Bitte einen Startwert eingeben.' };
+    const art = e.art;
+    if ((art === 'prozent' || art === 'inflationPlus') && (pr == null || isNaN(pr))) return { fehler: art === 'prozent' ? 'Bitte % pro Jahr eingeben.' : 'Bitte die Abweichung zur Inflation in %-Punkten eingeben.' };
+    // Leerer Startwert: auf dem Vorjahreswert aufbauen (ein Schritt der neuen Regel)
+    if (v == null) {
+      const a0 = +e.ab, vor = alt ? alternativWert(d, p, a0 - 1) : wert(p, a0 - 1);
+      if (!istZahl(vor)) return { fehler: `Bitte einen Startwert eingeben (${a0 - 1} hat keinen Wert).` };
+      const f = art === 'inflation' ? inflation(d, a0) : art === 'prozent' ? (pr || 0) / 100 : art === 'inflationPlus' ? inflation(d, a0) + (pr || 0) / 100 : 0;
+      v = r2(vor * (1 + f));
+    }
+    const ab = +e.ab, offen = e.bis === '' || e.bis == null, bis = offen ? Math.max(ab, jahresListe(d).slice(-1)[0] || ab) : +e.bis; if (bis < ab) return { fehler: '„Bis Jahr“ liegt vor „Ab Jahr“.' };
+    if (alt) {
+      const m0 = +e.abMonat, m1 = +e.bisMonat; if (bis === ab && m1 < m0) return { fehler: '„Bis Monat“ liegt vor „Ab Monat“.' };
+      alternativFortschreiben(d, p, ab, m0, v, art, (pr || 0) / 100, bis, m1);
+      return { meldung: `Szenario ${ab} bis ${bis} gesetzt (noch nicht gespeichert)` };
+    }
+    const ausf = e.ausf || 'nein';
+    if (ausf !== 'nein') {
+      const neu = { ab, bis: offen ? null : bis, art, prozent: (pr || 0) / 100, ausfuehrung: ausf };
+      const f = pruefen(neu); if (f) return f;
+      regelSetzen(d, p, neu);
+    }
+    fortschreiben(d, p, ab, v, art, (pr || 0) / 100, bis); formelnRechnen(d);
+    return { meldung: `Werte ${ab} bis ${offen ? 'Planende' : bis} gesetzt${ausf !== 'nein' ? ', Regel gemerkt' : ''} (noch nicht gespeichert)` };
+  }
+  // Regeln, die zu einem Jahr passen (im Abschluss: alle, die nach dem Jahr noch gelten)
+  function regelnFuerJahr(d, p, jahr, imAbschluss) {
+    const alle = p.regeln || [];
+    return jahr ? alle.filter(r => imAbschluss ? regelEnde(d, r) > jahr : r.ab <= jahr && jahr <= regelEnde(d, r)) : alle;
+  }
+  function regelNachJahr(d, id, y) { const p = position(d, id); return !!(p && (p.regeln || []).some(r => regelEnde(d, r) > y)); }
+
+  // ---------- Vermögen: Konten, Stufen, Ereignisse ----------
+  function rechnungAnschalten(d, aktJahr) {
+    const V = d.vermoegen, la = letztesVermoegenIst(d), jahre = vermoegenJahre(d).filter(y => V.konten.some(k => wert(k, y) != null));
+    V.rechnung = { aktiv: true, ab: la != null ? la : Math.min(aktJahr - 1, jahre[jahre.length - 1] || aktJahr - 1) };
+  }
+  // Ergebnis: {} | { fehler } | { neuZeichnen }
+  function kontoSetzen(d, id, feld, eingabe, o) {
+    o = o || {}; const k = konto(d, id); if (!k) return {};
+    if (feld === 'name') k.name = norm(eingabe) || k.name;
+    else if (feld === 'notiz') k.notiz = String(eingabe || '').trim();
+    else if (feld === 'textwert') { const t = String(eingabe || '').trim(); k.textwerte = k.textwerte || {}; if (t) k.textwerte[o.jahr] = t; else delete k.textwerte[o.jahr]; }
+    else if (feld === 'depotwert') k.depotwert = !!eingabe;
+    else if (feld === 'rendite') { const v = zahl(eingabe); if (ungueltig(v)) return { fehler: FEHLER_ZAHL }; if (v == null) delete k.rendite; else k.rendite = v / 100; }
+    else if (feld === 'art') { k.regel = Object.assign({}, k.regel, { art: eingabe }); k.sparrate = k.sparrate || {}; if (eingabe !== 'plan' && !(d.vermoegen.rechnung && d.vermoegen.rechnung.aktiv)) rechnungAnschalten(d, o.aktJahr); return { neuZeichnen: true }; }
+    else if (feld === 'faktor' || feld === 'satz' || feld === 'abzug' || feld === 'netto') { const v = zahl(eingabe); if (ungueltig(v)) return { fehler: FEHLER_ZAHL }; const r = k.regel || (k.regel = { art: 'plan' }); if (v == null) delete r[feld]; else r[feld] = feld === 'faktor' ? v : v / 100; return { neuZeichnen: true }; }
+    else if (feld === 'sparrate') { const v = zahl(eingabe); if (ungueltig(v)) return { fehler: FEHLER_ZAHL }; k.sparrate = k.sparrate || {}; if (v == null) delete k.sparrate[o.jahr]; else k.sparrate[o.jahr] = r2(v); }
+    else if (feld === 'wert') { const v = zahl(eingabe); if (ungueltig(v)) return { fehler: FEHLER_ZAHL }; if (v == null) delete k.werte[o.jahr]; else k.werte[o.jahr] = r2(v); }
+    return {};
+  }
+  function kontoIstJahre(d, id) { const k = konto(d, id); return k ? Object.keys(d.jahre).filter(y => kontoIst(d, k, +y) != null) : []; }
+  // Stufen „ab Jahr: Satz“ für Rendite und Zins. ziel: 'rendite' | 'zinssatz' (global) oder 'konto' (mit kontoId)
+  function stufen(d, ziel, kontoId, anlegen) {
+    if (ziel === 'konto') { const k = konto(d, kontoId); if (!k) return null; if (!k.satzAb && anlegen) k.satzAb = {}; return k.satzAb; }
+    const f = ziel === 'rendite' ? 'renditeAb' : 'zinssatzAb', V = d.vermoegen; if (!V[f] && anlegen) V[f] = {}; return V[f];
+  }
+  // Neue Stufe, vorbelegt mit dem Satz, der in dem Jahr bisher gilt
+  function stufeNeu(d, ziel, kontoId, y) {
+    if (!y) return; const m = stufen(d, ziel, kontoId, true), k = ziel === 'konto' && konto(d, kontoId);
+    m[y] = k ? kontoSatz(d, Object.assign({}, k, { regel: Object.assign({}, k.regel, { faktor: 1, abzug: 0, netto: 1 }) }), y) : ziel === 'rendite' ? (stufe(d.vermoegen.renditeAb, y) ?? d.vermoegen.rendite ?? 0) : (stufe(d.vermoegen.zinssatzAb, y) ?? d.vermoegen.zinssatz ?? 0);
+  }
+  function stufeWeg(d, ziel, kontoId, y) {
+    const m = stufen(d, ziel, kontoId); if (!m) return; delete m[y];
+    if (!Object.keys(m).length) { if (ziel === 'konto') delete konto(d, kontoId).satzAb; else delete d.vermoegen[ziel === 'rendite' ? 'renditeAb' : 'zinssatzAb']; }
+  }
+  function stufeSetzen(d, ziel, kontoId, y, eingabe) { const v = zahl(eingabe); if (v == null || isNaN(v)) return { fehler: 'Bitte einen Satz eingeben, zum Entfernen ✕.' }; stufen(d, ziel, kontoId, true)[y] = v / 100; return {}; }
+  function ereignisNeu(d, aktJahr) { const e = { id: neueId('e'), jahr: aktJahr + 1, von: null, nach: null, ganz: false, betrag: 0, text: 'Umbuchung' }; d.vermoegen.ereignisse.push(e); return e; }
+  function ereignisLoeschen(d, id) { d.vermoegen.ereignisse = d.vermoegen.ereignisse.filter(e => e.id !== id); }
+  function ereignisSetzen(d, id, feld, eingabe) {
+    const e = d.vermoegen.ereignisse.find(x => x.id === id); if (!e) return {};
+    if (feld === 'text') e.text = norm(eingabe);
+    else if (feld === 'von' || feld === 'nach') e[feld] = eingabe || null;
+    else if (feld === 'ganz') { e.ganz = !!eingabe; return { neuZeichnen: true }; }
+    else if (feld === 'monat') { if (eingabe) e.monat = +eingabe; else delete e.monat; }
+    else if (feld === 'standJahr') { const v = String(eingabe || '').trim() ? Math.round(zahl(eingabe)) : null; if (v != null && !(v >= 2000 && v < e.jahr)) return { fehler: 'Bitte ein Jahr vor dem Ereignisjahr eingeben.' }; if (v == null || v === e.jahr - 1) delete e.standJahr; else e.standJahr = v; }
+    else { const v = zahl(eingabe); if (ungueltig(v) || (feld === 'jahr' && !(v >= 2000 && v <= 2100))) return { fehler: 'Bitte eine gültige Zahl eingeben.' }; e[feld] = feld === 'jahr' ? Math.round(v) : r2(Math.abs(v || 0)); }
+    return {};
+  }
+
+  // ---------- Rentenpunkte ----------
+  function kaufSetzen(d, id, feld, eingabe) {
+    const x = d.vermoegen.rentenpunkte.kaeufe.find(k => k.id === id); if (!x) return {};
+    if (feld === 'text' || feld === 'notiz') x[feld] = norm(eingabe);
+    else { const v = zahl(eingabe); if (ungueltig(v) || (feld === 'jahr' && (v == null || v < 2000 || v > 2100))) return { fehler: 'Bitte eine gültige Zahl eingeben.' }; x[feld] = feld === 'jahr' ? Math.round(v) : feld === 'punkte' ? Math.round((v || 0) * 1e4) / 1e4 : r2(v || 0); if (feld === 'jahr') d.vermoegen.rentenpunkte.kaeufe.sort((a, b) => a.jahr - b.jahr); }
+    return {};
+  }
+  function kaufNeu(d, aktJahr) { const l = d.vermoegen.rentenpunkte.kaeufe; return kaufSpeichern(d, { jahr: l.length ? l[l.length - 1].jahr + 1 : aktJahr, text: '', betrag: 0, punkte: 0 }); }
+  const preisJePunkt = x => x.punkte ? x.betrag / x.punkte : null;
+  function weitereNeu(d) { const pr = d.vermoegen.rentenpunkte.prognose, x = { id: neueId('w'), text: 'Beitragspunkte', punkte: 0 }; (pr.weitere = pr.weitere || []).push(x); return x; }
+  function weitereLoeschen(d, id) { const pr = d.vermoegen.rentenpunkte.prognose; pr.weitere = pr.weitere.filter(x => x.id !== id); }
+  function weitereSetzen(d, id, feld, eingabe) {
+    const x = (d.vermoegen.rentenpunkte.prognose.weitere || []).find(k => k.id === id); if (!x) return {};
+    if (feld === 'alternativ') { if (eingabe) x.alternativ = true; else delete x.alternativ; return {}; }
+    if (feld === 'punkte') { const v = zahl(eingabe); if (ungueltig(v)) return { fehler: FEHLER_ZAHL }; x.punkte = v == null ? 0 : Math.round(v * 1e4) / 1e4; } else x[feld] = norm(eingabe);
+    return {};
+  }
+  // Prognose der Rente: zieljahr, auskunft, abschlagMonate, abschlagProzent, dynamikArt, dynamikProzent, rentenwert, rentenwertJahr, vonKonto, erstattungKonto
+  function renteSetzen(d, feld, eingabe) {
+    const rp = d.vermoegen.rentenpunkte, pr = rp.prognose;
+    if (feld === 'vonKonto' || feld === 'erstattungKonto') { rp[feld] = eingabe || null; return {}; }
+    if (feld === 'rentenwertJahr') {
+      const v = String(eingabe || '').trim();
+      if (!v) delete rp.rentenwertJahr;
+      else { const j = Number(v); if (!Number.isInteger(j) || j < 1990 || j > 2100) return { fehler: 'Bitte ein Jahr eingeben.' }; rp.rentenwertJahr = j; }
+      return {};
+    }
+    if (feld === 'dynamikArt' || feld === 'dynamikProzent') {
+      const dy = pr.dynamik || (pr.dynamik = {});
+      if (feld === 'dynamikArt') dy.art = eingabe;
+      else { const v = zahl(eingabe); if (ungueltig(v)) return { fehler: FEHLER_ZAHL }; if (v == null) delete dy.prozent; else dy.prozent = v / 100; }
+      if ((!dy.art || dy.art === 'inflation') && dy.prozent == null) delete pr.dynamik;
+      return {};
+    }
+    const v = zahl(eingabe); if (ungueltig(v)) return { fehler: FEHLER_ZAHL };
+    if (feld === 'rentenwert') rp.rentenwert = v;
+    else pr[feld] = feld === 'abschlagProzent' ? (v || 0) / 100 : feld === 'zieljahr' ? (v ? Math.round(v) : null) : feld === 'auskunft' ? v : (v || 0);
+    return {};
+  }
+  // Abweichender Rentenbeginn und Abschlag im Szenario (leer = wie im Plan)
+  function alternativRenteSetzen(d, feld, eingabe) {
+    const v = zahl(eingabe); if (ungueltig(v)) return { fehler: FEHLER_ZAHL };
+    const A = d.alternativ || (d.alternativ = { aktiv: false }), ar = A.rente || (A.rente = {});
+    if (v == null) delete ar[feld]; else ar[feld] = Math.round(v);
+    if (!Object.keys(ar).length) delete A.rente;
+    return {};
+  }
+  function alternativSetzen(d, feld, eingabe) {
+    const A = d.alternativ || (d.alternativ = { aktiv: false });
+    if (feld === 'aktiv') A.aktiv = !!eingabe; else if (feld === 'name') A.name = norm(eingabe);
+    return {};
+  }
+
+  // ---------- Einstellungen ----------
+  // Parameter der Vermögensrechnung: rendite, zinssatz, steuer (in %), giroReserve, ueberschussKonto
+  function vermoegenSetzen(d, feld, eingabe) {
+    if (feld === 'ueberschussKonto') { d.vermoegen.ueberschussKonto = eingabe || null; return {}; }
+    const v = zahl(eingabe); if (ungueltig(v)) return { fehler: FEHLER_ZAHL };
+    if (feld === 'giroReserve') d.einstellungen.giroReserve = v || 0; else d.vermoegen[feld] = v == null ? 0 : v / 100;
+    return {};
+  }
+  // Allgemeine Parameter: bis (Planende), schwelleProzent, inflationStandard (in %), sonst als Zahl. Ergebnis kann { meldung } tragen.
+  function einstellungSetzen(d, feld, eingabe) {
+    const e = d.einstellungen, v = zahl(eingabe);
+    if (feld === 'ampelGelbJahr') { if (v == null) { delete e.ampelGelbJahr; return {}; } if (!Number.isInteger(v) || v < 1990 || v > 2100) return { fehler: 'Bitte ein Jahr eingeben.' }; e.ampelGelbJahr = v; return {}; }
+    if (v == null || isNaN(v)) return { fehler: FEHLER_ZAHL };
+    if (feld === 'bis') { const b = Math.round(v), alt = e.jahre.bis; if (b < (e.jahre.von || b)) return { fehler: 'Liegt vor dem ersten Planjahr.' }; e.jahre.bis = b; const n = regelnErweitern(d, alt).length; return n ? { meldung: `${n} Positionen mit Regel bis ${b} fortgeschrieben` } : {}; }
+    if (feld === 'schwelleProzent') e.schwelleProzent = v / 100;
+    else if (feld === 'inflationStandard') { e.inflationStandard = v / 100; Object.keys(e.inflation).forEach(y => { if (Math.abs(e.inflation[y] - e.inflationStandard) < 1e-9) delete e.inflation[y]; }); }   // gleiche Jahreswerte folgen künftig dem Standard
+    else e[feld] = v;
+    return {};
+  }
+  function inflationSetzen(d, jahr, eingabe) { const v = zahl(eingabe); if (ungueltig(v)) return { fehler: FEHLER_ZAHL }; if (v == null) delete d.einstellungen.inflation[jahr]; else d.einstellungen.inflation[jahr] = v / 100; return {}; }
+  function inflationJahrNeu(d, jahr) { if (jahr) d.einstellungen.inflation[jahr] = inflation(d, jahr); }
+  function gruppeUmbenennen(d, id, name) { const g = gruppe(d, id); if (!g || !norm(name)) return false; g.name = norm(name); return true; }
+  function zuordnungSetzen(d, art, schl, pos) { if (pos) d.zuordnung[art][schl] = pos; else delete d.zuordnung[art][schl]; }
+  function eintragPositionSetzen(d, art, id, pos) {
+    const e = d.protokolle[art].find(x => x.id === id); if (e && jahrGesperrt(d, e.jahr)) return { fehler: 'Das Jahr ist abgeschlossen.' };
+    if (e) { if (pos) e.position = pos; else delete e.position; } return {};
+  }
+  function kmSetzen(d, jahr, feld, eingabe) {
+    if (jahrGesperrt(d, jahr)) return { fehler: 'Das Jahr ist abgeschlossen.', gesperrt: true };
+    const v = zahl(eingabe); if (ungueltig(v)) return { fehler: FEHLER_ZAHL };
+    const k = d.protokolle.km[jahr] = d.protokolle.km[jahr] || {};
+    if (v == null) delete k[feld]; else k[feld] = Math.round(v);
+    if (!Object.keys(k).length) delete d.protokolle.km[jahr];
+    return {};
+  }
+
+  // ---------- Erfassen und Monatscheck ----------
+  // Formular der Schnelleingabe speichern. f: { id, datum, kat, unterart, reise, status, betrag, liter, notiz, ausgabe, erstattung }
+  function eintragErfassen(d, art, f) {
+    const b = zahl(f.betrag);
+    if (b == null || Number.isNaN(b) || b === 0) return { fehler: 'Bitte einen Betrag eingeben.' };
+    const l = zahl(f.liter);
+    try {
+      const e = { id: f.id || undefined, datum: f.datum, betrag: (f.erstattung ? -1 : 1) * Math.abs(b), notiz: f.notiz, liter: Number.isNaN(l) ? null : l, ausgabe: f.ausgabe, reise: f.reise, status: f.status, unterart: f.unterart };
+      e[art === 'auto' ? 'art' : 'kostenart'] = f.kat;
+      return { eintrag: eintragSpeichern(d, art, e) };
+    } catch (err) { return { fehler: err.message }; }
+  }
+  // Eigener Prognosewert einer Position im Monatscheck; leer = wieder rechnerisch. Ergebnis { unveraendert } wenn gleich der Rechnung
+  function prognoseWertSetzen(d, jahr, id, eingabe, einheit, heute) {
+    const j = d.jahre[jahr] || (d.jahre[jahr] = {}), m = j.prognoseManuell || (j.prognoseManuell = {});
+    const v = jahresBetrag(eingabe, einheit); if (ungueltig(v)) return { fehler: FEHLER_ZAHL };
+    if (v == null) delete m[id]; else { const x = prognose(d, jahr, heute).find(z => z.id === id); if (x && x.manuell == null && Math.abs(x.rechnerisch - v) < 0.6) return { unveraendert: true }; m[id] = v; }
+    return {};
+  }
+  function vermoegenPrognoseEingeben(d, jahr, kontoId, eingabe, heute) { const v = zahl(eingabe); if (ungueltig(v)) return { fehler: FEHLER_ZAHL }; vermoegenPrognoseSetzen(d, jahr, kontoId, v, heute); return {}; }
+
+  // ---------- Abschluss ----------
+  function abschlussJahre(d, aktJahr) { return jahresListe(d).filter(y => y <= aktJahr); }
+  // Ältestes offenes Jahr vor dem laufenden zuerst (Jahre werden der Reihe nach abgeschlossen), sonst das laufende
+  function standardAbschlussJahr(d, aktJahr) {
+    const l = abschlussJahre(d, aktJahr), offen = y => l.includes(y) && !jahrGesperrt(d, y);
+    const frueher = l.filter(y => y < aktJahr && offen(y));
+    if (frueher.length) return frueher[0]; if (l.includes(aktJahr)) return aktJahr; return l[l.length - 1];
+  }
+  // Jahre, die sich noch planen lassen, und die Vorauswahl
+  function planungsJahre(d) { const la = letztesAbgeschlossen(d); return jahresListe(d).filter(x => !jahrGesperrt(d, x) && x > (la || 0)); }
+  function standardPlanungsJahr(d, aktJahr) { const k = planungsJahre(d), la = letztesAbgeschlossen(d); return k.includes(aktJahr + 1) && !(la && la < aktJahr) ? aktJahr + 1 : k[0]; }
+  function entwurf(d, y) { const j = d.jahre[y] || (d.jahre[y] = {}); return j.entwurf || (j.entwurf = {}); }
+  function entwurfV(d, y) { const j = d.jahre[y] || (d.jahre[y] = {}); return j.entwurfVermoegen || (j.entwurfVermoegen = {}); }
+  // Eingabe im Abschluss: feld 'ist' (in der Einheit) oder 'fort'
+  function entwurfSetzen(d, y, id, feld, eingabe, einheit) {
+    const ent = entwurf(d, y), x = ent[id] || (ent[id] = {});
+    if (feld === 'ist') { const v = jahresBetrag(eingabe, einheit); if (ungueltig(v)) return { fehler: FEHLER_ZAHL }; x.ist = v; } else x.fort = eingabe;
+    return {};
+  }
+  // Vermögen im Abschluss: feld 'ist', 'fort', 'betrag', 'punkte', 'erstattung'
+  function entwurfVermoegenSetzen(d, y, id, feld, eingabe) {
+    const ent = entwurfV(d, y), x = ent[id] || (ent[id] = {});
+    if (feld === 'fort') x.fort = eingabe;
+    else { const v = zahl(eingabe); if (ungueltig(v)) return { fehler: FEHLER_ZAHL }; x[feld] = v == null ? (feld === 'ist' ? null : 0) : feld === 'punkte' ? Math.round(v * 1e4) / 1e4 : r2(v); }
+    return {};
+  }
+  function entwurfVerwerfen(d, y) { const j = d.jahre[y] || {}; delete j.entwurf; delete j.entwurfVermoegen; }
+  // Abschluss-Ansicht: Zeilen mit Ist aus Entwurf oder Vorschlag, Summen je Gruppe und Überschuss
+  function abschlussAnsicht(d, y) {
+    const vs = abschlussVorschlag(d, y), ent = entwurf(d, y);
+    const ist = x => ent[x.id] && ent[x.id].ist !== undefined ? ent[x.id].ist : x.vorschlag;
+    const summe = { ein: 0, aus: 0, einPlan: 0, ausPlan: 0 }, gruppen = {};
+    d.gruppen.forEach(g => {
+      const l = vs.filter(x => x.gruppe === g.id), sp = l.reduce((s, x) => s + (x.plan || 0), 0), si = l.reduce((s, x) => s + (ist(x) || 0), 0);
+      if (g.richtung === 'ein') { summe.ein += si; summe.einPlan += sp; } else { summe.aus += si; summe.ausPlan += sp; }
+      gruppen[g.id] = { plan: sp, ist: si };
+    });
+    const zeilen = vs.map(x => { const v = ist(x); return Object.assign({}, x, { ist: v, abweichung: x.plan != null && v != null && Math.abs(v - x.plan) > 0.005, fort: (ent[x.id] && ent[x.id].fort) || 'nein', regel: regelNachJahr(d, x.id, y) }); });
+    return { zeilen, gruppen, summe };
+  }
+  // Prüft den Abschluss und stellt die Eingaben zusammen; die Oberfläche fragt danach und ruft abschlussAusfuehren
+  function abschlussVorbereiten(d, y, aktJahr) {
+    const vs = abschlussVorschlag(d, y), ent = entwurf(d, y);
+    const eingaben = vs.map(x => ({ id: x.id, ist: ent[x.id] && ent[x.id].ist !== undefined ? ent[x.id].ist : x.vorschlag, fortschreiben: (ent[x.id] && ent[x.id].fort) || 'nein' }));
+    const v = vermoegenAbschlussVorschlag(d, y);
+    const verm = { konten: v.konten.filter(k => k.ist != null).map(k => ({ id: k.id, ist: k.ist, fortschreiben: k.fort })), kaeufe: v.kaeufe.map(x => ({ id: x.id, betrag: x.betrag, punkte: x.punkte, erstattung: x.erstattung })) };
+    const fort = eingaben.filter(e => e.fortschreiben !== 'nein').length + verm.konten.filter(k => k.fortschreiben !== 'nein').length;
+    const mitV = !!(verm.konten.length || verm.kaeufe.length);
+    const vorherOffen = abschlussJahre(d, aktJahr).filter(x => x < y && !jahrGesperrt(d, x));
+    return { jahr: y, eingaben, verm, fort, mitV, vorherOffen,
+      fragen: [vorherOffen.length ? `${vorherOffen.join(', ')} ist noch nicht abgeschlossen. Trotzdem ${y} zuerst abschließen?` : null,
+        `Jahr ${y} abschließen?\n\nDie Ist-Werte${mitV ? ' für Cashflow und Vermögen' : ''} werden gespeichert${fort ? ` und ${fort} Zeilen in den Folgejahren angepasst` : ''}. Das zuletzt abgeschlossene Jahr kannst du später wieder öffnen.`].filter(Boolean) };
+  }
+  function abschlussAusfuehren(d, vorb, heute) { jahrAbschliessen(d, vorb.jahr, vorb.eingaben, heute, vorb.mitV ? vorb.verm : null); delete d.jahre[vorb.jahr].entwurf; }
+  // Zuletzt abgeschlossenes Jahr wieder öffnen; die Ist-Werte werden zum Entwurf
+  function jahrWiederOeffnen(d, y) { const j = d.jahre[y]; jahrOeffnen(d, y); j.entwurf = {}; Object.keys(j.ist.werte).forEach(id => j.entwurf[id] = { ist: j.ist.werte[id] }); delete j.ist; }
+  // Vermögen eines abgeschlossenen Jahres: Ist, Depotwert und Plan zum 31.12.
+  function vermoegenAbschlussStand(d, y) {
+    const jd = d.jahre[y] || {}, pl = vermoegenSumme(d, y, 'plan'), is = vermoegenSumme(d, y, 'ist');
+    const plan = jd.vermoegenPlan ? Object.values(jd.vermoegenPlan.werte).reduce((a, b) => a + b, 0) : pl.summe;
+    return { ist: is.summe, depot: is.depot, plan };
+  }
+
+  // ---------- Kennzahlen für Übersicht, Planung, Einstellungen und Kurzreport ----------
+  // Übersicht: angezeigtes Jahr, Summen, Ampelbänder und nächste Schritte. monat: 0–11
+  function uebersicht(d, aktJahr, monat) {
+    const jahre = jahresListe(d), y = jahre.includes(aktJahr) ? aktJahr : jahre[jahre.length - 1];
+    const istJahr = !!(d.jahre[y] && d.jahre[y].ist), summe = jahresSumme(d, y, istJahr ? 'ist' : 'plan');
+    const band = ampelBand(d, erstesOffenesJahr(d) || y, 20);   // rolliert: ab dem ersten offenen Jahr
+    const altDa = alternativVorhanden(d), bandAlt = altDa ? ampelBand(d, band[0].jahr, 20, true) : null;
+    const summeAlt = altDa && !istJahr ? jahresSumme(d, y, 'plan', true) : null;
+    const vj = y - 1, schritte = [];
+    if (monat < 11 && jahre.includes(vj) && !jahrGesperrt(d, vj)) schritte.push(`Jahr ${vj} ist noch nicht abgeschlossen.`);
+    if (!(d.jahre[y] && d.jahre[y].planStand) && !istJahr) schritte.push(`Der Plan ${y} ist noch nicht festgeschrieben.`);
+    if (monat === 11 && !(d.jahre[y + 1] && d.jahre[y + 1].planStand)) schritte.push(`Im Januar: Jahr ${y} abschließen und ${y + 1} planen.`);
+    return { jahr: y, istJahr, summe, ampel: ampel(d, summe.uebrigMonat, y), schwelle: ampelSchwelle(d, y), bezugsjahr: ampelBezugsjahr(d), band, altDa, bandAlt, summeAlt, schritte };
+  }
+  // Planung: Abweichung über beiden Schwellen (Betrag und Prozent), wie bei „Folgejahr vorbereiten“
+  function abweichungAuffaellig(d, a, b, mitIst) {
+    const E = d.einstellungen, x = mitIst ? (b || 0) - (a || 0) : (a || 0) - (b || 0), basis = (mitIst ? a : b) || 0;
+    return Math.abs(x) > E.schwelleBetrag && Math.abs(x) > Math.abs(basis) * E.schwelleProzent;
+  }
+  // Einstellungen: Wirkung des Szenarios auf den Überschuss pro Monat je offenem Jahr
+  function alternativWirkung(d) {
+    const mit = d.positionen.filter(hatAlternativ);
+    return jahresListe(d).filter(y => mit.some(p => p.alt && istZahl(p.alt[y])) && !jahrGesperrt(d, y)).map(y => ({ jahr: y, plan: jahresSumme(d, y, 'plan').uebrigMonat, alt: jahresSumme(d, y, 'plan', true).uebrigMonat }));
+  }
+  // Kurzreport: Summen je Gruppe, größte Abweichungen, Auto-Kennzahlen und Vermögen
+  function kurzreportDaten(d, jahr) {
+    const j = d.jahre[jahr] || {}, zu = j.status === 'abgeschlossen', hatIst = !!(j.ist && j.ist.werte);
+    const vorschlag = hatIst ? null : abschlussVorschlag(d, jahr);
+    const istVon = p => hatIst ? wertAus(d, p, jahr, 'ist') : (vorschlag.find(x => x.id === p.id) || {}).ist;
+    const plan = jahresSumme(d, jahr, j.planStand ? 'planStand' : 'plan');
+    const gruppen = {}; let ein = 0, aus = 0; const pos = [];
+    d.gruppen.forEach(g => { let sm = 0; positionenVon(d, g.id).forEach(p => { const v = istVon(p), pl = wertAus(d, p, jahr, 'planStand'); if (istZahl(v)) sm += v; if (istZahl(v) || istZahl(pl)) pos.push({ name: p.name, gruppe: g.name, plan: pl || 0, ist: v || 0, ein: g.richtung === 'ein' }); }); gruppen[g.id] = sm; if (g.richtung === 'ein') ein += sm; else aus += sm; });
+    const top = pos.map(x => Object.assign(x, { diff: x.ist - x.plan })).filter(x => Math.abs(x.diff) >= 1).sort((a, b) => Math.abs(b.diff) - Math.abs(a.diff)).slice(0, 5);
+    const auto = d.protokolle.auto.some(e => e.jahr === jahr) ? autoKennzahlen(d, jahr) : null;
+    const konten = d.vermoegen.konten.length ? d.vermoegen.konten.map(k => ({ name: k.name, plan: kontoPlan(d, k, jahr), ist: kontoIst(d, k, jahr), prog: (vermoegenPrognose(d, jahr).konten.find(x => x.id === k.id) || {}).prognose })).filter(x => [x.plan, x.ist, x.prog].some(v => istZahl(v) && v !== 0)) : [];
+    const vIst = konten.some(x => x.ist != null), vWert = x => vIst ? x.ist : (x.prog != null ? x.prog : x.plan);
+    konten.forEach(x => { x.wert = vWert(x); });
+    const vSum = f => konten.reduce((a, x) => a + (istZahl(f(x)) ? f(x) : 0), 0);
+    const alt = alternativVorhanden(d) && !zu ? jahresSumme(d, jahr, 'plan', true) : null;
+    return { jahr, zu, hatIst, abgeschlossenAm: j.abgeschlossenAm, plan, gruppen, ein, aus, top, auto, konten, vermoegenIst: vIst, vermoegenPlan: vSum(x => x.plan), vermoegenWert: vSum(vWert), alt, altPlan: alt ? jahresSumme(d, jahr, 'plan').uebrigMonat : null };
+  }
+  // Mindestabweichung, ab der der Kurzreport eine Differenz zeigt (Jahreswert)
+  const KURZREPORT_SCHWELLE = 6;
+
+  // ---------- Rückfragen vor Löschen, Ausblenden und Festschreiben ----------
+  // Ergebnis: { sperre } (nicht möglich, Text zum Anzeigen) oder { fragen } (der Reihe nach bestätigen lassen)
+  function positionLoeschenPruefen(d, id) {
+    const p = position(d, id); if (!p) return { fragen: [] };
+    const nutzer = formelNutzer(d, p.id); if (nutzer.length) return { sperre: `„${p.name}“ wird in Formeln verwendet von: ${nutzer.map(x => x.name).join(', ')}.\n\nLösche zuerst diese Formelregeln.` };
+    const ist = positionIstJahre(d, id);
+    return { fragen: ist.length ? [`„${p.name}“ hat Ist-Werte in ${ist.join(', ')}. Beim Löschen ändern sich die Summen dieser abgeschlossenen Jahre. Meist ist „Ab jetzt ausblenden“ besser. Trotzdem endgültig löschen?`, `Wirklich „${p.name}“ endgültig löschen? Das lässt sich nach dem Speichern nicht rückgängig machen.`] : [`„${p.name}“ endgültig löschen?`] };
+  }
+  function positionAusblendenFrage(d, id) {
+    const p = position(d, id); if (!p) return null; const ab = erstesOffenesJahr(d), nutzer = formelNutzer(d, p.id);
+    return `„${p.name}“ ab ${ab} ausblenden? Planwerte ab ${ab} werden geleert, abgeschlossene Jahre behalten die Position.${nutzer.length ? `\n\nAchtung: Formeln von ${nutzer.map(x => x.name).join(', ')} nutzen diese Position und rechnen dann mit 0.` : ''}`;
+  }
+  function kontoLoeschenPruefen(d, id) {
+    const k = konto(d, id); if (!k) return { fragen: [] }; const ist = kontoIstJahre(d, id);
+    return { fragen: ist.length ? [`„${k.name}“ hat Ist-Stände in ${ist.join(', ')}. Beim Löschen ändern sich die Vermögenssummen dieser Jahre. Trotzdem endgültig löschen?`, `Wirklich „${k.name}“ endgültig löschen? Das lässt sich nach dem Speichern nicht rückgängig machen.`] : [`„${k.name}“ endgültig löschen?`] };
+  }
+
+  // ---------- Anzeige: Einheit und Summen ----------
+  // Jahreswert in der gewählten Einheit (Monat oder Jahr); gespeichert werden immer Jahreswerte
+  function anzeigeWert(v, einheit) { return v == null ? null : einheit === 'monat' ? v / 12 : v; }
+  // Summe der Protokolleinträge eines Jahres
+  // Überschuss im Jahr aus einer Jahressumme
+  function ueberschussJahr(summe) { return summe.uebrigMonat * 12; }
+  function protokollSumme(d, art, jahr) { return eintraegeJahr(d, art, jahr).reduce((s, e) => s + (e.betrag || 0), 0); }
+
   return { formelnRechnen, formelNutzer, formelKreis, formelWert, grundWert, regelEnde, regelFuer, regelSetzen, regelLoeschen, regelText, regelRechnen, regelnNeuRechnen, regelNachWert, regelTeilen, regelnErweitern, inflationsRegeln, inflationsRegelnNeu,
     jahrGesperrt, alternativ, alternativName, alternativRentenpunkte, alternativVorhanden, alternativAktiv, alternativWert, hatAlternativ, alternativFortschreiben, alternativLoeschen, alternativUmstellen, quelleFuer,
     restjahrRechner, restjahrErgebnis, vermoegenPrognose, vermoegenPrognoseSetzen, VERSION, PROTOKOLLE, leer, normalisieren, neueId, r2, istZahl, norm, klein, jahreBereich, jahresListe, gruppe, position, positionenVon, positionVerschieben, wert, wertAus,
-    jahresSumme, ampel, ampelBand, inflation, fortschreiben, erweitern, schluessel, eintraegeJahr, zielPosition, protokollSchluessel, protokollIst,
+    jahresSumme, ampel, ampelBand, ampelSchwelle, ampelBezugsjahr, inflation, fortschreiben, erweitern, schluessel, eintraegeJahr, zielPosition, protokollSchluessel, protokollIst,
     protokollGruppen, autoKennzahlen, abschlussVorschlag, folgejahreAnpassen, jahrAbschliessen, letztesAbgeschlossen, jahrOeffnen, momentaufnahme,
     KATEGORIEN, UNTERARTEN, STATUS, kategorienFuer, vorschlaege, eintragSpeichern, eintragLoeschen,
     monateVergangen, prognose, prognoseSumme, prognoseStandSpeichern, letztePrognose,
     konto, kontoIst, kontoStand, kontoPlan, kontoSatz, stufe, regelKonto, vermoegenRechnung, letztesVermoegenIst, vermoegenJahre, vermoegenSumme, kontoRendite, kontoFolgejahre, kaeufeJahr, rentenpunkteSumme, rentenpunktePrognose,
     vermoegenAbschlussVorschlag, vermoegenUebernehmen, kontoAnlegen, kontoLoeschen, kaufSpeichern, kaufLoeschen,
-    planungsVergleich, planFestschreiben, positionAnlegen, positionLoeschen, positionSichtbar, positionAusblenden, positionEinblenden, positionIstJahre, erstesOffenesJahr, idsAngleichen, planErsetzen, unterschiede
+    planungsVergleich, planFestschreiben, positionAnlegen, positionLoeschen, positionSichtbar, positionAusblenden, positionEinblenden, positionIstJahre, erstesOffenesJahr, idsAngleichen, planErsetzen, unterschiede,
+    zahl, jahresBetrag, positionSetzen, quelleNeu, quelleWeg, planWertSetzen, wertNachRegel, regelAnwenden, regelnFuerJahr, regelNachJahr,
+    rechnungAnschalten, kontoSetzen, kontoIstJahre, stufen, stufeNeu, stufeWeg, stufeSetzen, ereignisNeu, ereignisLoeschen, ereignisSetzen,
+    kaufSetzen, kaufNeu, preisJePunkt, weitereNeu, weitereLoeschen, weitereSetzen, renteSetzen, alternativRenteSetzen, alternativSetzen,
+    vermoegenSetzen, einstellungSetzen, inflationSetzen, inflationJahrNeu, gruppeUmbenennen, zuordnungSetzen, eintragPositionSetzen, kmSetzen,
+    eintragErfassen, prognoseWertSetzen, vermoegenPrognoseEingeben,
+    abschlussJahre, standardAbschlussJahr, planungsJahre, standardPlanungsJahr, entwurfSetzen, entwurfVermoegenSetzen, entwurfVerwerfen, abschlussAnsicht, abschlussVorbereiten, abschlussAusfuehren, jahrWiederOeffnen, vermoegenAbschlussStand,
+    uebersicht, abweichungAuffaellig, alternativWirkung, kurzreportDaten, KURZREPORT_SCHWELLE, positionLoeschenPruefen, positionAusblendenFrage, kontoLoeschenPruefen, anzeigeWert, protokollSumme, ueberschussJahr
   };
 });
