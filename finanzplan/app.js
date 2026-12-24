@@ -9,6 +9,7 @@ const aktJahr = () => new Date().getFullYear();
 
 // ---------- Format ----------
 const nf0 = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 0 });
+const nf1 = new Intl.NumberFormat('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const nf2 = new Intl.NumberFormat('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const z = h => '<span class="zahl">' + h + '</span>';
@@ -749,8 +750,8 @@ const KR_CSS = `
 .kr table { width: 100%; border-collapse: collapse; font-size: 9pt; font-variant-numeric: tabular-nums; }
 .kr th, .kr td { padding: 2.1pt 0 2.1pt 7pt; text-align: right; white-space: nowrap; border-bottom: .5pt solid #ecebe6; } .kr th { font-size: 8.5pt; font-weight: 500; color: #666; }
 .kr th.l, .kr td.l { padding-left: 0; text-align: left; white-space: normal; } .kr td.l:first-child { min-width: 0; overflow-wrap: anywhere; hyphens: auto; -webkit-hyphens: auto; }
-.kr tr:last-child td { border-bottom: 0; } .kr tr.sum td { font-weight: 700; border-top: 1pt solid #191919; border-bottom: 0; } .kr td.kr-neben { color: #666; font-weight: 400; }
-.kr .kr-gut { color: #006c10; } .kr .kr-schlecht { color: #b3261e; } .kr-balken { display: block; width: 100%; height: 6pt; } .kr .kr-bsp { width: 18%; }
+.kr tr:last-child td { border-bottom: 0; } .kr tr.sum td { font-weight: 700; border-top: 1pt solid #191919; border-bottom: 0; } .kr td.kr-proz { color: #666; } .kr td.kr-proz b:not([class]) { font-weight: 400; } .kr td.kr-neben { color: #666; font-weight: 400; }
+.kr .kr-gut { color: #006c10; } .kr .kr-schlecht { color: #b3261e; } .kr-balken { display: block; width: 100%; height: 6pt; } .kr .kr-bsp { width: 12%; }
 .kr-wf { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); grid-template-rows: repeat(4, auto); margin-top: 19pt; } .kr-wf > div { display: grid; grid-row: span 4; grid-template-rows: subgrid; text-align: center; font-size: 8.5pt; }
 .kr-saeule { position: relative; height: 25mm; border-bottom: .75pt solid #8f8f8f; } .kr-saeule svg { position: absolute; inset: 0; width: 100%; height: 100%; } .kr-saeule b { position: absolute; left: 0; right: 0; line-height: 1; padding-bottom: 2.5pt; }
 .kr-wfname { font-size: 7.6pt; font-weight: 600; line-height: 1.2; min-height: 2.4em; margin: 4pt 1pt 1pt; overflow-wrap: break-word; hyphens: auto; -webkit-hyphens: auto; } .kr-wf .kr-plan { color: #666; } .kr-schmal { display: none; }
@@ -763,7 +764,7 @@ const KR_CSS = `
 .kr-fuss { font-size: 8.5pt; color: #666; margin: 7pt 0 0; }
 @media screen and (max-width: 640px) {
   .kr-kacheln { grid-template-columns: 1fr 1fr; } .kr-kacheln > .kr-haupt { grid-column: 1 / -1; } .kr-zwei { grid-template-columns: minmax(0, 1fr); gap: 0; } .kr-prot { grid-auto-flow: row; gap: 0; }
-  .kr .kr-bsp { width: 13%; } .kr-wf { display: none; } .kr-schmal { display: block; } .kr-schmal tr.kr-zeile td { border-bottom: 0; padding-bottom: 0; } .kr .kr-schmal td.kr-stufe { padding: 2pt 0 5pt; }
+  .kr .kr-bsp { width: 16%; } .kr .kr-breit { display: none; } .kr-wf { display: none; } .kr-schmal { display: block; } .kr-schmal tr.kr-zeile td { border-bottom: 0; padding-bottom: 0; } .kr .kr-schmal td.kr-stufe { padding: 2pt 0 5pt; }
 }`;
 const KR_FARBE = { ein: '#00b894', aus: '#84b9f3', ueberschuss: '#0f4a96' };
 // Farbe einer Stufe: Erstattungsgruppen (negative Ausgaben) erhöhen den Überschuss und sehen aus wie Einnahmen
@@ -804,7 +805,8 @@ function kurzreportHtml(jahr) {
     U && karte('Urlaub', [['Kosten', eur(U.summe), pfeil(U.trend, eur)], [U.anzahl === 1 ? 'Reise' : 'Reisen', U.anzahl]], [...groesste(U.groesste), U.geplant && ['noch geplant', eur(U.geplant)]])
   ].filter(Boolean).join('');
   const links = k.top.length ? `<div class="kr-karte"><h2>Größte Abweichungen, pro Monat</h2><table><tr><th class="l">Position</th><th>Plan 1.1.</th><th>${istName}</th><th>Abw.</th></tr>${k.top.map(x => `<tr><td class="l">${krName(x.name)}${x.ein ? ' <small>(Einnahme)</small>' : ''}</td><td>${m(x.plan)}</td><td>${m(x.ist)}</td><td>${abw(x)}</td></tr>`).join('')}</table></div>` : '';
-  const rechts = k.konten.length ? `<div class="kr-karte"><h2>Vermögen zum 31.12.${jahr}</h2><table><tr><th class="l">Konto</th><th class="kr-bsp"></th><th>${vSp}</th><th>Plan</th></tr>${k.konten.map(x => `<tr><td class="l">${krName(x.name)}</td><td class="kr-bsp">${krBalken(0, x.wert || 0, k.kontenMin, k.kontenMax, '#257de0')}</td><td>${eur(x.wert)}</td><td class="kr-neben">${eur(x.plan)}</td></tr>`).join('')}<tr class="sum"><td class="l">Summe${k.kontenAus ? ' <small>(ohne ausgeblendete)</small>' : ''}</td><td></td><td>${eur(k.vermoegenWert)}</td><td class="kr-neben">${eur(k.vermoegenPlan)}</td></tr></table></div>` : '';
+  const proz = x => !x ? '–' : `<b${klasse(x.bewertung)}>${Math.abs(x.anteil) < .0005 ? '–' : (x.anteil > 0 ? '+' : '') + nf1.format(x.anteil * 100) + ' %'}</b>`;
+  const rechts = k.konten.length ? `<div class="kr-karte"><div class="kr-titel"><h2>Vermögen zum 31.12.${jahr}</h2><span>Farbe ab ${nf0.format(k.vermoegenSchwelle.anteil * 100)} % und ${nf0.format(k.vermoegenSchwelle.betrag)} €</span></div><table><tr><th class="l">Konto</th><th class="kr-bsp"></th><th>${vSp}</th><th class="kr-breit">Plan</th><th>Abw.</th></tr>${k.konten.map(x => `<tr><td class="l">${krName(x.name)}</td><td class="kr-bsp">${krBalken(0, x.wert || 0, k.kontenMin, k.kontenMax, '#257de0')}</td><td>${eur(x.wert)}</td><td class="kr-neben kr-breit">${eur(x.plan)}</td><td class="kr-proz">${proz(x.abweichung)}</td></tr>`).join('')}<tr class="sum"><td class="l">Summe${k.kontenAus ? ' <small>(ohne ausgeblendete)</small>' : ''}</td><td></td><td>${eur(k.vermoegenWert)}</td><td class="kr-neben kr-breit">${eur(k.vermoegenPlan)}</td><td class="kr-proz">${proz(k.vermoegenAbweichung)}</td></tr></table></div>` : '';
   return `<div class="kr"><div class="kr-kopf"><h1>Finanzplan ${jahr}</h1><span class="kr-stand">${k.zu ? 'abgeschlossen am ' + datum(k.abgeschlossenAm) : 'Zwischenstand vom ' + datum(heute())}</span></div>
     <div class="kr-kacheln">${haupt}${kachel('Einnahmen', k.kacheln.ein)}${kachel('Ausgaben', k.kacheln.aus)}</div>
     <div class="kr-karte"><div class="kr-titel"><h2>Von den Einnahmen zum Überschuss, ${istName} pro Monat</h2><span>Zum Plan: <span class="kr-gut">Grün</span> günstiger, <span class="kr-schlecht">Rot</span> ungünstiger</span></div>${krSaeulen(w, m, abw)}

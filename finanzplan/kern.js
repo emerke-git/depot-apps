@@ -1362,6 +1362,13 @@
   function abweichung(diff, ein) {
     return { diff: r2(diff), richtung: Math.abs(diff) < KURZREPORT_SCHWELLE ? 'gleich' : diff > 0 ? 'steigt' : 'faellt', bewertung: abweichungBewertung(diff, ein) };
   }
+  // Kurzreport: Abweichung eines Kontostands vom Plan in Prozent des Plans; bewertet erst ab beiden Schwellen (Prozent und Betrag)
+  function kontoAbweichung(wert, planwert) {
+    if (!istZahl(wert) || !istZahl(planwert) || !planwert) return null;
+    const diff = r2(wert - planwert), anteil = diff / Math.abs(planwert);
+    const auffaellig = Math.abs(anteil) >= KURZREPORT_VERMOEGEN.anteil && Math.abs(diff) >= KURZREPORT_VERMOEGEN.betrag;
+    return { diff, anteil, bewertung: auffaellig ? (diff > 0 ? 'gut' : 'schlecht') : null };
+  }
   // Kurzreport: Stufen von den Einnahmen über die Ausgabengruppen zum Überschuss (Jahreswerte).
   // erstattung: Ausgabengruppe mit negativer Summe, sie erhöht den Überschuss. von/bis: Anfang und Ende der Stufe, min/max: gemeinsame Skala mit Nulllinie
   function wasserfall(d, plan, ist) {
@@ -1428,14 +1435,16 @@
     const auswahl = kurzreportKonten(konten), sichtbar = konten.filter(x => x.zeigen !== 'aus');   // ausgeblendete Konten zählen nicht in die Summe
     const vSum = f => sichtbar.reduce((a, x) => a + (istZahl(f(x)) ? f(x) : 0), 0);
     const alt = alternativVorhanden(d) && !zu ? jahresSumme(d, jahr, 'plan', true) : null;
+    auswahl.forEach(x => { x.abweichung = kontoAbweichung(x.wert, x.plan); });
     // Abweichung zum Plan je Kachel; null ohne Planwerte
     const kachel = (wert, planwert, mehrIstGut) => ({ wert, abweichung: plan.vollstaendig ? abweichung(wert - planwert, mehrIstGut) : null });
     const kacheln = { ein: kachel(ein, plan.ein, true), aus: kachel(aus, plan.aus, false), ueberschuss: kachel(ein - aus, plan.ein - plan.aus, true) }, farbe = ampel(d, (ein - aus) / 12, jahr);
     const kontoWerte = auswahl.map(x => istZahl(x.wert) ? x.wert : 0);
-    return { jahr, zu, hatIst, abgeschlossenAm: j.abgeschlossenAm, plan, gruppen, ein, aus, ueberschuss: ein - aus, ueberschussPlan: plan.ein - plan.aus, kacheln, ampel: farbe, grenzwert: { betrag: farbe === 'rot' ? 0 : ampelSchwelle(d, jahr), unterschritten: farbe !== 'gruen' }, trend: ueberschussTrend(d, jahr, ein - aus), wasserfall: wasserfall(d, plan.gruppen, gruppen), top, protokolle: protokollKurz(d, jahr, heute), konten: auswahl, kontenAus: konten.length - sichtbar.length, kontenMin: Math.min(0, ...kontoWerte), kontenMax: Math.max(0, ...kontoWerte), vermoegenIst: vIst, vermoegenPlan: vSum(x => x.plan), vermoegenWert: vSum(vWert), alt, altPlan: alt ? jahresSumme(d, jahr, 'plan').uebrigMonat : null };
+    return { jahr, zu, hatIst, abgeschlossenAm: j.abgeschlossenAm, plan, gruppen, ein, aus, ueberschuss: ein - aus, ueberschussPlan: plan.ein - plan.aus, kacheln, ampel: farbe, grenzwert: { betrag: farbe === 'rot' ? 0 : ampelSchwelle(d, jahr), unterschritten: farbe !== 'gruen' }, trend: ueberschussTrend(d, jahr, ein - aus), wasserfall: wasserfall(d, plan.gruppen, gruppen), top, protokolle: protokollKurz(d, jahr, heute), konten: auswahl, kontenAus: konten.length - sichtbar.length, kontenMin: Math.min(0, ...kontoWerte), kontenMax: Math.max(0, ...kontoWerte), vermoegenIst: vIst, vermoegenPlan: vSum(x => x.plan), vermoegenWert: vSum(vWert), vermoegenSchwelle: KURZREPORT_VERMOEGEN, vermoegenAbweichung: kontoAbweichung(vSum(vWert), vSum(x => x.plan)), alt, altPlan: alt ? jahresSumme(d, jahr, 'plan').uebrigMonat : null };
   }
   // Mindestabweichung, ab der der Kurzreport eine Differenz zeigt (Jahreswert)
   const KURZREPORT_SCHWELLE = 6;
+  const KURZREPORT_VERMOEGEN = { anteil: 0.01, betrag: 100 };   // ab dieser Abweichung vom Plan wird ein Konto farbig markiert
   const KURZREPORT_KONTEN_MAX = 14;   // Zeilen der Vermögensliste einschließlich „Weitere“
 
   // ---------- Rückfragen vor Löschen, Ausblenden und Festschreiben ----------
@@ -1479,6 +1488,6 @@
     vermoegenSetzen, einstellungSetzen, inflationSetzen, inflationJahrNeu, gruppeUmbenennen, zuordnungSetzen, eintragPositionSetzen, kmSetzen,
     eintragErfassen, prognoseWertSetzen, vermoegenPrognoseEingeben,
     abschlussJahre, standardAbschlussJahr, planungsJahre, standardPlanungsJahr, entwurfSetzen, entwurfVermoegenSetzen, entwurfVerwerfen, abschlussAnsicht, abschlussVorbereiten, abschlussAusfuehren, jahrWiederOeffnen, vermoegenAbschlussStand,
-    uebersicht, abweichungAuffaellig, alternativWirkung, kurzreportDaten, abweichungBewertung, ueberschussTrend, kurzreportKonten, KURZREPORT_SCHWELLE, KURZREPORT_KONTEN_MAX, positionLoeschenPruefen, positionAusblendenFrage, kontoLoeschenPruefen, anzeigeWert, protokollSumme, ueberschussJahr
+    uebersicht, abweichungAuffaellig, alternativWirkung, kurzreportDaten, abweichungBewertung, kontoAbweichung, ueberschussTrend, kurzreportKonten, KURZREPORT_SCHWELLE, KURZREPORT_KONTEN_MAX, positionLoeschenPruefen, positionAusblendenFrage, kontoLoeschenPruefen, anzeigeWert, protokollSumme, ueberschussJahr
   };
 });
