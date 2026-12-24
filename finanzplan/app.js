@@ -714,31 +714,71 @@ function renderEinst() {
 }
 
 // ---------- Report ----------
-// PDF-Kurzreport: eine Seite A4 über die Druckansicht des Browsers
+// PDF-Kurzreport: eine Seite A4. Dieselben Formate gelten für den Druck am Computer und die geteilte Datei am iPhone
+const KR_CSS = `
+.kr { color: #191919; color-scheme: light; font-size: 9.5pt; line-height: 1.35; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.kr h1 { font-size: 20pt; letter-spacing: -.02em; margin: 0; } .kr h2 { font-size: 11.5pt; margin: 0 0 5pt; }
+.kr-kopf { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6pt; margin-bottom: 10pt; }
+.kr-stand { background: #e8f1fc; color: #0f4a96; border-radius: 99px; padding: 3pt 10pt; font-size: 9pt; font-weight: 600; }
+.kr-kacheln { display: grid; grid-template-columns: 1.5fr 1fr 1fr; gap: 8pt; }
+.kr-kacheln > div { background: #f4f4f2; border-radius: 10pt; padding: 9pt 12pt; } .kr-kacheln > .kr-haupt { background: #1b64be; color: #fff; }
+.kr-kacheln b { display: block; font-size: 19pt; line-height: 1.15; letter-spacing: -.02em; } .kr-haupt b { font-size: 27pt; } .kr-kacheln > div > span { font-size: 9pt; }
+.kr-karte { border: .75pt solid #dedcd5; border-radius: 10pt; padding: 9pt 12pt; margin-top: 8pt; }
+.kr table { width: 100%; border-collapse: collapse; font-size: 9pt; font-variant-numeric: tabular-nums; }
+.kr th, .kr td { padding: 2.6pt 0 2.6pt 8pt; text-align: right; white-space: nowrap; border-bottom: .5pt solid #ecebe6; } .kr th { font-size: 8.5pt; font-weight: 500; color: #666; }
+.kr th.l, .kr td.l { padding-left: 0; text-align: left; white-space: normal; } .kr td.l:first-child { min-width: 0; overflow-wrap: break-word; hyphens: manual; -webkit-hyphens: manual; }
+.kr tr:last-child td { border-bottom: 0; } .kr tr.sum td { font-weight: 700; border-top: 1pt solid #191919; border-bottom: 0; } .kr td.kr-neben { color: #666; font-weight: 400; }
+.kr .kr-gut { color: #006c10; } .kr .kr-schlecht { color: #b3261e; } .kr-balken { display: block; width: 100%; height: 6pt; } .kr .kr-bsp { width: 20%; }
+.kr-wf { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); margin-top: 19pt; } .kr-wf > div { text-align: center; font-size: 8.5pt; }
+.kr-saeule { position: relative; height: 34mm; border-bottom: .75pt solid #8f8f8f; } .kr-saeule svg { position: absolute; inset: 0; width: 100%; height: 100%; } .kr-saeule b { position: absolute; left: 0; right: 0; line-height: 1; padding-bottom: 2.5pt; }
+.kr-wfname { font-size: 8pt; font-weight: 600; line-height: 1.2; min-height: 2.4em; margin: 4pt 1pt 1pt; overflow-wrap: break-word; hyphens: auto; -webkit-hyphens: auto; } .kr-wf .kr-plan { color: #666; } .kr-schmal { display: none; }
+.kr-zwei { display: grid; grid-template-columns: 1fr 1.2fr; gap: 8pt; } .kr-zwei > div { display: flex; flex-direction: column; } .kr-zwei .kr-karte { flex: auto; } .kr-zwei > div:only-child { grid-column: 1 / -1; }
+.kr-auto { display: grid; grid-template-columns: 1fr 1fr; gap: 6pt; } .kr-auto b { display: block; font-size: 13pt; line-height: 1.2; } .kr-auto > div > span { font-size: 8.5pt; color: #666; }
+.kr-legende, .kr-fuss { font-size: 8.5pt; color: #666; margin: 5pt 0 0; } .kr-fuss { margin-top: 7pt; }
+@media screen and (max-width: 640px) {
+  .kr-kacheln { grid-template-columns: 1fr 1fr; } .kr-kacheln > .kr-haupt { grid-column: 1 / -1; } .kr-zwei { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .kr-wf { display: none; } .kr-schmal { display: block; } .kr-schmal tr.kr-zeile td { border-bottom: 0; padding-bottom: 0; } .kr .kr-schmal td.kr-stufe { padding: 2pt 0 5pt; }
+}`;
+const KR_FARBE = { ein: '#00b894', aus: '#84b9f3', ueberschuss: '#0f4a96' };
+// Farbe einer Stufe: Erstattungsgruppen (negative Ausgaben) erhöhen den Überschuss und sehen aus wie Einnahmen
+const krFarbe = s => KR_FARBE[s.art === 'aus' && s.ist < 0 ? 'ein' : s.art];
+// Waagerechter Balken von a bis b auf der Skala min bis max, mit Nulllinie bei negativen Werten
+function krBalken(a, b, min, max, farbe) {
+  const x = v => max > min ? (v - min) / (max - min) * 200 : 0, l = Math.min(x(a), x(b));
+  return `<svg class="kr-balken" viewBox="0 0 200 10" preserveAspectRatio="none" aria-hidden="true"><rect x="${l}" y="0" width="${a === b ? 0 : Math.max(Math.abs(x(b) - x(a)), 1)}" height="10" fill="${farbe}"/>${min < 0 ? `<rect x="${x(0)}" y="0" width=".8" height="10" fill="#8f8f8f"/>` : ''}</svg>`;
+}
+// Wasserfall als Säulen, Beträge als Text darüber
+function krSaeulen(w, m, abw) {
+  const y = v => w.max > w.min ? (w.max - v) / (w.max - w.min) * 100 : 100;
+  return `<div class="kr-wf">${w.stufen.map((s, i) => {
+    const o = Math.min(y(s.von), y(s.bis)), u = Math.max(y(s.von), y(s.bis)), linie = (v, a, b) => `<line x1="${a}" x2="${b}" y1="${v}" y2="${v}" stroke="#8f8f8f" stroke-width="1" vector-effect="non-scaling-stroke"/>`;
+    return `<div><div class="kr-saeule"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${w.min < 0 ? linie(y(0), 0, 100) : ''}${i ? linie(y(w.stufen[i - 1].bis), 0, 22) : ''}${i < w.stufen.length - 1 ? linie(y(s.bis), 78, 100) : ''}<rect x="22" y="${o}" width="56" height="${Math.max(u - o, .8)}" fill="${krFarbe(s)}"/></svg><b style="bottom:${100 - o}%">${m(s.art === 'aus' ? -s.ist : s.ist)}</b></div><div class="kr-wfname">${esc(s.name)}</div><div class="kr-plan">Plan ${m(s.plan)}</div>${abw(s)}</div>`;
+  }).join('')}</div>`;
+}
 function kurzreportHtml(jahr) {
-  const k = Kern.kurzreportDaten(d, jahr), j = d.jahre[jahr] || {}, zu = k.zu, hatIst = k.hatIst, istName = hatIst ? 'Ist' : 'Ist (Vorschlag)';
-  const plan = k.plan, gr = k.gruppen, ein = k.ein, aus = k.aus, top = k.top, ak = k.auto, vs = k.konten, altDa = k.alt;
-  const m = v => eur(Kern.anzeigeWert(v, 'monat')), abw = (a, b) => { const x = b - a; return Math.abs(x) >= Kern.KURZREPORT_SCHWELLE ? (x > 0 ? '+' : '') + eur(Kern.anzeigeWert(x, 'monat')) : '–'; };
-  const vSp = k.vermoegenIst ? 'Ist' : 'Prognose';
-  return `<div class="kr"><div class="kr-kopf"><h1>Finanzplan ${jahr}</h1><span>${zu ? 'abgeschlossen am ' + datum(j.abgeschlossenAm) : 'Zwischenstand vom ' + datum(heute())}</span></div>
-    <div class="kr-kacheln"><div><b>${m(ein)}</b><span>Einnahmen pro Monat</span></div><div><b>${m(aus)}</b><span>Ausgaben pro Monat</span></div><div><b>${m(ein - aus)}</b><span>Überschuss pro Monat (Plan ${eur(plan.uebrigMonat)})</span></div></div>
-    <h2>Plan und ${istName} je Gruppe, pro Monat</h2>
-    <table><tr><th class="l">Gruppe</th><th>Plan 1.1.</th><th>${istName}</th><th>Abweichung</th></tr>
-    ${d.gruppen.map(g => `<tr><td class="l">${esc(g.name)}</td><td>${m(plan.gruppen[g.id] || 0)}</td><td>${m(gr[g.id])}</td><td>${abw(plan.gruppen[g.id] || 0, gr[g.id])}</td></tr>`).join('')}
-    <tr class="sum"><td class="l">Überschuss</td><td>${eur(plan.uebrigMonat)}</td><td>${m(ein - aus)}</td><td>${abw(Kern.ueberschussJahr(plan), ein - aus)}</td></tr></table>
-    ${top.length ? `<h2>Größte Abweichungen, pro Monat</h2><table><tr><th class="l">Position</th><th>Plan 1.1.</th><th>${istName}</th><th>Abweichung</th></tr>${top.map(x => `<tr><td class="l">${esc(x.name)}${x.ein ? ' <small>(Einnahme)</small>' : ''}</td><td>${m(x.plan)}</td><td>${m(x.ist)}</td><td>${abw(x.plan, x.ist)}</td></tr>`).join('')}</table>` : ''}
-    <div class="kr-zwei">
-    ${ak ? `<div><h2>Auto</h2><table><tr><td class="l">Kosten im Jahr</td><td>${eur(ak.summe)}</td></tr><tr><td class="l">pro Monat</td><td>${eur(ak.proMonat)}</td></tr>${ak.km ? `<tr><td class="l">Kilometer</td><td>${z(nf0.format(ak.km))}</td></tr>` : ''}${ak.euroProKm != null ? `<tr><td class="l">pro km</td><td>${z(nf2.format(ak.euroProKm) + ' €')}</td></tr>` : ''}${ak.verbrauch != null ? `<tr><td class="l">Verbrauch l/100 km</td><td>${nf2.format(ak.verbrauch)}</td></tr>` : ''}${ak.tankProMonat != null ? `<tr><td class="l">Tanken pro Monat</td><td>${eur(ak.tankProMonat)}</td></tr>` : ''}</table></div>` : ''}
-    ${vs.length ? `<div><h2>Vermögen zum 31.12.${jahr}</h2><table><tr><th class="l">Konto</th><th>Plan</th><th>${vSp}</th></tr>${vs.map(x => `<tr><td class="l">${esc(x.name)}</td><td>${eur(x.plan)}</td><td>${eur(x.wert)}</td></tr>`).join('')}<tr class="sum"><td class="l">Summe</td><td>${eur(k.vermoegenPlan)}</td><td>${eur(k.vermoegenWert)}</td></tr></table></div>` : ''}
-    </div>
-    ${altDa ? `<p class="kr-fuss">${esc(Kern.alternativName(d))}: Überschuss ${eur(altDa.uebrigMonat)} pro Monat (Plan ${eur(k.altPlan)}).</p>` : ''}
-    <p class="kr-fuss">Ausgaben positiv, Erstattungen negativ. ${hatIst ? '' : 'Ist als Vorschlag aus Protokollen und Plan. '}Erstellt mit der Finanzplan-App.</p></div>`;
+  const k = Kern.kurzreportDaten(d, jahr), w = k.wasserfall, istName = k.hatIst ? 'Ist' : 'Ist (Vorschlag)', vSp = k.vermoegenIst ? 'Ist' : 'Prognose', ak = k.auto;
+  const m = v => eur(Kern.anzeigeWert(v, 'monat')), klasse = b => b ? ' class="kr-' + b + '"' : '';
+  const diff = v => Math.abs(v) >= Kern.KURZREPORT_SCHWELLE ? (v > 0 ? '+' : '') + m(v) : '–', abw = x => `<b${klasse(x.bewertung)}>${diff(x.diff)}</b>`;
+  const vergleich = v => !k.plan.vollstaendig ? '' : `<span>${Math.abs(v) >= Kern.KURZREPORT_SCHWELLE ? `${m(Math.abs(v))} ${v > 0 ? 'mehr' : 'weniger'} als geplant` : 'wie geplant'}</span>`;
+  const kachel = (name, wert, v, haupt) => `<div${haupt ? ' class="kr-haupt"' : ''}><span>${name} pro Monat</span><b>${m(wert)}</b>${vergleich(v)}</div>`;
+  const auto = ak ? [['Kosten im Jahr', eur(ak.summe)], ['pro Monat', eur(ak.proMonat)], ak.km && ['Kilometer', z(nf0.format(ak.km))], ak.euroProKm != null && ['pro km', eur2(ak.euroProKm)], ak.verbrauch != null && ['Liter auf 100 km', nf2.format(ak.verbrauch)], ak.tankProMonat != null && ['Tanken pro Monat', eur(ak.tankProMonat)]].filter(Boolean) : [];
+  const links = [
+    k.top.length ? `<div class="kr-karte"><h2>Größte Abweichungen, pro Monat</h2><table><tr><th class="l">Position</th><th>Plan 1.1.</th><th>${k.hatIst ? 'Ist' : 'Vorschlag'}</th><th>Abw.</th></tr>${k.top.map(x => `<tr><td class="l">${esc(x.name)}${x.ein ? ' <small>(Einnahme)</small>' : ''}</td><td>${m(x.plan)}</td><td>${m(x.ist)}</td><td>${abw(x)}</td></tr>`).join('')}</table></div>` : '',
+    auto.length ? `<div class="kr-karte"><h2>Auto</h2><div class="kr-auto">${auto.map(x => `<div><b>${x[1]}</b><span>${x[0]}</span></div>`).join('')}</div></div>` : ''].join('');
+  const rechts = k.konten.length ? `<div class="kr-karte"><h2>Vermögen zum 31.12.${jahr}</h2><table><tr><th class="l">Konto</th><th class="kr-bsp"></th><th>${vSp}</th><th>Plan</th></tr>${k.konten.map(x => `<tr><td class="l">${esc(x.name)}</td><td class="kr-bsp">${krBalken(0, x.wert || 0, k.kontenMin, k.kontenMax, '#257de0')}</td><td>${eur(x.wert)}</td><td class="kr-neben">${eur(x.plan)}</td></tr>`).join('')}<tr class="sum"><td class="l">Summe</td><td></td><td>${eur(k.vermoegenWert)}</td><td class="kr-neben">${eur(k.vermoegenPlan)}</td></tr></table></div>` : '';
+  return `<div class="kr"><div class="kr-kopf"><h1>Finanzplan ${jahr}</h1><span class="kr-stand">${k.zu ? 'abgeschlossen am ' + datum(k.abgeschlossenAm) : 'Zwischenstand vom ' + datum(heute())}</span></div>
+    <div class="kr-kacheln">${kachel('Überschuss', k.ueberschuss, k.ueberschuss - k.ueberschussPlan, true)}${kachel('Einnahmen', k.ein, k.ein - k.plan.ein)}${kachel('Ausgaben', k.aus, k.aus - k.plan.aus)}</div>
+    <div class="kr-karte"><h2>Von den Einnahmen zum Überschuss, ${istName} pro Monat</h2>${krSaeulen(w, m, abw)}
+    <table class="kr-schmal"><tr><th class="l">Gruppe</th><th>Plan 1.1.</th><th>${k.hatIst ? 'Ist' : 'Vorschlag'}</th><th>Abw.</th></tr>${w.stufen.map(s => `<tr class="kr-zeile"><td class="l">${s.art === 'ueberschuss' ? `<b>${s.name}</b>` : esc(s.name)}</td><td>${m(s.plan)}</td><td>${m(s.ist)}</td><td>${abw(s)}</td></tr><tr><td class="kr-stufe" colspan="4">${krBalken(s.von, s.bis, w.min, w.max, krFarbe(s))}</td></tr>`).join('')}</table>
+    <p class="kr-legende">Abweichung zum Plan vom 1.1.: <span class="kr-gut">Grün</span> ist günstiger als geplant, <span class="kr-schlecht">Rot</span> ungünstiger.</p></div>
+    <div class="kr-zwei">${links ? `<div>${links}</div>` : ''}${rechts ? `<div>${rechts}</div>` : ''}</div>
+    <p class="kr-fuss">${k.alt ? `${esc(Kern.alternativName(d))}: Überschuss ${eur(k.alt.uebrigMonat)} pro Monat (Plan ${eur(k.altPlan)}). ` : ''}Erstattungen verringern die Ausgaben. ${k.hatIst ? '' : 'Ist als Vorschlag aus Protokollen und Plan. '}Erstellt mit der Finanzplan-App.</p></div>`;
 }
 // Homescreen-App am iPhone: dort öffnet window.print() keinen Druckdialog
 const alsApp = () => window.navigator.standalone === true || !!(window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
 function kurzreport(jahr) {
   let el = $('druck'); if (!el) { el = document.createElement('section'); el.id = 'druck'; document.body.appendChild(el); }
-  el.innerHTML = kurzreportHtml(jahr); el.dataset.jahr = jahr;
+  el.innerHTML = `<style>${KR_CSS}</style>` + kurzreportHtml(jahr); el.dataset.jahr = jahr;
   if (alsApp()) return kurzreportTeilen();   // Homescreen-App am iPhone: Druckdialog geht dort nicht, Teilen schon
   kurzreportDrucken();
 }
@@ -752,9 +792,7 @@ function kurzreportDrucken() {
 // Report als eigenständige HTML-Datei mit den Druckformaten teilen
 function kurzreportTeilen() {
   const el = $('druck'), jahr = el.dataset.jahr;
-  const regeln = [...document.styleSheets].flatMap(s => { try { return [...s.cssRules]; } catch (e) { return []; } })
-    .filter(r => r.media && /print/.test(r.media.mediaText)).flatMap(r => [...r.cssRules]).map(r => r.cssText).filter(t => /^\.kr/.test(t)).join('\n');
-  const html = `<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Finanzplan Kurzreport ${jahr}</title><style>@page { size: A4; margin: 12mm; } body { font: 10pt -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #000; margin: 12mm; } ${regeln}</style></head><body>${el.innerHTML}</body></html>`;
+  const html = `<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Finanzplan Kurzreport ${jahr}</title><style>@page { size: A4; margin: 12mm; } body { font: 10pt -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; margin: 0; } @media screen { body { max-width: 210mm; margin: 0 auto; padding: 16px; } }</style></head><body>${el.innerHTML}</body></html>`;
   Datei.ausgeben(new Blob([html], { type: 'text/html' }), `Finanzplan_Kurzreport_${jahr}.html`).catch(e => { if (e && e.name !== 'AbortError') toast(e.message); });
 }
 async function report(jahr) {
