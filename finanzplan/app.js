@@ -627,7 +627,7 @@ function abschliessen() {
 const PROT = { auto: 'Auto', gesundheit: 'Gesundheit', urlaub: 'Urlaub' };
 function renderProtokolle() {
   const art = ui.protArt, liste = d.protokolle[art] || [];
-  const jahre = [...new Set(Kern.PROTOKOLLE.flatMap(a => d.protokolle[a].map(e => e.jahr)))].sort();
+  const jahre = Kern.protokollJahre(d);
   if (!jahre.includes(ui.protJahr)) ui.protJahr = jahre[jahre.length - 1];
   const y = ui.protJahr;
   const schl = y ? Kern.protokollSchluessel(d, art, y) : [];
@@ -636,7 +636,7 @@ function renderProtokolle() {
   const kat = e => art === 'auto' ? e.art : art === 'gesundheit' ? (e.kostenart + (e.unterart ? ' / ' + e.unterart : '')) : e.reise + (e.kostenart ? ' · ' + e.kostenart : '') + (e.status === 'geplant' ? ' · geplant' : '');
   const zu = y && Kern.jahrGesperrt(d, y), dis = zu ? ' disabled' : '';
   $('v-protokolle').innerHTML = `<div class="card"><div class="leiste">${seg('protArt', Kern.PROTOKOLLE.map(a => [a, PROT[a]]), art)}${y ? jahrWahl('prot', y, jahre) : ''}</div>
-    <p class="klein" style="margin-bottom:0">Neue Einträge erfasst du unter „Erfassen“. Hier ordnest du Kategorien und einzelne Einträge den Planpositionen zu. Mit ✎ änderst oder löschst du einen Eintrag.</p>${zu ? `<p class="klein" style="margin:6px 0 0"><span class="tag">abgeschlossen</span> ${y} ist abgeschlossen. Einträge, Kilometerstand und Einzelzuordnung sind nur noch lesbar.</p>` : ''}</div>
+    <p class="klein" style="margin-bottom:0">Neue Einträge erfasst du unter „Erfassen“. Hier ordnest du Kategorien und einzelne Einträge den Planpositionen zu. Mit ✎ änderst oder löschst du einen Eintrag.</p>${zu ? `<p class="klein" style="margin:6px 0 0"><span class="tag">abgeschlossen</span> ${y} ist abgeschlossen. Einträge, Kilometerstand und Einzelzuordnung sind nur noch lesbar.</p>` : ''}${y ? '<div class="btns" style="margin-top:10px"><button class="b sec" data-aktion="prot-export">Protokolle exportieren</button></div>' : ''}</div>
     ${ak ? `<div class="card"><div class="tiles"><div class="tile"><div class="v">${eur(ak.summe)}</div><div class="l">Kosten ${y}</div></div><div class="tile"><div class="v">${eur(ak.proMonat)}</div><div class="l">pro Monat</div></div>
       <div class="tile"><div class="v">${ak.euroProKm == null ? '–' : z(nf2.format(ak.euroProKm) + ' €')}</div><div class="l">pro km${ak.km ? ' (' + nf0.format(ak.km) + ' km)' : ''}</div></div>
       <div class="tile"><div class="v">${ak.verbrauch == null ? '–' : z(nf2.format(ak.verbrauch))}</div><div class="l">l/100 km</div></div><div class="tile"><div class="v">${ak.euroProLiter == null ? '–' : z(nf2.format(ak.euroProLiter) + ' €')}</div><div class="l">pro Liter</div></div>
@@ -653,6 +653,23 @@ function renderProtokolle() {
     <div class="card"><h2>Einträge ${y || ''} (${eintr.length})</h2><div class="scroll"><table><tr><th class="l">Datum</th><th class="l">${art === 'urlaub' ? 'Reise' : 'Kategorie'}</th><th>Betrag</th><th class="l">Kommentar</th><th class="l">Abweichende Position</th></tr>
       ${eintr.map(e => `<tr><td class="l" style="white-space:nowrap">${zu ? '' : `<button class="info" style="margin:0 4px 0 0;padding:2px 4px" data-aktion="erf-bearbeiten" data-art="${art}" data-id="${e.id}" title="Eintrag ändern">✎</button> `}${e.datum ? datum(e.datum) : ''}${e.datumText && !/^\d/.test(e.datumText) ? `<span class="q">${esc(e.datumText)}</span>` : ''}</td><td class="l">${esc(kat(e))}</td><td>${eur2(e.betrag)}</td><td class="l klein">${esc(art === 'gesundheit' ? [e.ausgabe, e.notiz].filter(Boolean).join(' · ') : e.notiz)}</td><td class="l">${zu ? esc(e.position ? (Kern.position(d, e.position) || {}).name || '' : 'wie Zuordnung') : positionsAuswahl('ein|' + art + '|' + e.id, e.position, 'wie Zuordnung')}</td></tr>`).join('')}
     </table></div></div>`;
+}
+
+// Export mit Statistik: ein oder mehrere Jahre wählen, dann speichern oder teilen
+function protExportDialog() {
+  const jahre = Kern.protokollJahre(d).reverse();
+  dialog(`<h2>Protokolle exportieren</h2><p class="muted">Excel-Datei mit Statistik und allen Einträgen aus Auto, Gesundheit und Urlaub. Wähle ein Jahr oder mehrere.</p>
+    <div style="margin:0 0 14px">${jahre.map(y => `<label style="display:flex;gap:10px;align-items:center;padding:8px 0;font-size:16px"><input type="checkbox" style="width:20px;height:20px;flex:none" data-prot-jahr="${y}"${y === ui.protJahr ? ' checked' : ''}>${y}</label>`).join('')}</div>
+    <div class="btns"><button class="b" data-aktion="prot-export-los">Excel erstellen</button>${jahre.length > 1 ? '<button class="b sec" data-aktion="prot-export-alle">Alle Jahre wählen</button>' : ''}</div>`);
+}
+async function protExport() {
+  const jahre = [...document.querySelectorAll('[data-prot-jahr]:checked')].map(i => +i.dataset.protJahr).sort((a, b) => a - b);
+  if (!jahre.length) return toast('Bitte mindestens ein Jahr wählen.');
+  try {
+    const buf = await Report.protokolle(ExcelJS, d, jahre, heute()).xlsx.writeBuffer();
+    reportBlob = { blob: new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), name: `Protokolle_${Report.jahreText(jahre).replace('–', '-').replace(/, /g, '_')}.xlsx` };
+    dialog(`<h2>Export ist fertig</h2><p class="muted">${esc(reportBlob.name)}</p><div class="btns"><button class="b" data-aktion="report-speichern">Speichern oder teilen</button><button class="b sec" data-aktion="dialog-zu">Schließen</button></div>`);
+  } catch (e) { toast('Export fehlgeschlagen: ' + e.message); }
 }
 
 // ---------- Einstellungen ----------
@@ -950,6 +967,7 @@ document.addEventListener('click', ev => {
     'erf-bearbeiten': () => { const art = t.dataset.art || ui.erfArt, e = d.protokolle[art].find(x => x.id === t.dataset.id); if (!e) return; if (Kern.jahrGesperrt(d, e.jahr)) return toast('Das Jahr ' + e.jahr + ' ist abgeschlossen und kann nicht mehr geändert werden.'); if (t.dataset.art) { ui.erfArt = art; ui.view = 'erfassen'; } erf = Object.assign(ERF_LEER(), { id: e.id, datum: e.datum || heute(), kat: ui.erfArt === 'auto' ? e.art : e.kostenart, unterart: e.unterart || null, reise: e.reise || '', status: e.status || 'bezahlt', betrag: String(Math.abs(e.betrag)).replace('.', ','), liter: e.liter ? String(e.liter).replace('.', ',') : '', notiz: e.notiz || '', ausgabe: e.ausgabe || '', erstattung: e.betrag < 0 }); render(); window.scrollTo(0, 0); },
     'erf-loeschen': () => { if (confirm('Eintrag löschen?')) { try { Kern.eintragLoeschen(d, ui.erfArt, erf.id); erf = ERF_LEER(); geaendert(); toast('Gelöscht'); } catch (err) { toast(err.message); } } },
     'prog-speichern': () => { try { const y = ui.progJahr, a = aktJahr(); const st = Kern.prognoseStandSpeichern(d, y, y === a ? heute() : y < a ? y + '-12-31' : y + '-01-01'); geaendert(); toast('Stand gespeichert: ' + nf0.format(Math.round(st.uebrigMonat)) + ' € pro Monat' + (st.vermoegen ? ', Vermögen ' + nf0.format(Math.round(st.vermoegen.summe)) + ' €' : '')); } catch (e) { toast(e.message); } },
+    'prot-export': protExportDialog, 'prot-export-los': protExport, 'prot-export-alle': () => document.querySelectorAll('[data-prot-jahr]').forEach(i => { i.checked = true; }),
     'pflege-export': pflegeExport, 'pflege-import': pflegeImport,
     'pflege-uebernehmen': () => { d = Kern.normalisieren(bereit); bereit = null; dialogZu(); geaendert(); toast('Änderungen übernommen'); },
     'editor': () => editorStart(t.dataset.id), 'ed-fortschreiben': editorFortschreiben,
