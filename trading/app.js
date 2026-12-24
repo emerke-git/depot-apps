@@ -8,7 +8,7 @@ let modus = 'datei', speicherFehler = false, abrufLaeuft = false, abrufSpaeter =
 ExcelIO.setzeRegeltexte(Kern.REGELN);
 
 // ---------- Anzeige-Einstellungen (nur Darstellung, keine Daten) ----------
-const ANZ_STD = { scheineFilter: 'offen', scheineSort: 'rest', sortAuf: true, paketeFilter: 'offen', zeitraum: 'alle', von: '', bis: '' };
+const ANZ_STD = { scheineFilter: 'offen', scheineSort: 'rest', sortAuf: true, paketeFilter: 'offen', paketeSort: 'gv', paketeAuf: false, zeitraum: 'alle', von: '', bis: '' };
 let anzeige = Object.assign({}, ANZ_STD);
 try { Object.assign(anzeige, JSON.parse(localStorage.getItem('trading.anzeige') || '{}')); } catch (e) { }
 function anzeigeMerken() { try { localStorage.setItem('trading.anzeige', JSON.stringify(anzeige)); } catch (e) { } }
@@ -225,11 +225,15 @@ function paketFilter() {
 function pakete() {
   const R = erg.regeln, { f, z, passt } = paketFilter();
   const l = erg.pakete.map(p => { const sc = p.scheine.filter(passt); return { p, sc, gv: sc.reduce((x, s) => x + s.realisiert + (s.offen ? s.unrealisiert : 0), 0), real: sc.reduce((x, s) => x + s.realisiert, 0), offen: sc.reduce((x, s) => x + (s.offen ? s.unrealisiert : 0), 0) }; }).filter(x => x.sc.length);
+  const ps = anzeige.paketeSort || 'gv', auf = !!anzeige.paketeAuf;
+  const key = { gv: e => e.gv, gesamt: e => e.p.gesamt, gebunden: e => e.p.gebunden, name: e => e.p.name.toLowerCase() }[ps] || (e => e.gv);
+  l.sort((a, b) => { const x = key(a), y = key(b); const c = x < y ? -1 : x > y ? 1 : 0; return (auf ? c : -c) || (a.p.name < b.p.name ? -1 : 1); });
   const sum = fn => l.reduce((x, e) => x + fn(e), 0);
   const titel = { offen: 'Offene Scheine', verkauft: 'Verkaufte Scheine · ' + z.text, alle: 'Alle Scheine · offen und verkauft ' + z.text }[f];
   $('v-pakete').innerHTML = `<div class="card">
     <div class="seg" style="margin-bottom:10px">${[['offen', 'Offene'], ['verkauft', 'Verkaufte'], ['alle', 'Alle']].map(([v, t]) => `<button data-anz="paketeFilter" data-wert="${v}" class="${f === v ? 'on' : ''}">${t}</button>`).join('')}</div>
     ${f !== 'offen' ? zeitraumWahl() : ''}
+    <div class="seg" style="margin-bottom:10px">${[['gv', 'G/V'], ['gesamt', 'Gesamt'], ['gebunden', 'Gebunden'], ['name', 'Name']].map(([v, t]) => `<button data-anz="paketeSort" data-wert="${v}" class="${ps === v ? 'on' : ''}">${t}${ps === v ? (auf ? ' ↑' : ' ↓') : ''}</button>`).join('')}</div>
     <h2>${esc(titel)}: ${sum(e => e.sc.length)} in ${l.length} Paketen</h2>
     <div class="tiles" style="margin-bottom:8px">
       <div class="tile"><div class="v ${vz(sum(e => e.gv))}">${eurV(sum(e => e.gv))}</div><div class="l">G/V dieser Scheine</div></div>
@@ -240,7 +244,7 @@ function pakete() {
     ${l.map(({ p, sc, gv }) => `<div class="li klick" data-paket="${esc(p.name)}"><div class="k">${dot(p.ampel, p.offen ? 'Gebunden ' + eur(p.gebunden) + (R.maxJePaket == null ? '.' : ', Obergrenze ' + eur(R.maxJePaket) + '.') : '')}<div class="n">${esc(p.name)} <span class="tag${p.offen ? ' ok' : ''}">${p.offen ? 'aktiv' : 'geschlossen'}</span></div><div class="w ${vz(gv)}">${eurV(gv)}</div></div>
       <div class="s">${sc.length}${sc.length < p.scheine.length ? ' von ' + p.scheine.length : ''} Scheine${p.offen ? ' · ' + p.offen + ' offen · gebunden ' + eur(p.gebunden) : ''} · max. ${eur(p.maxGebunden)} · Paket gesamt ${eurV(p.gesamt)} (${pct(p.renditeMax)} auf max.)</div></div>`
       + (paketDetail === p.name ? `<div class="det">${paketInfo(p, sc)}</div>` : '')).join('') || '<p class="muted">Keine Scheine für diesen Filter.</p>'}
-    <p class="muted">Der Filter wirkt auf die Scheine in den Paketen: „Verkaufte“ zählt vollständig verkaufte Scheine nach dem Datum des letzten Verkaufs, „Alle“ zeigt die offenen plus die im Zeitraum verkauften. Rechts steht die G/V der gezeigten Scheine; „Paket gesamt“ gilt für alle Scheine des Pakets. Gebunden = Einstand der offenen Scheine (FIFO, inkl. Kaufgebühren), max. = höchster gleichzeitig gebundener Einstand, Obergrenze je Paket ${eur(R.maxJePaket)}.</p></div>`;
+    <p class="muted">Sortierung: „G/V“ = G/V der gezeigten Scheine, „Gesamt“ = G/V des ganzen Pakets, gebundenes Kapital oder Name; nochmals tippen dreht die Richtung um. Der Filter wirkt auf die Scheine in den Paketen: „Verkaufte“ zählt vollständig verkaufte Scheine nach dem Datum des letzten Verkaufs, „Alle“ zeigt die offenen plus die im Zeitraum verkauften. Rechts steht die G/V der gezeigten Scheine; „Paket gesamt“ gilt für alle Scheine des Pakets. Gebunden = Einstand der offenen Scheine (FIFO, inkl. Kaufgebühren), max. = höchster gleichzeitig gebundener Einstand, Obergrenze je Paket ${eur(R.maxJePaket)}.</p></div>`;
 }
 function paketInfo(p, sc) {
   const i = daten.pakete[p.name] || {};
@@ -615,7 +619,8 @@ document.addEventListener('click', e => {
   else if (t.dataset.anz) {
     const k = t.dataset.anz;
     if (k === 'scheineSort' && anzeige.scheineSort === t.dataset.wert) anzeige.sortAuf = anzeige.sortAuf === false;
-    else { anzeige[k] = t.dataset.wert; if (k === 'scheineSort') anzeige.sortAuf = t.dataset.wert !== 'wert'; }
+    else if (k === 'paketeSort' && (anzeige.paketeSort || 'gv') === t.dataset.wert) anzeige.paketeAuf = !anzeige.paketeAuf;
+    else { anzeige[k] = t.dataset.wert; if (k === 'scheineSort') anzeige.sortAuf = t.dataset.wert !== 'wert'; if (k === 'paketeSort') anzeige.paketeAuf = t.dataset.wert === 'name'; }
     anzeigeMerken(); scheine(); pakete();
   }
   else if (t.dataset.zr) { anzeige.zeitraum = t.dataset.zr; anzeigeMerken(); cockpit(); auswertung(); pakete(); }
