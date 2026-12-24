@@ -734,13 +734,29 @@ function kurzreportHtml(jahr) {
     ${altDa ? `<p class="kr-fuss">${esc(Kern.alternativName(d))}: Überschuss ${eur(altDa.uebrigMonat)} pro Monat (Plan ${eur(k.altPlan)}).</p>` : ''}
     <p class="kr-fuss">Ausgaben positiv, Erstattungen negativ. ${hatIst ? '' : 'Ist als Vorschlag aus Protokollen und Plan. '}Erstellt mit der Finanzplan-App.</p></div>`;
 }
+// Homescreen-App am iPhone: dort kann der Druckdialog fehlen, daher zusätzlich Teilen als Datei
+const alsApp = () => window.navigator.standalone === true || !!(window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
 function kurzreport(jahr) {
   let el = $('druck'); if (!el) { el = document.createElement('section'); el.id = 'druck'; document.body.appendChild(el); }
-  el.innerHTML = kurzreportHtml(jahr);
-  const titel = document.title; document.title = 'Finanzplan Kurzreport ' + jahr;
+  el.innerHTML = kurzreportHtml(jahr); el.dataset.jahr = jahr;
+  if (alsApp()) return dialog(`<h2>PDF-Kurzreport ${jahr}</h2><p class="muted">„Drucken“ öffnet die Druckansicht, dort „Als PDF sichern“ oder teilen. Falls sie sich nicht öffnet, teile den Report als Datei und drucke ihn aus der Teilen-Ansicht oder aus Dateien.</p>
+    <div class="btns"><button class="b" data-aktion="kr-drucken">Drucken</button><button class="b sec" data-aktion="kr-teilen">Als Datei teilen</button><button class="b sec" data-aktion="dialog-zu">Schließen</button></div>`);
+  kurzreportDrucken();
+}
+// Direkt aus dem Klick drucken (ohne Verzögerung, sonst blockiert Safari den Druckdialog)
+function kurzreportDrucken() {
+  const jahr = $('druck').dataset.jahr, titel = document.title; document.title = 'Finanzplan Kurzreport ' + jahr;
   const fertig = () => { document.title = titel; window.removeEventListener('afterprint', fertig); };
   window.addEventListener('afterprint', fertig);
-  setTimeout(() => window.print(), 50);
+  window.print();
+}
+// Report als eigenständige HTML-Datei mit den Druckformaten teilen
+function kurzreportTeilen() {
+  const el = $('druck'), jahr = el.dataset.jahr;
+  const regeln = [...document.styleSheets].flatMap(s => { try { return [...s.cssRules]; } catch (e) { return []; } })
+    .filter(r => r.media && /print/.test(r.media.mediaText)).flatMap(r => [...r.cssRules]).map(r => r.cssText).filter(t => /^\.kr/.test(t)).join('\n');
+  const html = `<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Finanzplan Kurzreport ${jahr}</title><style>@page { size: A4; margin: 12mm; } body { font: 10pt -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #000; margin: 12mm; } ${regeln}</style></head><body>${el.innerHTML}</body></html>`;
+  Datei.ausgeben(new Blob([html], { type: 'text/html' }), `Finanzplan_Kurzreport_${jahr}.html`).then(() => dialogZu()).catch(e => { if (e && e.name !== 'AbortError') toast(e.message); });
 }
 async function report(jahr) {
   try {
@@ -947,6 +963,7 @@ document.addEventListener('click', ev => {
     'regel-bearbeiten': () => { const id = t.dataset.id, ab = t.dataset.ab; editorStart(id); if (ab) { const b = $('dialog-inhalt').querySelector(`[data-aktion="ed-regel-laden"][data-ab="${ab}"]`); if (b) b.click(); } }, 'regeln-inflation': regelnInflation,
     'regeln-inflation-ok': () => { const erg = Kern.inflationsRegelnNeu(d); dialogZu(); if (erg.length) { geaendert(); toast(`${erg.length} Positionen neu berechnet`); } else toast('Keine Änderung'); },
     'pm': () => vorzeichen(t),
+    'kr-drucken': kurzreportDrucken, 'kr-teilen': kurzreportTeilen,
     'ampel-info': () => { const w = t.dataset.wert; toast(`${t.dataset.jahr}: ${w === '' ? 'keine Planwerte' : 'Überschuss ' + nf0.format(Math.round(+w)) + ' € pro Monat'}, gelb unter ${nf0.format(Math.round(+t.dataset.schwelle))} €`); },
     'ed-ziel': () => { edZiel = t.dataset.wert; editor(editorId); },
     'ed-regel-weg': () => { const p = Kern.position(d, editorId); if (p && confirm('Regel löschen? Die Werte bleiben stehen.')) { Kern.regelLoeschen(p, +t.dataset.ab); editor(editorId); } },
