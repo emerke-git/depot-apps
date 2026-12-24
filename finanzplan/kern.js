@@ -1317,6 +1317,14 @@
     return { fragen: ist.length ? [`„${k.name}“ hat Ist-Stände in ${ist.join(', ')}. Beim Löschen ändern sich die Vermögenssummen dieser Jahre. Trotzdem endgültig löschen?`, `Wirklich „${k.name}“ endgültig löschen? Das lässt sich nach dem Speichern nicht rückgängig machen.`] : [`„${k.name}“ endgültig löschen?`] };
   }
 
+  // ---------- Anzeige: Einheit und Summen ----------
+  // Jahreswert in der gewählten Einheit (Monat oder Jahr); gespeichert werden immer Jahreswerte
+  function anzeigeWert(v, einheit) { return v == null ? null : einheit === 'monat' ? v / 12 : v; }
+  // Summe der Protokolleinträge eines Jahres
+  // Überschuss im Jahr aus einer Jahressumme
+  function ueberschussJahr(summe) { return summe.uebrigMonat * 12; }
+  function protokollSumme(d, art, jahr) { return eintraegeJahr(d, art, jahr).reduce((s, e) => s + (e.betrag || 0), 0); }
+
   return { formelnRechnen, formelNutzer, formelKreis, formelWert, grundWert, regelEnde, regelFuer, regelSetzen, regelLoeschen, regelText, regelRechnen, regelnNeuRechnen, regelNachWert, regelTeilen, regelnErweitern, inflationsRegeln, inflationsRegelnNeu,
     jahrGesperrt, alternativ, alternativName, alternativRentenpunkte, alternativVorhanden, alternativAktiv, alternativWert, hatAlternativ, alternativFortschreiben, alternativLoeschen, alternativUmstellen, quelleFuer,
     restjahrRechner, restjahrErgebnis, vermoegenPrognose, vermoegenPrognoseSetzen, VERSION, PROTOKOLLE, leer, normalisieren, neueId, r2, istZahl, norm, klein, jahreBereich, jahresListe, gruppe, position, positionenVon, positionVerschieben, wert, wertAus,
@@ -1333,6 +1341,6 @@
     vermoegenSetzen, einstellungSetzen, inflationSetzen, inflationJahrNeu, gruppeUmbenennen, zuordnungSetzen, eintragPositionSetzen, kmSetzen,
     eintragErfassen, prognoseWertSetzen, vermoegenPrognoseEingeben,
     abschlussJahre, standardAbschlussJahr, planungsJahre, standardPlanungsJahr, entwurfSetzen, entwurfVermoegenSetzen, entwurfVerwerfen, abschlussAnsicht, abschlussVorbereiten, abschlussAusfuehren, jahrWiederOeffnen, vermoegenAbschlussStand,
-    uebersicht, abweichungAuffaellig, alternativWirkung, kurzreportDaten, KURZREPORT_SCHWELLE, positionLoeschenPruefen, positionAusblendenFrage, kontoLoeschenPruefen
+    uebersicht, abweichungAuffaellig, alternativWirkung, kurzreportDaten, KURZREPORT_SCHWELLE, positionLoeschenPruefen, positionAusblendenFrage, kontoLoeschenPruefen, anzeigeWert, protokollSumme, ueberschussJahr
   };
 });

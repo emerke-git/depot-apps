@@ -15,7 +15,7 @@ const z = h => '<span class="zahl">' + h + '</span>';
 const eur = v => v == null || isNaN(v) ? '–' : z(nf0.format(Math.round(v) || 0) + ' €');
 const eur2 = v => v == null || isNaN(v) ? '–' : z(nf2.format(v) + ' €');
 const datum = s => s ? s.slice(8, 10) + '.' + s.slice(5, 7) + '.' + s.slice(0, 4) : '–';
-const anz = v => v == null ? null : ui.einheit === 'monat' ? v / 12 : v;
+const anz = v => Kern.anzeigeWert(v, ui.einheit);
 const einh = () => ui.einheit === 'monat' ? 'pro Monat' : 'pro Jahr';
 const eingabeWert = v => v == null ? '' : String(Kern.r2(anz(v))).replace('.', ',');
 // ±-Taste neben Feldern, die negativ sein dürfen (die iPhone-Zahlentastatur hat kein Minus)
@@ -152,7 +152,7 @@ function renderUebersicht() {
   $('v-uebersicht').innerHTML = `
   <div class="card hero"><div class="label">Überschuss pro Monat ${y} (${istJ ? 'Ist' : 'Plan'})</div>
     <div class="ampel"><div class="dot ${amp}"></div><div class="big">${eur(s.uebrigMonat)}</div></div>
-    <div class="sub">Einnahmen ${eur(s.ein / 12)} · Ausgaben ${eur(s.aus / 12)} pro Monat · ${jahrStatus(y)}</div>${sAlt && sAlt.uebrigMonat !== s.uebrigMonat ? `<div class="sub">${esc(Kern.alternativName(d))}: ${eur(sAlt.uebrigMonat)} pro Monat</div>` : ''}</div>
+    <div class="sub">Einnahmen ${eur(Kern.anzeigeWert(s.ein, 'monat'))} · Ausgaben ${eur(Kern.anzeigeWert(s.aus, 'monat'))} pro Monat · ${jahrStatus(y)}</div>${sAlt && sAlt.uebrigMonat !== s.uebrigMonat ? `<div class="sub">${esc(Kern.alternativName(d))}: ${eur(sAlt.uebrigMonat)} pro Monat</div>` : ''}</div>
   <div class="card"><h2>Ampel für 20 Jahre ab ${band[0].jahr}</h2>
     ${altDa ? '<h3 style="margin:8px 0 4px;font-size:15px">Plan</h3>' : ''}${bandHtml(band)}${altDa ? `<h3 style="margin:12px 0 4px;font-size:15px">${esc(Kern.alternativName(d))}${Kern.alternativAktiv(d) ? ' <span class="tag">in der Vermögensrechnung</span>' : ''}</h3>${bandHtml(bandAlt)}` : ''}
     <p class="klein">Überschuss pro Monat nach Plan. Rot: Verlust, gelb: unter ${eur(d.einstellungen.ampelGelb)}, grün: ab ${eur(d.einstellungen.ampelGelb)}. Grau: keine Planwerte. Ein negativer Überschuss ist nur eine Warnung: eine Tagesgeld-Entnahme planst du selbst als Einnahme.</p></div>
@@ -194,7 +194,7 @@ function renderPlan() {
       if (mitIst) { const a = Kern.wertAus(d, p, y, 'planStand'), b = Kern.wertAus(d, p, y, 'ist'); return [a, b]; }
       const b = vj ? (d.jahre[vj] && d.jahre[vj].ist ? Kern.wertAus(d, p, vj, 'ist') : Kern.wert(p, vj)) : null; return [Kern.wert(p, y), b];
     };
-    const sum = (gid) => { const a = mitIst ? Kern.jahresSumme(d, y, 'planStand') : Kern.jahresSumme(d, y, 'plan'); const b = mitIst ? Kern.jahresSumme(d, y, 'ist') : vj ? Kern.jahresSumme(d, vj, d.jahre[vj] && d.jahre[vj].ist ? 'ist' : 'plan') : null; return gid ? [a.gruppen[gid], b && b.gruppen[gid]] : [a.uebrigMonat * 12, b && b.uebrigMonat * 12]; };
+    const sum = (gid) => { const a = mitIst ? Kern.jahresSumme(d, y, 'planStand') : Kern.jahresSumme(d, y, 'plan'); const b = mitIst ? Kern.jahresSumme(d, y, 'ist') : vj ? Kern.jahresSumme(d, vj, d.jahre[vj] && d.jahre[vj].ist ? 'ist' : 'plan') : null; return gid ? [a.gruppen[gid], b && b.gruppen[gid]] : [Kern.ueberschussJahr(a), b && Kern.ueberschussJahr(b)]; };
     const delta = (a, b) => a == null || b == null ? null : mitIst ? b - a : a - b;
     // gleiche Schwellen wie bei „Folgejahr vorbereiten“: Betrag und Prozent müssen beide überschritten sein
     const E = d.einstellungen, auffaellig = (a, b) => Kern.abweichungAuffaellig(d, a, b, mitIst);
@@ -213,11 +213,11 @@ function renderPlan() {
 // ---------- Zeilen-Editor ----------
 // Änderungen im Editor gelten erst mit „Speichern“; X, Esc oder „Abbrechen“ verwerfen sie.
 let editorId = null, editorSicherung = null, edEinheit = 'monat';
-const edAnz = v => v == null ? null : edEinheit === 'monat' ? v / 12 : v;
+const edAnz = v => Kern.anzeigeWert(v, edEinheit);
 const edEinh = () => edEinheit === 'monat' ? 'pro Monat' : 'pro Jahr';
 const edWert = v => v == null ? '' : String(Kern.r2(edAnz(v))).replace('.', ',');
 const edAus = s => Kern.jahresBetrag(s, edEinheit);
-const edAnders = v => v == null || isNaN(v) ? '' : edEinheit === 'monat' ? '= ' + eur2(v) + ' pro Jahr' : '= ' + eur2(v / 12) + ' pro Monat';
+const edAnders = v => v == null || isNaN(v) ? '' : edEinheit === 'monat' ? '= ' + eur2(v) + ' pro Jahr' : '= ' + eur2(Kern.anzeigeWert(v, 'monat')) + ' pro Monat';
 const AUSF = { auto: 'automatisch', frage: 'auf Nachfrage', manuell: 'nur manuell' };
 let edNurJahr = false;   // Positionseditor: Wertänderung nur für dieses Jahr (Regel wird geteilt)
 let edZiel = 'plan';   // Positionseditor: Plan oder Szenario bearbeiten
@@ -378,7 +378,7 @@ function zerlegung(id, y) {
     ${zeile('Anfang (Ende ' + (y - 1) + ')', z.anfang || 0)}
     ${z.details.filter(x => x[2]).map(x => zeile(esc(x[0]) + (x[3] === 'ohne' ? ' <span class="muted">(unverzinst)</span>' : x[3] > 1 ? ` <span class="muted">(${MONATE[x[3] - 1]}, ${x[3] - 1} Monate noch verzinst)</span>` : ''), x[1])).join('')}
     ${zeile((k.regel.art === 'zins' ? 'Zinsen nach Steuer ' : 'Rendite ') + dez(Kern.r2(z.satz * 100)) + ' %', z.rendite)}
-    ${z.sparrate ? zeile('Sparrate (12 × ' + nf2.format(z.sparrate / 12) + ' €)' + ' <span class="muted">(zum Monatsanfang, anteilig verzinst)</span>', z.sparrate) : ''}
+    ${z.sparrate ? zeile('Sparrate (12 × ' + nf2.format(Kern.anzeigeWert(z.sparrate, 'monat')) + ' €)' + ' <span class="muted">(zum Monatsanfang, anteilig verzinst)</span>', z.sparrate) : ''}
     ${z.ueberschuss ? zeile('Überschuss aus dem Cashflow', z.ueberschuss) : ''}
     ${z.details.filter(x => !x[2]).map(x => zeile(esc(x[0]) + (x[3] === 'monatlich' ? ' <span class="muted">(monatlich, anteilig verzinst)</span>' : x[3] ? ` <span class="muted">(ab ${MONATE[x[3] - 1]}, ${13 - x[3]} Monate verzinst)</span>` : ''), x[1])).join('')}
     ${zeile('Ende ' + y, R.stand[y][id], true)}
@@ -585,7 +585,7 @@ function renderWechsel() {
     }).join('');
     abschluss = `<div class="leiste">${seg('einheit', [['monat', 'pro Monat'], ['jahr', 'pro Jahr']], ui.einheit)}</div><p class="klein">Werte ${einh()}. Gespeichert werden Jahreswerte. Ist ist vorbelegt: Protokollsummen, sonst der Plan. Ändere nur, was abweicht. Bei einer Abweichung wählst du, ob die Folgejahre angepasst werden: „Differenz übernehmen“ verschiebt die geplanten Werte um dieselbe Differenz (geplante Sprünge bleiben), „ab Ist mit Inflation“ schreibt sie neu fort, „nach Regel“ rechnet ab Ist mit der gespeicherten Regel der Position (ⓘ zeigt sie). Der Entwurf wird mit der Daten-Datei gespeichert.</p>
       <div class="scroll"><table class="fix1"><tr><th class="l">Position</th><th>Plan</th><th>Ist</th><th class="l">Folgejahre</th></tr>${zeilen}
-      <tr class="sum"><td class="l">Überschuss pro Monat</td><td>${eur((einP - ausP) / 12)}</td><td>${eur((ein - aus) / 12)}</td><td></td></tr></table></div>
+      <tr class="sum"><td class="l">Überschuss pro Monat</td><td>${eur(Kern.anzeigeWert(einP - ausP, 'monat'))}</td><td>${eur(Kern.anzeigeWert(ein - aus, 'monat'))}</td><td></td></tr></table></div>
 `;
     knoepfe = `<div class="card"><h2>Abschließen</h2><p class="klein">Speichert die Ist-Werte von Cashflow${d.vermoegen.konten.length ? ', Vermögen und Rentenpunkten' : ''} für ${y}.</p><div class="btns"><button class="b" data-aktion="abschliessen">Jahr ${y} abschließen</button><button class="b sec" data-aktion="report" data-jahr="${y}">Report (Zwischenstand)</button><button class="b sec" data-aktion="entwurf-zurueck">Vorschläge neu laden</button></div></div>`;
   }
@@ -717,14 +717,14 @@ function renderEinst() {
 function kurzreportHtml(jahr) {
   const k = Kern.kurzreportDaten(d, jahr), j = d.jahre[jahr] || {}, zu = k.zu, hatIst = k.hatIst, istName = hatIst ? 'Ist' : 'Ist (Vorschlag)';
   const plan = k.plan, gr = k.gruppen, ein = k.ein, aus = k.aus, top = k.top, ak = k.auto, vs = k.konten, altDa = k.alt;
-  const m = v => eur(v / 12), abw = (a, b) => { const x = b - a; return Math.abs(x) >= Kern.KURZREPORT_SCHWELLE ? (x > 0 ? '+' : '') + eur(x / 12) : '–'; };
+  const m = v => eur(Kern.anzeigeWert(v, 'monat')), abw = (a, b) => { const x = b - a; return Math.abs(x) >= Kern.KURZREPORT_SCHWELLE ? (x > 0 ? '+' : '') + eur(Kern.anzeigeWert(x, 'monat')) : '–'; };
   const vSp = k.vermoegenIst ? 'Ist' : 'Prognose';
   return `<div class="kr"><div class="kr-kopf"><h1>Finanzplan ${jahr}</h1><span>${zu ? 'abgeschlossen am ' + datum(j.abgeschlossenAm) : 'Zwischenstand vom ' + datum(heute())}</span></div>
     <div class="kr-kacheln"><div><b>${m(ein)}</b><span>Einnahmen pro Monat</span></div><div><b>${m(aus)}</b><span>Ausgaben pro Monat</span></div><div><b>${m(ein - aus)}</b><span>Überschuss pro Monat (Plan ${eur(plan.uebrigMonat)})</span></div></div>
     <h2>Plan und ${istName} je Gruppe, pro Monat</h2>
     <table><tr><th class="l">Gruppe</th><th>Plan 1.1.</th><th>${istName}</th><th>Abweichung</th></tr>
     ${d.gruppen.map(g => `<tr><td class="l">${esc(g.name)}</td><td>${m(plan.gruppen[g.id] || 0)}</td><td>${m(gr[g.id])}</td><td>${abw(plan.gruppen[g.id] || 0, gr[g.id])}</td></tr>`).join('')}
-    <tr class="sum"><td class="l">Überschuss</td><td>${eur(plan.uebrigMonat)}</td><td>${m(ein - aus)}</td><td>${abw(plan.uebrigMonat * 12, ein - aus)}</td></tr></table>
+    <tr class="sum"><td class="l">Überschuss</td><td>${eur(plan.uebrigMonat)}</td><td>${m(ein - aus)}</td><td>${abw(Kern.ueberschussJahr(plan), ein - aus)}</td></tr></table>
     ${top.length ? `<h2>Größte Abweichungen, pro Monat</h2><table><tr><th class="l">Position</th><th>Plan 1.1.</th><th>${istName}</th><th>Abweichung</th></tr>${top.map(x => `<tr><td class="l">${esc(x.name)}${x.ein ? ' <small>(Einnahme)</small>' : ''}</td><td>${m(x.plan)}</td><td>${m(x.ist)}</td><td>${abw(x.plan, x.ist)}</td></tr>`).join('')}</table>` : ''}
     <div class="kr-zwei">
     ${ak ? `<div><h2>Auto</h2><table><tr><td class="l">Kosten im Jahr</td><td>${eur(ak.summe)}</td></tr><tr><td class="l">pro Monat</td><td>${eur(ak.proMonat)}</td></tr>${ak.km ? `<tr><td class="l">Kilometer</td><td>${z(nf0.format(ak.km))}</td></tr>` : ''}${ak.euroProKm != null ? `<tr><td class="l">pro km</td><td>${z(nf2.format(ak.euroProKm) + ' €')}</td></tr>` : ''}${ak.verbrauch != null ? `<tr><td class="l">Verbrauch l/100 km</td><td>${nf2.format(ak.verbrauch)}</td></tr>` : ''}${ak.tankProMonat != null ? `<tr><td class="l">Tanken pro Monat</td><td>${eur(ak.tankProMonat)}</td></tr>` : ''}</table></div>` : ''}
@@ -770,7 +770,7 @@ function renderErfassen() {
   const y = +erf.datum.slice(0, 4);
   const letzte = (d.protokolle[art] || []).slice().sort((a, c) => String(c.datum || '').localeCompare(String(a.datum || ''))).slice(0, 15);
   const kat = e => art === 'auto' ? e.art : art === 'gesundheit' ? e.kostenart + (e.unterart ? ' / ' + e.unterart : '') : e.reise + ' · ' + e.kostenart + (e.status === 'geplant' ? ' · geplant' : '');
-  const summe = Kern.eintraegeJahr(d, art, y).reduce((s, e) => s + (e.betrag || 0), 0);
+  const summe = Kern.protokollSumme(d, art, y);
   $('v-erfassen').innerHTML = `<div class="card">
     <div class="leiste">${seg('erfArt', Kern.PROTOKOLLE.map(a => [a, ERF_NAME[a]]), art)}${erf.id ? '<span class="tag warn">Eintrag bearbeiten</span>' : ''}</div>
     <div style="margin-top:14px">
