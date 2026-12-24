@@ -104,33 +104,7 @@
     });
 
     // ---------- Protokolle ----------
-    Kern.PROTOKOLLE.forEach(art => {
-      const liste = Kern.eintraegeJahr(d, art, jahr).slice().sort((a, b) => String(a.datum || '').localeCompare(String(b.datum || '')));
-      if (!liste.length) return;
-      const ws = wb.addWorksheet(PROT_NAME[art], { views: [{ state: 'frozen', ySplit: 1 }] });
-      const k = art === 'auto' ? ['Datum', 'Art', 'Liter', 'Kosten', 'pro Liter', 'Kommentar', 'Planposition']
-        : art === 'gesundheit' ? ['Datum', 'Ausgaben', 'Kostenart', 'Unterart', 'Kommentar', 'Kosten', 'Planposition']
-          : ['Datum', 'Status', 'Urlaub', 'Kostenart', 'Kommentar', 'Kosten', 'Planposition'];
-      kopfzeile(ws, k);
-      ws.columns = k.map((h, i) => ({ width: [12, 18, 16, 14, 34, 12, 34][i] || 14 }));
-      const pn = e => { const p = Kern.position(d, Kern.zielPosition(d, art, e)); return p ? p.name : '–'; };
-      const dat = e => e.datum ? new Date(e.datum + 'T00:00:00Z') : e.datumText;
-      liste.forEach(e => {
-        let r;
-        if (art === 'auto') { r = ws.addRow([dat(e), e.art, nz(e.liter), e.betrag, null, e.notiz, pn(e)]); const n = r.number; r.getCell(5).value = { formula: `IF(ISNUMBER(C${n}),D${n}/C${n},"")` }; r.getCell(4).numFmt = EUR2; r.getCell(5).numFmt = '0.000 "€"'; }
-        else if (art === 'gesundheit') { r = ws.addRow([dat(e), e.ausgabe, e.kostenart, e.unterart || '', e.notiz, e.betrag, pn(e)]); r.getCell(6).numFmt = EUR2; }
-        else { r = ws.addRow([dat(e), e.status, e.reise, e.kostenart, e.notiz, e.betrag, pn(e)]); r.getCell(6).numFmt = EUR2; }
-        if (e.datum) r.getCell(1).numFmt = 'dd.mm.yyyy';
-      });
-      const letzte = ws.rowCount, betragL = art === 'auto' ? 'D' : 'F';
-      ws.autoFilter = { from: 'A1', to: spalte(k.length - 1) + letzte };
-      ws.addRow([]);
-      const s = ws.addRow(['Summe']); s.getCell(betragL).value = { formula: `SUBTOTAL(109,${betragL}2:${betragL}${letzte})` }; s.getCell(betragL).numFmt = EUR2; s.font = { bold: true };
-      if (art === 'auto') { s.getCell('C').value = { formula: `SUBTOTAL(109,C2:C${letzte})` }; s.getCell('C').numFmt = '#,##0.0'; }
-      ws.addRow([]);
-      kopfzeile(ws, ['Zuordnung', 'Summe', 'Anzahl', 'Planposition']);
-      Kern.protokollSchluessel(d, art, jahr).forEach(x => { const p = Kern.position(d, x.position); const r = ws.addRow([x.schluessel, x.summe, x.anzahl, (p ? p.name : '–') + (x.abweichend ? ' (' + x.abweichend + ' Einträge abweichend)' : '')]); r.getCell(2).numFmt = EUR2; });
-    });
+    Kern.PROTOKOLLE.forEach(art => protokollBlatt(wb, d, art, [jahr]));
 
     // ---------- Prognoseverlauf ----------
     const stände = (j.prognosen || []);
@@ -181,6 +155,91 @@
     return wb;
   }
 
+  // Einträge eines Protokolls als Blatt. Im Report (ein Jahr) mit Zuordnung, im Protokoll-Export mit Jahr und geplanten Kosten.
+  function protokollBlatt(wb, d, art, jahre, exportiert) {
+    const liste = jahre.flatMap(y => Kern.eintraegeJahr(d, art, y).map(e => ({ e, jahr: y }))).sort((a, b) => a.jahr - b.jahr || String(a.e.datum || '').localeCompare(String(b.e.datum || '')));
+    if (!liste.length) return;
+    const ws = wb.addWorksheet(PROT_NAME[art], { views: [{ state: 'frozen', ySplit: 1 }] });
+    const k = (art === 'auto' ? ['Datum', 'Art', 'Liter', 'Kosten', 'pro Liter', 'Kommentar', 'Planposition']
+      : art === 'gesundheit' ? ['Datum', 'Ausgaben', 'Kostenart', 'Unterart', 'Kommentar', 'Kosten', 'Planposition']
+        : ['Datum', 'Status', 'Urlaub', 'Kostenart', 'Kommentar', 'Kosten', 'Planposition']).concat(exportiert ? ['Jahr'] : []);
+    kopfzeile(ws, k);
+    ws.columns = k.map((h, i) => ({ width: h === 'Jahr' ? 9 : [12, 18, 16, 14, 34, 12, 34][i] || 14 }));
+    const pn = e => { const p = Kern.position(d, Kern.zielPosition(d, art, e)); return p ? p.name : '–'; };
+    const dat = e => e.datum ? new Date(e.datum + 'T00:00:00Z') : e.datumText;
+    liste.forEach(({ e, jahr }) => {
+      let r;
+      if (art === 'auto') { r = ws.addRow([dat(e), e.art, nz(e.liter), e.betrag, null, e.notiz, pn(e)]); const n = r.number; r.getCell(5).value = { formula: `IF(ISNUMBER(C${n}),D${n}/C${n},"")` }; r.getCell(4).numFmt = EUR2; r.getCell(5).numFmt = '0.000 "€"'; }
+      else if (art === 'gesundheit') { r = ws.addRow([dat(e), e.ausgabe, e.kostenart, e.unterart || '', e.notiz, e.betrag, pn(e)]); r.getCell(6).numFmt = EUR2; }
+      else { r = ws.addRow([dat(e), e.status, e.reise, e.kostenart, e.notiz, e.betrag, pn(e)]); r.getCell(6).numFmt = EUR2; }
+      if (e.datum) r.getCell(1).numFmt = 'dd.mm.yyyy';
+      if (exportiert) r.getCell(k.length).value = jahr;
+    });
+    const letzte = ws.rowCount, betragL = art === 'auto' ? 'D' : 'F';
+    ws.autoFilter = { from: 'A1', to: spalte(k.length - 1) + letzte };
+    ws.addRow([]);
+    const s = ws.addRow(['Summe']); s.getCell(betragL).value = { formula: `SUBTOTAL(109,${betragL}2:${betragL}${letzte})` }; s.getCell(betragL).numFmt = EUR2; s.font = { bold: true };
+    if (art === 'auto') { s.getCell('C').value = { formula: `SUBTOTAL(109,C2:C${letzte})` }; s.getCell('C').numFmt = '#,##0.0'; }
+    if (exportiert) {
+      if (liste.some(x => x.e.status === 'geplant')) { const g = ws.addRow(['davon geplant (alle Zeilen)']); g.getCell('F').value = { formula: `SUMIF(B2:B${letzte},"geplant",F2:F${letzte})` }; g.getCell('F').numFmt = EUR2; }
+      return;
+    }
+    ws.addRow([]);
+    kopfzeile(ws, ['Zuordnung', 'Summe', 'Anzahl', 'Planposition']);
+    Kern.protokollSchluessel(d, art, jahre[0]).forEach(x => { const p = Kern.position(d, x.position); const r = ws.addRow([x.schluessel, x.summe, x.anzahl, (p ? p.name : '–') + (x.abweichend ? ' (' + x.abweichend + ' Einträge abweichend)' : '')]); r.getCell(2).numFmt = EUR2; });
+  }
+
+  // Protokoll-Export: Statistik der gewählten Jahre und je Protokoll ein Blatt mit allen Einträgen
+  const MONATE = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
+  const NACH = { kategorie: 'Kategorie', reise: 'Reise', kostenart: 'Kostenart' };
+  function protokolle(ExcelJS, d, jahre, heute) {
+    const st = Kern.protokollStatistik(d, jahre, heute), js = st.jahre, mehrere = js.length > 1;
+    const wb = new ExcelJS.Workbook(); wb.creator = 'Finanzplan-App'; wb.created = new Date();
+    const ws = wb.addWorksheet('Statistik', { views: [{ state: 'frozen', xSplit: 1 }], pageSetup: { paperSize: 9, orientation: js.length > 3 ? 'landscape' : 'portrait', fitToPage: true, fitToWidth: 1, fitToHeight: 0 } });
+    // Spalten: Name, je Jahr, bei mehreren Jahren Gesamt, danach Zusatzspalten
+    const zusatz = 2 + js.length + (mehrere ? 1 : 0), breite = zusatz + 1;
+    ws.columns = [{ width: 36 }].concat(Array.from({ length: breite - 1 }, () => ({ width: 14 })));
+    const kopf = (name, extra) => kopfzeile(ws, [name].concat(js, mehrere ? ['Gesamt'] : [], extra || [])).eachCell((c, i) => { if (i > 1) c.alignment = { horizontal: 'right', vertical: 'middle', wrapText: true }; });
+    const reihe = (name, z, extra, fmt) => { const r = ws.addRow([name].concat(js.map(y => nz(z.je[y])), mehrere ? [nz(z.summe)] : [], extra || [])); format(r, 2, zusatz - 1, fmt || EUR2 + ';"–"'); return r; };
+    const summe = r => { r.font = { bold: true }; for (let c = 1; c <= breite; c++) r.getCell(c).fill = SUMME; return r; };
+    const abschnitt = t => { ws.addRow([]); ws.addRow([t]).font = { bold: true, size: 13 }; };
+
+    ws.addRow(['Protokolle ' + jahreText(js)]).font = { bold: true, size: 16 };
+    ws.addRow(['Ausgaben positiv, Erstattungen negativ.' + (st.geplant.anzahl ? ' Geplante Kosten sind in den Summen nicht enthalten.' : '')]).font = { italic: true, color: { argb: 'FF666666' } };
+    ws.addRow([]);
+    kopf('Überblick', ['Einträge']);
+    st.arten.forEach(a => reihe(PROT_NAME[a.art], a.gesamt, [a.gesamt.anzahl]));
+    summe(reihe('Summe', st.gesamt, [st.gesamt.anzahl]));
+    reihe('Summe pro Monat (Jahr ÷ 12)', st.proMonat);
+    if (st.erstattung.anzahl) reihe('darin Erstattungen', st.erstattung, [st.erstattung.anzahl]);
+    if (st.geplant.anzahl) reihe('zusätzlich geplant', st.geplant, [st.geplant.anzahl]);
+
+    st.arten.filter(a => a.gesamt.anzahl).forEach(a => {
+      abschnitt(PROT_NAME[a.art]);
+      if (a.art === 'auto') {
+        const { je, gesamt } = st.auto, wert = f => ({ je: Object.fromEntries(js.map(y => [y, je[y][f]])), summe: gesamt[f] });
+        kopf('Kennzahlen');
+        [['Kilometer', 'km', '#,##0'], ['Kosten pro km', 'euroProKm', '0.000 "€"'], ['Tanken', 'tankEuro', EUR2], ['Liter getankt', 'liter', '#,##0.0'], ['Preis pro Liter', 'euroProLiter', '0.000 "€"'], ['Verbrauch l/100 km', 'verbrauch', '0.00']]
+          .forEach(([n, f, fmt]) => reihe(n, wert(f), [], fmt));
+        ws.addRow([]);
+      }
+      a.gruppen.forEach(g => {
+        kopf('Nach ' + NACH[g.nach], ['Einträge', 'Anteil an Ausgaben']);
+        g.zeilen.forEach(z => { reihe(z.name, z, [z.anzahl, z.anteil]).getCell(breite).numFmt = '0.0 %'; });
+        summe(reihe('Summe', a.gesamt, [a.gesamt.anzahl]));
+        ws.addRow([]);
+      });
+      kopf('Nach Monat', ['Einträge']);
+      a.monate.forEach(z => reihe(MONATE[z.monat - 1], z, [z.anzahl]));
+      if (a.ohneDatum.anzahl) reihe('Ohne genaues Datum', a.ohneDatum, [a.ohneDatum.anzahl]);
+      summe(reihe('Summe', a.gesamt, [a.gesamt.anzahl]));
+    });
+    Kern.PROTOKOLLE.forEach(art => protokollBlatt(wb, d, art, js, true));
+    return wb;
+  }
+  // „2026“, „2024–2026“ oder „2024, 2026“
+  function jahreText(js) { return js.length > 1 && js[js.length - 1] - js[0] === js.length - 1 ? js[0] + '–' + js[js.length - 1] : js.join(', '); }
+
   // Vermögen zum 31.12. des Jahres (Plan vom Jahresanfang, Ist, Abweichung), Planjahre und Rentenpunkte
   function vermoegenBlatt(wb, d, jahr) {
     const V = d.vermoegen; if (!V || (!V.konten.length && !V.rentenpunkte.kaeufe.length)) return;
@@ -227,5 +286,5 @@
   }
 
   async function puffer(ExcelJS, d, jahr) { return erzeugen(ExcelJS, d, jahr).xlsx.writeBuffer(); }
-  return { erzeugen, puffer };
+  return { erzeugen, puffer, protokolle, jahreText };
 });
