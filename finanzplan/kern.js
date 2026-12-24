@@ -216,14 +216,15 @@
   }
   function regelAb(d, r, ab) { const n = Object.assign({}, r, { ab }); if (r.art === 'formel' && r.grund) n.grund = Object.assign({}, r.grund, { wert: r2(grundWert(d, r, ab)) }); return n; }
   function regelLoeschen(p, ab) { p.regeln = (p.regeln || []).filter(r => r.ab !== ab); regelnSortieren(p); }
-  function regelText(r, d) {
+  // einheit: 'monat' zeigt Beträge pro Monat, sonst pro Jahr
+  function regelText(r, d, einheit) {
     const art = { konstant: 'gleich bleibend', inflation: 'mit Inflation', prozent: `+${String(r2((r.prozent || 0) * 100)).replace('.', ',')} % pro Jahr`, inflationPlus: `Inflation ${(r.prozent || 0) < 0 ? '−' : '+'} ${String(r2(Math.abs(r.prozent || 0) * 100)).replace('.', ',')} %-Punkte` }[r.art] || r.art;
     const zeit = `${r.ab} bis ${istZahl(r.bis) ? r.bis : 'Planende'}`;
     if (r.art === 'formel') {
       const teile = [];
-      if (r.grund && istZahl(r.grund.wert)) teile.push(`${String(r2(r.grund.wert)).replace('.', ',')} € im Jahr, ${regelText(Object.assign({ ab: 0 }, r.grund)).split(': ')[1]}`);
-      (r.anteile || []).forEach(a => teile.push(`${(a.anteil || 0) < 0 ? (teile.length ? '− ' : '−') : teile.length ? '+ ' : ''}${String(r2(Math.abs(a.anteil || 0) * 100)).replace('.', ',')} % von ${(d && position(d, a.position) || {}).name || '?'}`));
-      return `${zeit}: ${teile.join(' ') || 'Formel'}`;
+      if (r.grund && istZahl(r.grund.wert)) teile.push(`${(einheit === 'monat' ? r.grund.wert / 12 : r.grund.wert).toLocaleString('de-DE', { maximumFractionDigits: 2 })} € im ${einheit === 'monat' ? 'Monat' : 'Jahr'}, ${regelText(Object.assign({ ab: 0 }, r.grund)).split(': ')[1]}`);
+      (r.anteile || []).forEach(a => teile.push(`${(a.anteil || 0) < 0 ? (teile.length ? 'abzüglich ' : '−') : teile.length ? 'zuzüglich ' : ''}${String(r2(Math.abs(a.anteil || 0) * 100)).replace('.', ',')} % von ${(d && position(d, a.position) || {}).name || '?'}`));
+      return `${zeit}: ${teile.join('; ') || 'Formel'}`;
     }
     return `${zeit}: ${art}`;
   }

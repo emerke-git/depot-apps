@@ -120,7 +120,15 @@ function dialog(html) {
   $('dialog-inhalt').innerHTML = `<div class="dlg-kopf"><h2>${titel}</h2><button type="button" class="dlg-x" data-aktion="dialog-zu" aria-label="Schließen ohne Speichern" title="Schließen ohne Speichern">✕</button></div>` + rest;
   $('dialog').classList.add('on'); $('dialog-inhalt').scrollTop = pos;
 }
-function dialogZu() { $('dialog').classList.remove('on'); $('dialog-inhalt').innerHTML = ''; editorId = null; if (editorSicherung) editorVerwerfen(); }
+// Schließen eines Editors mit ungespeicherten Änderungen: erst fragen (Speichern / Verwerfen / Weiter bearbeiten)
+function dialogZu(sofort) {
+  if (!sofort && editorSicherung && d && editorSicherung.daten !== JSON.stringify(d)) {
+    return popup(`<h2>Änderungen speichern?</h2><p>Du hast in diesem Fenster etwas geändert, aber noch nicht gespeichert.</p>
+      <div class="btns"><button class="b" data-aktion="zu-speichern">Speichern</button><button class="b sec gefahr" data-aktion="zu-verwerfen">Verwerfen</button><button class="b sec" data-aktion="popup-zu">Weiter bearbeiten</button></div>`);
+  }
+  dialogSchliessen();
+}
+function dialogSchliessen() { popupZu(); $('dialog').classList.remove('on'); $('dialog-inhalt').innerHTML = ''; editorId = null; if (editorSicherung) editorVerwerfen(); }
 
 // ---------- Bausteine ----------
 function jahrStatus(y) {
@@ -267,7 +275,7 @@ function editor(id) {
       <small>Der Betrag wird in der Vermögensrechnung monatlich von diesem Konto abgezogen. Mit „anderes Konto ab Jahr“ wechselst du das Konto ab einem Jahr, z. B. erst Tagesgeld, dann ein Depot.</small></div>` : ''}
     <label class="f"><span>Prognose aus Protokoll</span><select data-ed="verteilung"><option value="">automatisch</option><option value="laufend"${p.verteilung === 'laufend' ? ' selected' : ''}>laufend hochrechnen (z. B. Tanken)</option><option value="einmalig"${p.verteilung === 'einmalig' ? ' selected' : ''}>einmalig fällig (z. B. Versicherung)</option></select><small>Nur für Positionen, die über ein Protokoll erfasst werden.</small></label></div>
     ${!alt && p.regeln ? `<div class="card" style="background:var(--bg)"><h2>Gespeicherte Regeln</h2>
-      ${p.regeln.map(r => `<div style="display:flex;gap:6px;align-items:center;margin-bottom:6px"><span style="flex:1">↻ ${esc(Kern.regelText(r, d))} <span class="klein">· ${AUSF[r.ausfuehrung] || AUSF.auto}</span></span><button class="b sec" style="flex:none" data-aktion="ed-regel-laden" data-ab="${r.ab}" aria-label="bearbeiten">✎</button><button class="b sec" style="flex:none" data-aktion="ed-regel-weg" data-ab="${r.ab}" aria-label="löschen">✕</button></div>`).join('')}
+      ${p.regeln.map(r => `<div style="display:flex;gap:6px;align-items:center;margin-bottom:6px"><span style="flex:1">↻ ${esc(Kern.regelText(r, d, edEinheit))} <span class="klein">· ${AUSF[r.ausfuehrung] || AUSF.auto}</span></span><button class="b sec" style="flex:none" data-aktion="ed-regel-laden" data-ab="${r.ab}" aria-label="bearbeiten">✎</button><button class="b sec" style="flex:none" data-aktion="ed-regel-weg" data-ab="${r.ab}" aria-label="löschen">✕</button></div>`).join('')}
       <div style="display:flex;gap:6px;align-items:center;margin-top:8px"><span class="klein" style="flex:none">Neu rechnen ab</span><select id="ed-neu-jahr" style="width:auto;flex:none">${jahre.filter(y => !Kern.jahrGesperrt(d, y)).map(y => `<option${y === start ? ' selected' : ''}>${y}</option>`).join('')}</select><button class="b sec" data-aktion="ed-neu-rechnen">Neu rechnen</button></div>
       <small>Ab dem gewählten Jahr wird mit dem Wert des Vorjahres neu gerechnet. Beginnt dort eine Regel, bleibt ihr Startwert stehen.</small></div>` : ''}
     <div class="card" style="background:var(--bg)"><h2>${alt ? 'Szenario ab einem Jahr' : 'Ab einem Jahr für alle Folgejahre'}</h2>
@@ -283,7 +291,7 @@ function editor(id) {
       <button class="b" data-aktion="ed-fortschreiben">Anwenden</button></div>
     ${!alt && p.regeln ? `<label class="check" style="margin:6px 0"><input type="checkbox" data-ed="nurjahr"${edNurJahr ? ' checked' : ''}> Änderung nur für dieses Jahr (Folgejahre bleiben, die Regel wird geteilt)</label>` : ''}
     <div class="scroll"><table><tr><th class="l">Jahr</th><th>Wert ${edEinh()}</th><th class="l">Umgerechnet</th>${mitText ? '<th class="l">Text im Excel</th>' : ''}</tr>
-      ${jahre.map(y => { const rg = alt ? null : Kern.regelFuer(d, p, y); return `<tr><td class="l">${y}${d.jahre[y] && d.jahre[y].status === 'abgeschlossen' ? ' <span class="klein">abgeschl.</span>' : ''}${rg ? ` <button class="info" data-aktion="ed-regel-laden" data-ab="${rg.ab}" title="Regel in die Felder laden"${rg.ab === y ? ' style="color:var(--accent)"' : ''}>${rg.art === 'formel' ? 'ƒ' : '↻'}${rg.ab === y ? ' Start' : ''}</button>` : ''}</td><td>${alt ? `<input data-ed="altwert" data-jahr="${y}" inputmode="decimal" placeholder="${edWert(Kern.wert(p, y))}" value="${p.alt && Kern.istZahl(p.alt[y]) ? edWert(p.alt[y]) : ''}">` : `<input data-ed="wert" data-jahr="${y}" inputmode="decimal" value="${edWert(Kern.wert(p, y))}">`}</td><td class="l klein" data-ed-anders="${y}">${edAnders(alt ? Kern.alternativWert(d, p, y) : Kern.wert(p, y))}${!alt && p.alt && Kern.istZahl(p.alt[y]) ? `<span class="q">${an}: ${eur(edAnz(p.alt[y]))}</span>` : ''}</td>${mitText ? `<td class="l klein">${esc(p.textwerte[y] || '')}</td>` : ''}</tr>`; }).join('')}
+      ${jahre.map(y => { const rg = alt ? null : Kern.regelFuer(d, p, y); return `<tr><td class="l">${y}${d.jahre[y] && d.jahre[y].status === 'abgeschlossen' ? ' <span class="klein">abgeschl.</span>' : ''}${rg ? ` <button class="info" data-aktion="ed-regel-info" data-jahr="${y}" title="Regel anzeigen"${rg.ab === y ? ' style="color:var(--accent)"' : ''}>${rg.art === 'formel' ? 'ƒ' : '↻'}${rg.ab === y ? ' Start' : ''}</button>` : ''}</td><td>${alt ? `<input data-ed="altwert" data-jahr="${y}" inputmode="decimal" placeholder="${edWert(Kern.wert(p, y))}" value="${p.alt && Kern.istZahl(p.alt[y]) ? edWert(p.alt[y]) : ''}">` : `<input data-ed="wert" data-jahr="${y}" inputmode="decimal" value="${edWert(Kern.wert(p, y))}">`}</td><td class="l klein" data-ed-anders="${y}">${edAnders(alt ? Kern.alternativWert(d, p, y) : Kern.wert(p, y))}${!alt && p.alt && Kern.istZahl(p.alt[y]) ? `<span class="q">${an}: ${eur(edAnz(p.alt[y]))}</span>` : ''}</td>${mitText ? `<td class="l klein">${esc(p.textwerte[y] || '')}</td>` : ''}</tr>`; }).join('')}
     </table></div>
     ${alt && Kern.hatAlternativ(p) ? `<div class="btns"><button class="b sec" data-aktion="ed-alt-weg">Szenario-Werte dieser Position löschen</button></div>` : ''}
     <p class="klein">${alt ? 'Leeres Feld = wie im Plan.' : 'Leeres Feld = kein Wert in diesem Jahr.'} Abgeschlossene Jahre behalten ihr Ist, hier änderst du nur den Plan. Änderungen gelten erst mit „Speichern“, das X oben rechts verwirft sie.</p>
@@ -317,7 +325,7 @@ function regelNachEingabe(p, y, v) {
   }
   if (edNurJahr) { Kern.regelTeilen(d, p, y); formelnNachziehen(); editor(editorId); return toast(`Regel bei ${y} geteilt, Folgejahre unverändert`); }
   if (v == null || y >= Kern.regelEnde(d, r) || r.ausfuehrung === 'manuell') return;
-  if (r.ausfuehrung === 'frage' && !confirm(`Folgejahre ${y + 1} bis ${Kern.regelEnde(d, r)} nach der Regel „${Kern.regelText(r, d)}“ anpassen?`)) return;
+  if (r.ausfuehrung === 'frage' && !confirm(`Folgejahre ${y + 1} bis ${Kern.regelEnde(d, r)} nach der Regel „${Kern.regelText(r, d, edEinheit)}“ anpassen?`)) return;
   const g = Kern.regelNachWert(d, p, y); formelnNachziehen(); editor(editorId);
   if (g.length) toast(`${g[0]}–${g[g.length - 1]} nach Regel angepasst (noch nicht gespeichert)`);
 }
@@ -615,24 +623,34 @@ function vermoegenAbschlussHtml(y) {
 }
 // Hat die Position eine gespeicherte Regel, die nach Jahr y weiterläuft?
 function regelAb(id, y) { const p = Kern.position(d, id); return !!(p && (p.regeln || []).some(r => Kern.regelEnde(d, r) > y)); }
-function regelInfo(id, jahr) {
+// imEditor: als Overlay über dem Positionseditor; ✎ lädt die Regel in die Felder, statt die Position neu zu öffnen
+function regelInfo(id, jahr, imEditor) {
   const p = Kern.position(d, id); if (!p) return;
-  const imAbschluss = ui.view === 'wechsel', alle = p.regeln || [];
+  const imAbschluss = !imEditor && ui.view === 'wechsel', alle = p.regeln || [], ein = imEditor ? edEinheit : ui.einheit;
   // Mit Jahr: nur die Regel dieses Jahres (im Abschluss: die Regeln ab dem Folgejahr), die übrigen einblendbar
   const passend = jahr ? alle.filter(r => imAbschluss ? Kern.regelEnde(d, r) > jahr : r.ab <= jahr && jahr <= Kern.regelEnde(d, r)) : alle;
-  const zeilen = l => `<table>${l.map(r => `<tr><td class="l">${r.art === 'formel' ? 'ƒ' : '↻'} ${esc(Kern.regelText(r, d))}</td><td class="l klein">${r.art === 'formel' ? 'immer automatisch' : AUSF[r.ausfuehrung] || AUSF.auto}</td><td><button class="b sec" data-aktion="regel-bearbeiten" data-id="${p.id}" data-ab="${r.ab}" aria-label="bearbeiten">✎</button></td></tr>`).join('')}</table>`;
+  const zeilen = l => `<table>${l.map(r => `<tr><td class="l">${r.art === 'formel' ? 'ƒ' : '↻'} ${esc(Kern.regelText(r, d, ein))}</td><td class="l klein">${r.art === 'formel' ? 'immer automatisch' : AUSF[r.ausfuehrung] || AUSF.auto}</td><td><button class="b sec" data-aktion="${imEditor ? 'popup-regel-laden' : 'regel-bearbeiten'}" data-id="${p.id}" data-ab="${r.ab}" aria-label="bearbeiten">✎</button></td></tr>`).join('')}</table>`;
   const rest = alle.filter(r => !passend.includes(r));
-  dialog(`<h2>${jahr && !imAbschluss ? `Regel ${jahr}` : 'Regeln'}: ${esc(p.name)}</h2>
+  const kopf = `<h2>${jahr && !imAbschluss ? `Regel ${jahr}` : 'Regeln'}: ${esc(p.name)}</h2>`;
+  if (imEditor) return popup(`${kopf}
+    ${passend.length ? zeilen(passend) : `<p class="klein">Für ${jahr} gilt keine Regel.</p>`}
+    ${alle.length > passend.length ? `<details class="mehr"><summary>Alle Regeln anzeigen (${alle.length})</summary>${zeilen(alle)}</details>` : ''}
+    <p class="klein">✎ lädt die Regel in die Felder „Ab einem Jahr“. Dort änderst du sie und tippst auf „Anwenden“.</p>
+    <div class="btns"><button class="b sec" data-aktion="popup-zu">Schließen</button></div>`);
+  dialog(`${kopf}
     ${passend.length ? zeilen(passend) : `<p class="klein">Für ${jahr} gilt keine Regel.</p>`}
     ${rest.length ? `<details class="mehr"><summary>Alle Regeln anzeigen (${alle.length})</summary>${zeilen(alle)}</details>` : ''}
     ${imAbschluss ? '<p class="klein">„nach Regel“ nimmt das Ist als Ausgangswert und rechnet die Folgejahre mit diesen Regeln neu. Beginnt eine Regel im Folgejahr, bleibt ihr Startwert stehen.</p>' : ''}
     <p class="klein">✎ öffnet die Position mit der Regel in den Feldern „Ab einem Jahr“. Dort änderst du sie und tippst auf „Anwenden“.</p>
     <div class="btns"><button class="b" data-aktion="regel-bearbeiten" data-id="${p.id}">Position öffnen</button><button class="b sec" data-aktion="dialog-zu">Schließen</button></div>`);
 }
+// Kleines Fenster über einem offenen Dialog (der Dialog bleibt erhalten)
+function popup(html) { popupZu(); const o = document.createElement('div'); o.id = 'popup'; o.innerHTML = `<div class="popup-karte">${html}</div>`; o.addEventListener('click', ev => { if (ev.target === o) popupZu(); }); document.body.appendChild(o); }
+function popupZu() { const o = $('popup'); if (o) o.remove(); }
 function regelnInflation() {
   const l = Kern.inflationsRegeln(d), ab = Kern.erstesOffenesJahr(d);
   dialog(`<h2>Positionen mit Regel neu berechnen</h2><p>Diese Positionen haben eine Regel mit Inflation. Sie werden ab ${ab} mit den aktuellen Inflationswerten neu gerechnet:</p>
-    <table>${l.map(p => `<tr><td class="l">${esc(p.name)}</td><td class="l klein">${p.regeln.filter(r => r.art === 'inflation' || r.art === 'inflationPlus').map(r => esc(Kern.regelText(r, d))).join('<br>')}</td></tr>`).join('')}</table>
+    <table>${l.map(p => `<tr><td class="l">${esc(p.name)}</td><td class="l klein">${p.regeln.filter(r => r.art === 'inflation' || r.art === 'inflationPlus').map(r => esc(Kern.regelText(r, d, ui.einheit))).join('<br>')}</td></tr>`).join('')}</table>
     <div class="btns"><button class="b" data-aktion="regeln-inflation-ok">Neu berechnen</button><button class="b sec" data-aktion="dialog-zu">Abbrechen</button></div>`);
 }
 function entwurf(y) { const j = d.jahre[y] || (d.jahre[y] = {}); return j.entwurf || (j.entwurf = {}); }
@@ -1042,6 +1060,11 @@ document.addEventListener('click', ev => {
     'pflege-uebernehmen': () => { d = Kern.normalisieren(bereit); bereit = null; dialogZu(); geaendert(); toast('Änderungen übernommen'); },
     'editor': () => editorStart(t.dataset.id), 'ed-fortschreiben': editorFortschreiben,
     'regel-info': () => regelInfo(t.dataset.id, t.dataset.jahr ? +t.dataset.jahr : null),
+    'ed-regel-info': () => regelInfo(editorId, +t.dataset.jahr, true),
+    'popup-zu': popupZu,
+    'zu-speichern': () => { popupZu(); editorSpeichern(); },
+    'zu-verwerfen': () => { popupZu(); dialogZu(true); },
+    'popup-regel-laden': () => { popupZu(); const b = $('dialog-inhalt').querySelector(`[data-aktion="ed-regel-laden"][data-ab="${t.dataset.ab}"]`); if (b) b.click(); },
     'regel-bearbeiten': () => { const id = t.dataset.id, ab = t.dataset.ab; editorStart(id); if (ab) { const b = $('dialog-inhalt').querySelector(`[data-aktion="ed-regel-laden"][data-ab="${ab}"]`); if (b) b.click(); } }, 'regeln-inflation': regelnInflation,
     'regeln-inflation-ok': () => { const erg = Kern.inflationsRegelnNeu(d); dialogZu(); if (erg.length) { geaendert(); toast(`${erg.length} Positionen neu berechnet`); } else toast('Keine Änderung'); },
     'pm': () => vorzeichen(t),
