@@ -699,7 +699,7 @@ function renderEinst() {
     <div class="card"><h2>Pflege-Excel</h2><p class="muted" style="margin-top:0">Plan und Protokolle als Excel exportieren, in Excel bearbeiten und wieder einlesen. Vor dem Übernehmen siehst du jede Änderung.</p>
       <div class="btns"><button class="b" data-aktion="pflege-export">Pflege-Excel exportieren</button><button class="b sec" data-aktion="pflege-import">Pflege-Excel einlesen</button></div></div>
     <div class="card"><h2>Report</h2><div class="row2"><label class="f"><span>Jahr</span><select data-feld="reportJahr">${jahre.map(y => `<option${y === standardAbschlussJahr() ? ' selected' : ''}>${y}</option>`).join('')}</select></label><div></div></div>
-      <div class="btns"><button class="b" data-aktion="report">Excel-Report erzeugen</button><button class="b sec" data-aktion="kurzreport">PDF-Kurzreport</button><button class="b sec" data-aktion="kurzreport" data-format="html">Kurzreport als HTML</button></div><p class="klein">Excel: Übersicht, Plan-Ist, Protokolle und alle Planjahre. PDF: eine Seite A4. HTML: derselbe Report, am iPhone in schmaler Ansicht gut lesbar. Bei einem offenen Jahr ist das Ist ein Vorschlag aus Protokollen und Plan.</p>${kurzreportKontenHtml()}</div>
+      <div class="btns"><button class="b" data-aktion="report">Excel-Report erzeugen</button><button class="b sec" data-aktion="kurzreport">PDF-Kurzreport</button><button class="b sec" data-aktion="kurzreport" data-format="html">Kurzreport als HTML</button></div><p class="klein">Excel: Übersicht, Plan-Ist, Protokolle und alle Planjahre. PDF: eine Seite A4. HTML: derselbe Report, am iPhone in schmaler Ansicht gut lesbar. Bei einem offenen Jahr zeigt Excel einen Ist-Vorschlag aus Protokollen und Plan, der Kurzreport im laufenden Jahr die Prognose aus dem Monatscheck.</p>${kurzreportKontenHtml()}</div>
     <div class="card"><h2>Regeln</h2>
       <div class="row2"><label class="f"><span>Ampel gelb unter (€ pro Monat)</span><input data-param="ampelGelb" inputmode="decimal" value="${e.ampelGelb}"><small>In Kaufkraft des Bezugsjahres, für spätere Jahre mit der Inflation hochgerechnet.</small></label>
       <label class="f"><span>Ampel-Betrag gilt für Jahr</span><input data-param="ampelGelbJahr" inputmode="numeric" placeholder="${Kern.ampelBezugsjahr(d) || ''}" value="${Kern.istZahl(e.ampelGelbJahr) ? e.ampelGelbJahr : ''}"><small>Leer = erstes offenes Jahr (wandert nach jedem Abschluss mit).</small></label>
@@ -785,7 +785,7 @@ function krSaeulen(w, m, abw) {
 // Namen dürfen nach / und + umbrechen
 const krName = s => esc(s).replace(/([/+])/g, '$1<wbr>');
 function kurzreportHtml(jahr) {
-  const k = Kern.kurzreportDaten(d, jahr, heute()), w = k.wasserfall, istName = k.hatIst ? 'Ist' : 'Vorschlag', vSp = k.vermoegenIst ? 'Ist' : 'Prognose';
+  const k = Kern.kurzreportDaten(d, jahr, heute()), w = k.wasserfall, istName = { ist: 'Ist', prognose: 'Prognose', vorschlag: 'Vorschlag' }[k.quelle], vSp = k.vermoegenIst ? 'Ist' : 'Prognose';
   const m = v => eur(Kern.anzeigeWert(v, 'monat')), klasse = b => b ? ' class="kr-' + b + '"' : '';
   const diff = x => x.richtung === 'gleich' ? '–' : (x.richtung === 'steigt' ? '+' : '') + m(x.diff), abw = x => `<b${klasse(x.bewertung)}>${diff(x)}</b>`;
   const vergleich = x => !x ? '' : `<span>${{ steigt: `${m(Math.abs(x.diff))} mehr als geplant`, faellt: `${m(Math.abs(x.diff))} weniger als geplant`, gleich: 'wie geplant' }[x.richtung]}</span>`;
@@ -813,7 +813,7 @@ function kurzreportHtml(jahr) {
     <table class="kr-schmal"><tr><th class="l">Gruppe</th><th>Plan 1.1.</th><th>${istName}</th><th>Abw.</th></tr>${w.stufen.map(s => `<tr class="kr-zeile"><td class="l">${s.art === 'ueberschuss' ? `<b>${s.name}</b>` : krName(s.name)}</td><td>${m(s.plan)}</td><td>${m(s.ist)}</td><td>${abw(s)}</td></tr><tr><td class="kr-stufe" colspan="4">${krBalken(s.von, s.bis, w.min, w.max, krFarbe(s))}</td></tr>`).join('')}</table></div>
     ${protokolle ? `<div class="kr-prot">${protokolle}</div>` : ''}
     <div class="kr-zwei">${links ? `<div>${links}</div>` : ''}${rechts ? `<div>${rechts}</div>` : ''}</div>
-    <p class="kr-fuss">${k.alt ? `${esc(Kern.alternativName(d))}: Überschuss ${eur(k.alt.uebrigMonat)} pro Monat (Plan ${eur(k.altPlan)}). ` : ''}Erstattungen verringern die Ausgaben. ${k.hatIst ? '' : 'Ist als Vorschlag aus Protokollen und Plan. '}Erstellt mit der Finanzplan-App.</p></div>`;
+    <p class="kr-fuss">${k.alt ? `${esc(Kern.alternativName(d))}: Überschuss ${eur(k.alt.uebrigMonat)} pro Monat (Plan ${eur(k.altPlan)}). ` : ''}Erstattungen verringern die Ausgaben. ${{ ist: '', prognose: 'Prognose für das ganze Jahr wie im Monatscheck. ', vorschlag: 'Vorschlag aus Protokollen und Plan. ' }[k.quelle]}Erstellt mit der Finanzplan-App.</p></div>`;
 }
 // Eigenständiges HTML des Reports; schrift: Schriftfamilie
 function kurzreportDokument(jahr, schrift) {
