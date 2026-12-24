@@ -435,7 +435,9 @@
       };
     });
     const summe = f => { const z = zeile('Summe'); arten.forEach(a => { js.forEach(y => { z.je[y] = r2(z.je[y] + a[f].je[y]); }); z.summe = r2(z.summe + a[f].summe); z.anzahl += a[f].anzahl; }); return z; };
-    const gesamt = summe('gesamt'), proMonat = { je: Object.fromEntries(js.map(y => [y, r2(gesamt.je[y] / 12)])), summe: js.length ? r2(gesamt.summe / 12 / js.length) : null };
+    // Durchschnitt pro Monat über mehrere Jahre nur aus abgelaufenen Jahren, sonst drückt das laufende Jahr den Wert
+    const hj = +(heute || new Date().toISOString()).slice(0, 4), voll = js.filter(y => y < hj);
+    const gesamt = summe('gesamt'), proMonat = { je: Object.fromEntries(js.map(y => [y, r2(gesamt.je[y] / 12)])), summe: voll.length ? r2(voll.reduce((s, y) => s + gesamt.je[y], 0) / 12 / voll.length) : null, nurVolle: voll.length < js.length };
     return { jahre: js, arten, gesamt, proMonat, erstattung: summe('erstattung'), geplant: summe('geplant'), auto: eintraegeVorhanden(d, 'auto', js) ? autoGesamt(d, js, heute) : null };
   }
   function eintraegeVorhanden(d, art, jahre) { return jahre.some(y => eintraegeJahr(d, art, y).length > 0); }

@@ -658,7 +658,7 @@ function renderProtokolle() {
 // Export mit Statistik ab einem Jahr, dann speichern oder teilen
 function protExportDialog() {
   const jahre = Kern.protokollJahre(d).reverse();   // neuestes Jahr zuerst und vorausgewählt
-  dialog(`<h2>Protokolle exportieren</h2><p class="muted">Excel-Datei mit Statistik und allen Einträgen aus Auto, Gesundheit und Urlaub, vom gewählten Jahr bis zum neuesten.</p>
+  dialog(`<h2>Protokolle exportieren</h2><p class="muted">Excel-Datei mit Statistik und allen Einträgen aus Auto, Gesundheit und Urlaub, vom gewählten Jahr bis zum neuesten. Jahre ohne Einträge entfallen.</p>
     <label class="f"><span>Ab Jahr</span><select id="prot-ab">${jahre.map(y => `<option>${y}</option>`).join('')}</select></label>
     <div class="btns"><button class="b" data-aktion="prot-export-los">Excel erstellen</button></div>`);
 }
