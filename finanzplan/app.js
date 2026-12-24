@@ -747,10 +747,10 @@ const KR_CSS = `
 .kr tr:last-child td { border-bottom: 0; } .kr tr.sum td { font-weight: 700; border-top: 1pt solid #191919; border-bottom: 0; } .kr td.kr-neben { color: #666; font-weight: 400; }
 .kr .kr-gut { color: #006c10; } .kr .kr-schlecht { color: #b3261e; } .kr-balken { display: block; width: 100%; height: 6pt; } .kr .kr-bsp { width: 18%; }
 .kr-wf { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); grid-template-rows: repeat(4, auto); margin-top: 19pt; } .kr-wf > div { display: grid; grid-row: span 4; grid-template-rows: subgrid; text-align: center; font-size: 8.5pt; }
-.kr-saeule { position: relative; height: 29mm; border-bottom: .75pt solid #8f8f8f; } .kr-saeule svg { position: absolute; inset: 0; width: 100%; height: 100%; } .kr-saeule b { position: absolute; left: 0; right: 0; line-height: 1; padding-bottom: 2.5pt; }
+.kr-saeule { position: relative; height: 27mm; border-bottom: .75pt solid #8f8f8f; } .kr-saeule svg { position: absolute; inset: 0; width: 100%; height: 100%; } .kr-saeule b { position: absolute; left: 0; right: 0; line-height: 1; padding-bottom: 2.5pt; }
 .kr-wfname { font-size: 7.6pt; font-weight: 600; line-height: 1.2; min-height: 2.4em; margin: 4pt 1pt 1pt; overflow-wrap: break-word; hyphens: auto; -webkit-hyphens: auto; } .kr-wf .kr-plan { color: #666; } .kr-schmal { display: none; }
 .kr-zwei { display: grid; grid-template-columns: 1fr 1.2fr; gap: 7pt; } .kr-zwei > div { display: flex; flex-direction: column; } .kr-zwei .kr-karte { flex: auto; } .kr-zwei > div:only-child { grid-column: 1 / -1; }
-.kr-prot { border-top: .5pt solid #ecebe6; padding: 3.5pt 0; } .kr-prot:last-child { padding-bottom: 0; } .kr-werte { display: grid; grid-template-columns: 1.1fr 1fr 1fr; gap: 6pt; align-items: baseline; } .kr-prot h3 { font-size: 9.5pt; margin: 0; } .kr-werte b { display: block; font-size: 12.5pt; line-height: 1.2; } .kr-werte > div > span, .kr-prot p { font-size: 8.5pt; color: #666; } .kr-prot p { margin: 2pt 0 0; }
+.kr-prot { border-top: .5pt solid #ecebe6; padding: 3.5pt 0; } .kr-prot:last-child { padding-bottom: 0; } .kr-werte { display: grid; grid-template-columns: .82fr 1.12fr 1fr; gap: 6pt; align-items: baseline; } .kr-prot h3 { font-size: 9.5pt; margin: 0; } .kr-werte b { display: block; font-size: 12.5pt; line-height: 1.2; } .kr-werte > div > span, .kr-prot p { font-size: 8.5pt; color: #666; } .kr-prot p { margin: 2pt 0 0; } .kr-prot p strong { color: #191919; } .kr-werte > div > span { display: block; line-height: 1.25; } .kr-werte > div > span + span { font-weight: 600; }
 .kr-legende, .kr-fuss { font-size: 8.5pt; color: #666; margin: 5pt 0 0; } .kr-fuss { margin-top: 7pt; }
 @media screen and (max-width: 640px) {
   .kr-kacheln { grid-template-columns: 1fr 1fr; } .kr-kacheln > .kr-haupt { grid-column: 1 / -1; } .kr-zwei { grid-template-columns: minmax(0, 1fr); gap: 0; }
@@ -773,7 +773,7 @@ function krSaeulen(w, m, abw) {
   }).join('')}</div>`;
 }
 function kurzreportHtml(jahr) {
-  const k = Kern.kurzreportDaten(d, jahr), w = k.wasserfall, istName = k.hatIst ? 'Ist' : 'Ist (Vorschlag)', vSp = k.vermoegenIst ? 'Ist' : 'Prognose', ak = k.auto;
+  const k = Kern.kurzreportDaten(d, jahr), w = k.wasserfall, istName = k.hatIst ? 'Ist' : 'Ist (Vorschlag)', vSp = k.vermoegenIst ? 'Ist' : 'Prognose';
   const m = v => eur(Kern.anzeigeWert(v, 'monat')), klasse = b => b ? ' class="kr-' + b + '"' : '';
   const diff = v => Math.abs(v) >= Kern.KURZREPORT_SCHWELLE ? (v > 0 ? '+' : '') + m(v) : '–', abw = x => `<b${klasse(x.bewertung)}>${diff(x.diff)}</b>`;
   const vergleich = v => !k.plan.vollstaendig ? '' : `<span>${Math.abs(v) >= Kern.KURZREPORT_SCHWELLE ? `${m(Math.abs(v))} ${v > 0 ? 'mehr' : 'weniger'} als geplant` : 'wie geplant'}</span>`;
@@ -782,17 +782,18 @@ function kurzreportHtml(jahr) {
   const t = k.trend, grenze = k.ampel === 'rot' ? `unter Grenzwert ${eur(0)}` : `${k.ampel === 'gelb' ? 'unter' : 'über'} Grenzwert ${eur(k.schwelle)}`;
   const trend = t ? `<b>${{ steigt: '▲ ' + diff(t.diff), faellt: '▼ ' + diff(t.diff), gleich: '▶ gleich' }[t.richtung]}</b><span>zu ${t.vorjahr}${t.mitIst ? '' : ' (Plan)'}, inflationsbereinigt</span>` : '';
   const haupt = `<div class="kr-haupt kr-${k.ampel}"><div>${inhalt('Überschuss', k.ueberschuss, k.ueberschuss - k.ueberschussPlan)}</div><div class="kr-trend">${trend}<span>${grenze}</span></div></div>`;
-  // Protokolle: je Art zwei Kennzahlen als Zahl, der Rest als Text darunter
-  const G = k.protokolle.gesundheit, U = k.protokolle.urlaub, liste = l => l.map(x => `${esc(x.name)} ${eur(x.summe)}`).join(', ');
-  const prot = (name, werte, text) => `<div class="kr-prot"><div class="kr-werte"><h3>${name}</h3>${werte.filter(Boolean).map(x => `<div><b>${x[1]}</b><span>${x[0]}</span></div>`).join('')}</div>${text.some(Boolean) ? `<p>${text.filter(Boolean).join(' · ')}</p>` : ''}</div>`;
+  // Protokolle: je Art zwei Kennzahlen als Zahl (mit Trend zum Vorjahr), der Rest als Text darunter
+  const P = k.protokolle, A = P.auto, ak = A && A.kennzahlen, G = P.gesundheit, U = P.urlaub, liste = l => l.map(x => `${esc(x.name)} ${eur(x.summe)}`).join(', ');
+  const km = v => z(nf0.format(v) + ' km'), pfeil = (x, f) => x ? `<span${klasse(x.bewertung)}>${x.richtung === 'gleich' ? '▶ gleich' : `${x.richtung === 'steigt' ? '▲ +' : '▼ '}${f(x.diff)}`}</span>` : '';
+  const prot = (name, werte, text) => `<div class="kr-prot"><div class="kr-werte"><h3>${name}</h3>${werte.map(x => `<div><b>${x[1]}</b><span>${x[0]}</span>${x[2] || ''}</div>`).join('')}</div>${text.some(Boolean) ? `<p>${text.filter(Boolean).join(' · ')}</p>` : ''}</div>`;
   const protokolle = [
-    ak && prot('Auto', [['im Jahr', eur(ak.summe)], ak.euroProKm != null ? ['pro km', eur2(ak.euroProKm)] : ['pro Monat', eur(ak.proMonat)]], [ak.euroProKm != null && `${eur(ak.proMonat)} pro Monat`, ak.km && `${z(nf0.format(ak.km))} km`, ak.verbrauch != null && `${nf2.format(ak.verbrauch)} l/100 km`, ak.tankProMonat != null && `Tanken ${eur(ak.tankProMonat)} pro Monat`]),
-    G && prot('Gesundheit', [['Kosten', eur(G.kosten)], ['nach Erstattung', eur(G.summe)]], [G.groesste.length && `Größte Kosten: ${liste(G.groesste)}`, G.geplant && `geplant ${eur(G.geplant)}`]),
-    U && prot('Urlaub', [['im Jahr', eur(U.summe)], [U.anzahl === 1 ? 'Reise' : 'Reisen', U.anzahl]], [U.groesste.length && `Größte Reisen: ${liste(U.groesste)}`, U.geplant && `noch geplant ${eur(U.geplant)}`])
-  ].filter(Boolean).join('');
+    A && prot('Auto', [['Kosten pro Monat', eur(ak.proMonat), pfeil(A.trend, m)], ['Kilometer', ak.km != null ? z(nf0.format(ak.km)) : '–', pfeil(A.trendKm, km)]], [`${eur(ak.summe)} im Jahr`, ak.euroProKm != null && `${eur2(ak.euroProKm)} pro km`, ak.verbrauch != null && `${nf2.format(ak.verbrauch)} l/100 km`, ak.tankProMonat != null && `Tanken ${eur(ak.tankProMonat)} pro Monat`]),
+    G && prot('Gesundheit', [['Kosten', eur(G.kosten)], ['nach Erstattung', eur(G.summe), pfeil(G.trend, eur)]], [G.erstattung && `<strong>Erstattung ${eur(G.erstattung)}</strong>`, G.groesste.length && `Größte Kosten: ${liste(G.groesste)}`, G.geplant && `geplant ${eur(G.geplant)}`]),
+    U && prot('Urlaub', [['Kosten', eur(U.summe), pfeil(U.trend, eur)], [U.anzahl === 1 ? 'Reise' : 'Reisen', U.anzahl]], [U.groesste.length && `Größte Reisen: ${liste(U.groesste)}`, U.geplant && `noch geplant ${eur(U.geplant)}`])
+  ].filter(Boolean).join(''), mitTrend = [A && (A.trend || A.trendKm), G && G.trend, U && U.trend].some(Boolean);
   const links = [
     k.top.length ? `<div class="kr-karte"><h2>Größte Abweichungen, pro Monat</h2><table><tr><th class="l">Position</th><th>Plan 1.1.</th><th>${k.hatIst ? 'Ist' : 'Vorschlag'}</th><th>Abw.</th></tr>${k.top.map(x => `<tr><td class="l">${esc(x.name)}${x.ein ? ' <small>(Einnahme)</small>' : ''}</td><td>${m(x.plan)}</td><td>${m(x.ist)}</td><td>${abw(x)}</td></tr>`).join('')}</table></div>` : '',
-    protokolle ? `<div class="kr-karte"><h2>Aus den Protokollen</h2>${protokolle}</div>` : ''].join('');
+    protokolle ? `<div class="kr-karte"><h2>Aus den Protokollen${mitTrend ? `, Trend zu ${P.vorjahr}` : ''}</h2>${protokolle}</div>` : ''].join('');
   const rechts = k.konten.length ? `<div class="kr-karte"><h2>Vermögen zum 31.12.${jahr}</h2><table><tr><th class="l">Konto</th><th class="kr-bsp"></th><th>${vSp}</th><th>Plan</th></tr>${k.konten.map(x => `<tr><td class="l">${esc(x.name)}</td><td class="kr-bsp">${krBalken(0, x.wert || 0, k.kontenMin, k.kontenMax, '#257de0')}</td><td>${eur(x.wert)}</td><td class="kr-neben">${eur(x.plan)}</td></tr>`).join('')}<tr class="sum"><td class="l">Summe</td><td></td><td>${eur(k.vermoegenWert)}</td><td class="kr-neben">${eur(k.vermoegenPlan)}</td></tr></table></div>` : '';
   return `<div class="kr"><div class="kr-kopf"><h1>Finanzplan ${jahr}</h1><span class="kr-stand">${k.zu ? 'abgeschlossen am ' + datum(k.abgeschlossenAm) : 'Zwischenstand vom ' + datum(heute())}</span></div>
     <div class="kr-kacheln">${haupt}${kachel('Einnahmen', k.ein, k.ein - k.plan.ein)}${kachel('Ausgaben', k.aus, k.aus - k.plan.aus)}</div>
@@ -820,7 +821,7 @@ function kurzreportDrucken() {
 // Report als eigenständige HTML-Datei mit den Druckformaten teilen
 function kurzreportTeilen() {
   const el = $('druck'), jahr = el.dataset.jahr;
-  const html = `<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Finanzplan Kurzreport ${jahr}</title><style>@page { size: A4; margin: 12mm; } body { font: 10pt -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; margin: 0; } @media screen { body { max-width: 210mm; margin: 0 auto; padding: 16px; } }</style></head><body>${el.innerHTML}</body></html>`;
+  const html = `<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Finanzplan Kurzreport ${jahr}</title><style>@page { size: A4; margin: 10mm 12mm; } body { font: 10pt -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; margin: 0; } @media screen { body { max-width: 210mm; margin: 0 auto; padding: 16px; } }</style></head><body>${el.innerHTML}</body></html>`;
   Datei.ausgeben(new Blob([html], { type: 'text/html' }), `Finanzplan_Kurzreport_${jahr}.html`).catch(e => { if (e && e.name !== 'AbortError') toast(e.message); });
 }
 async function report(jahr) {

@@ -1369,14 +1369,26 @@
     const vorjahrReal = (s.ein - s.aus) * (1 + inflation(d, jahr)), diff = r2(ueberschuss - vorjahrReal);
     return { vorjahr: v, mitIst, vorjahrReal: r2(vorjahrReal), diff, richtung: Math.abs(diff) < KURZREPORT_SCHWELLE ? 'gleich' : diff > 0 ? 'steigt' : 'faellt' };
   }
-  // Kurzreport: Gesundheit und Urlaub eines Jahres aus der Protokoll-Statistik; null ohne Einträge
-  function protokollKurz(d, jahr) {
-    const st = protokollStatistik(d, [jahr]), von = art => st.arten.find(a => a.art === art);
-    const daten = a => a.gesamt.anzahl || a.geplant.anzahl ? { kosten: r2(a.gesamt.summe - a.erstattung.summe), erstattung: a.erstattung.summe, summe: a.gesamt.summe, geplant: a.geplant.summe, anzahl: a.gruppen[0].zeilen.length, groesste: a.gruppen[0].zeilen.filter(x => x.summe > 0).slice(0, 2).map(x => ({ name: x.name, summe: x.summe })) } : null;
-    return { gesundheit: daten(von('gesundheit')), urlaub: daten(von('urlaub')) };
+  // Kurzreport: Auto, Gesundheit und Urlaub aus den Protokollen (je null ohne Einträge) mit Trend zum Vorjahr in Eurobeträgen
+  // des jeweiligen Jahres. Trend nur für vollständige Jahre, sonst stünde ein Teiljahr gegen ein ganzes
+  function protokollKurz(d, jahr, heute) {
+    const hj = +(heute || new Date().toISOString()).slice(0, 4), v = jahr - 1, st = protokollStatistik(d, [v, jahr], heute);
+    const voll = jahrGesperrt(d, jahr) || jahr < hj, von = art => st.arten.find(a => a.art === art);
+    const trend = (neu, alt, schwelle, kosten) => {
+      if (!voll || !istZahl(neu) || !istZahl(alt)) return null;
+      const diff = r2(neu - alt); return { diff, richtung: Math.abs(diff) < schwelle ? 'gleich' : diff > 0 ? 'steigt' : 'faellt', bewertung: kosten ? abweichungBewertung(diff, false) : null };
+    };
+    const vorher = a => eintraegeJahr(d, a.art, v).some(e => e.status !== 'geplant') ? a.gesamt.je[v] : null;
+    const daten = a => {
+      if (!eintraegeJahr(d, a.art, jahr).length) return null;
+      const zeilen = a.gruppen[0].zeilen.filter(x => x.je[jahr] > 0).map(x => ({ name: x.name, summe: x.je[jahr] })).sort((x, y) => y.summe - x.summe);
+      return { summe: a.gesamt.je[jahr], kosten: r2(a.gesamt.je[jahr] - a.erstattung.je[jahr]), erstattung: r2(-a.erstattung.je[jahr]), geplant: a.geplant.je[jahr], anzahl: zeilen.length, groesste: zeilen.slice(0, 2), trend: trend(a.gesamt.je[jahr], vorher(a), KURZREPORT_SCHWELLE, true) };
+    };
+    const auto = daten(von('auto')), ak = auto && autoKennzahlen(d, jahr, heute);
+    return { vorjahr: v, auto: auto && Object.assign(auto, { kennzahlen: ak, trendKm: trend(ak.km, autoKennzahlen(d, v, heute).km, 1, false) }), gesundheit: daten(von('gesundheit')), urlaub: daten(von('urlaub')) };
   }
   // Kurzreport: Summen je Gruppe, größte Abweichungen, Kennzahlen der Protokolle und Vermögen
-  function kurzreportDaten(d, jahr) {
+  function kurzreportDaten(d, jahr, heute) {
     const j = d.jahre[jahr] || {}, zu = j.status === 'abgeschlossen', hatIst = !!(j.ist && j.ist.werte);
     const vorschlag = hatIst ? null : abschlussVorschlag(d, jahr);
     const istVon = p => hatIst ? wertAus(d, p, jahr, 'ist') : (vorschlag.find(x => x.id === p.id) || {}).ist;
@@ -1384,14 +1396,13 @@
     const gruppen = {}; let ein = 0, aus = 0; const pos = [];
     d.gruppen.forEach(g => { let sm = 0; positionenVon(d, g.id).forEach(p => { const v = istVon(p), pl = wertAus(d, p, jahr, 'planStand'); if (istZahl(v)) sm += v; if (istZahl(v) || istZahl(pl)) pos.push({ name: p.name, gruppe: g.name, plan: pl || 0, ist: v || 0, ein: g.richtung === 'ein' }); }); gruppen[g.id] = sm; if (g.richtung === 'ein') ein += sm; else aus += sm; });
     const top = pos.map(x => Object.assign(x, { diff: x.ist - x.plan, bewertung: abweichungBewertung(x.ist - x.plan, x.ein) })).filter(x => Math.abs(x.diff) >= 1).sort((a, b) => Math.abs(b.diff) - Math.abs(a.diff)).slice(0, 5);
-    const auto = d.protokolle.auto.some(e => e.jahr === jahr) ? autoKennzahlen(d, jahr) : null;
     const konten = d.vermoegen.konten.length ? d.vermoegen.konten.map(k => ({ name: k.name, plan: kontoPlan(d, k, jahr), ist: kontoIst(d, k, jahr), prog: (vermoegenPrognose(d, jahr).konten.find(x => x.id === k.id) || {}).prognose })).filter(x => [x.plan, x.ist, x.prog].some(v => istZahl(v) && v !== 0)) : [];
     const vIst = konten.some(x => x.ist != null), vWert = x => vIst ? x.ist : (x.prog != null ? x.prog : x.plan);
     konten.forEach(x => { x.wert = vWert(x); });
     const vSum = f => konten.reduce((a, x) => a + (istZahl(f(x)) ? f(x) : 0), 0);
     const alt = alternativVorhanden(d) && !zu ? jahresSumme(d, jahr, 'plan', true) : null;
     const kontoWerte = konten.map(x => istZahl(x.wert) ? x.wert : 0);
-    return { jahr, zu, hatIst, abgeschlossenAm: j.abgeschlossenAm, plan, gruppen, ein, aus, ueberschuss: ein - aus, ueberschussPlan: plan.ein - plan.aus, ampel: ampel(d, (ein - aus) / 12, jahr), schwelle: ampelSchwelle(d, jahr), trend: ueberschussTrend(d, jahr, ein - aus), wasserfall: wasserfall(d, plan.gruppen, gruppen), top, protokolle: protokollKurz(d, jahr), auto, konten, kontenMin: Math.min(0, ...kontoWerte), kontenMax: Math.max(0, ...kontoWerte), vermoegenIst: vIst, vermoegenPlan: vSum(x => x.plan), vermoegenWert: vSum(vWert), alt, altPlan: alt ? jahresSumme(d, jahr, 'plan').uebrigMonat : null };
+    return { jahr, zu, hatIst, abgeschlossenAm: j.abgeschlossenAm, plan, gruppen, ein, aus, ueberschuss: ein - aus, ueberschussPlan: plan.ein - plan.aus, ampel: ampel(d, (ein - aus) / 12, jahr), schwelle: ampelSchwelle(d, jahr), trend: ueberschussTrend(d, jahr, ein - aus), wasserfall: wasserfall(d, plan.gruppen, gruppen), top, protokolle: protokollKurz(d, jahr, heute), konten, kontenMin: Math.min(0, ...kontoWerte), kontenMax: Math.max(0, ...kontoWerte), vermoegenIst: vIst, vermoegenPlan: vSum(x => x.plan), vermoegenWert: vSum(vWert), alt, altPlan: alt ? jahresSumme(d, jahr, 'plan').uebrigMonat : null };
   }
   // Mindestabweichung, ab der der Kurzreport eine Differenz zeigt (Jahreswert)
   const KURZREPORT_SCHWELLE = 6;
