@@ -950,6 +950,11 @@
     const alt = { vermoegen: JSON.parse(JSON.stringify(d.vermoegen)) };
     if (neu.vermoegen && neu.vermoegen.konten.length) {
       d.vermoegen.konten = neu.vermoegen.konten;
+      // Nur in der App gesetzt: Anzeige im Kurzreport vom bisherigen Konto übernehmen (über die ID, sonst den Namen)
+      d.vermoegen.konten.forEach(k => {
+        const a = alt.vermoegen.konten.find(x => x.id === k.id) || alt.vermoegen.konten.find(x => klein(x.name) === klein(k.name));
+        if (a && a.kurzreport) k.kurzreport = a.kurzreport;
+      });
       ['rendite', 'zinssatz', 'ueberschussKonto', 'ereignisse', 'rechnung'].forEach(f => { d.vermoegen[f] = neu.vermoegen[f]; });
       ['vonKonto', 'erstattungKonto'].forEach(f => { d.vermoegen.rentenpunkte[f] = neu.vermoegen.rentenpunkte[f]; });
       const ist = alt.vermoegen.rentenpunkte.kaeufe.filter(x => x.ist), istJahre = new Set(ist.map(x => x.jahr));
@@ -1350,15 +1355,19 @@
     if (!istZahl(diff) || Math.abs(diff) < KURZREPORT_SCHWELLE) return null;
     return (diff > 0) === !!ein ? 'gut' : 'schlecht';
   }
+  // Kurzreport: Abweichung mit Richtung ('gleich' unter der Schwelle) und Bewertung
+  function abweichung(diff, ein) {
+    return { diff: r2(diff), richtung: Math.abs(diff) < KURZREPORT_SCHWELLE ? 'gleich' : diff > 0 ? 'steigt' : 'faellt', bewertung: abweichungBewertung(diff, ein) };
+  }
   // Kurzreport: Stufen von den Einnahmen über die Ausgabengruppen zum Überschuss (Jahreswerte).
-  // von/bis: Anfang und Ende der Stufe, min/max: gemeinsame Skala mit Nulllinie
+  // erstattung: Ausgabengruppe mit negativer Summe, sie erhöht den Überschuss. von/bis: Anfang und Ende der Stufe, min/max: gemeinsame Skala mit Nulllinie
   function wasserfall(d, plan, ist) {
     const stufen = []; let stand = 0, standPlan = 0;
     ['ein', 'aus'].forEach(art => d.gruppen.filter(g => (g.richtung === 'ein') === (art === 'ein')).forEach(g => {
       const wert = ist[g.id] || 0, pw = plan[g.id] || 0, vz = art === 'ein' ? 1 : -1, von = stand; stand += vz * wert; standPlan += vz * pw;
-      stufen.push({ name: g.name, art, plan: pw, ist: wert, von, bis: stand, diff: wert - pw, bewertung: abweichungBewertung(wert - pw, art === 'ein') });
+      stufen.push(Object.assign({ name: g.name, art, erstattung: art === 'aus' && wert < 0, plan: pw, ist: wert, von, bis: stand }, abweichung(wert - pw, art === 'ein')));
     }));
-    stufen.push({ name: 'Überschuss', art: 'ueberschuss', plan: standPlan, ist: stand, von: 0, bis: stand, diff: stand - standPlan, bewertung: abweichungBewertung(stand - standPlan, true) });
+    stufen.push(Object.assign({ name: 'Überschuss', art: 'ueberschuss', erstattung: false, plan: standPlan, ist: stand, von: 0, bis: stand }, abweichung(stand - standPlan, true)));
     const alle = stufen.flatMap(x => [x.von, x.bis]);
     return { stufen, min: Math.min(0, ...alle), max: Math.max(0, ...alle) };
   }
@@ -1409,15 +1418,18 @@
     const plan = jahresSumme(d, jahr, j.planStand ? 'planStand' : 'plan');
     const gruppen = {}; let ein = 0, aus = 0; const pos = [];
     d.gruppen.forEach(g => { let sm = 0; positionenVon(d, g.id).forEach(p => { const v = istVon(p), pl = wertAus(d, p, jahr, 'planStand'); if (istZahl(v)) sm += v; if (istZahl(v) || istZahl(pl)) pos.push({ name: p.name, gruppe: g.name, plan: pl || 0, ist: v || 0, ein: g.richtung === 'ein' }); }); gruppen[g.id] = sm; if (g.richtung === 'ein') ein += sm; else aus += sm; });
-    const top = pos.map(x => Object.assign(x, { diff: x.ist - x.plan, bewertung: abweichungBewertung(x.ist - x.plan, x.ein) })).filter(x => Math.abs(x.diff) >= 1).sort((a, b) => Math.abs(b.diff) - Math.abs(a.diff)).slice(0, 7);
+    const top = pos.map(x => Object.assign(x, abweichung(x.ist - x.plan, x.ein))).filter(x => Math.abs(x.diff) >= 1).sort((a, b) => Math.abs(b.diff) - Math.abs(a.diff)).slice(0, 7);
     const konten = d.vermoegen.konten.length ? d.vermoegen.konten.map(k => ({ name: k.name, zeigen: k.kurzreport, plan: kontoPlan(d, k, jahr), ist: kontoIst(d, k, jahr), prog: (vermoegenPrognose(d, jahr).konten.find(x => x.id === k.id) || {}).prognose })).filter(x => [x.plan, x.ist, x.prog].some(v => istZahl(v) && v !== 0)) : [];
     const vIst = konten.some(x => x.ist != null), vWert = x => vIst ? x.ist : (x.prog != null ? x.prog : x.plan);
     konten.forEach(x => { x.wert = vWert(x); });
     const auswahl = kurzreportKonten(konten), sichtbar = konten.filter(x => x.zeigen !== 'aus');   // ausgeblendete Konten zählen nicht in die Summe
     const vSum = f => sichtbar.reduce((a, x) => a + (istZahl(f(x)) ? f(x) : 0), 0);
     const alt = alternativVorhanden(d) && !zu ? jahresSumme(d, jahr, 'plan', true) : null;
+    // Abweichung zum Plan je Kachel; null ohne Planwerte
+    const kachel = (wert, planwert, mehrIstGut) => ({ wert, abweichung: plan.vollstaendig ? abweichung(wert - planwert, mehrIstGut) : null });
+    const kacheln = { ein: kachel(ein, plan.ein, true), aus: kachel(aus, plan.aus, false), ueberschuss: kachel(ein - aus, plan.ein - plan.aus, true) }, farbe = ampel(d, (ein - aus) / 12, jahr);
     const kontoWerte = auswahl.map(x => istZahl(x.wert) ? x.wert : 0);
-    return { jahr, zu, hatIst, abgeschlossenAm: j.abgeschlossenAm, plan, gruppen, ein, aus, ueberschuss: ein - aus, ueberschussPlan: plan.ein - plan.aus, ampel: ampel(d, (ein - aus) / 12, jahr), schwelle: ampelSchwelle(d, jahr), trend: ueberschussTrend(d, jahr, ein - aus), wasserfall: wasserfall(d, plan.gruppen, gruppen), top, protokolle: protokollKurz(d, jahr, heute), konten: auswahl, kontenAus: konten.length - sichtbar.length, kontenMin: Math.min(0, ...kontoWerte), kontenMax: Math.max(0, ...kontoWerte), vermoegenIst: vIst, vermoegenPlan: vSum(x => x.plan), vermoegenWert: vSum(vWert), alt, altPlan: alt ? jahresSumme(d, jahr, 'plan').uebrigMonat : null };
+    return { jahr, zu, hatIst, abgeschlossenAm: j.abgeschlossenAm, plan, gruppen, ein, aus, ueberschuss: ein - aus, ueberschussPlan: plan.ein - plan.aus, kacheln, ampel: farbe, grenzwert: { betrag: farbe === 'rot' ? 0 : ampelSchwelle(d, jahr), unterschritten: farbe !== 'gruen' }, trend: ueberschussTrend(d, jahr, ein - aus), wasserfall: wasserfall(d, plan.gruppen, gruppen), top, protokolle: protokollKurz(d, jahr, heute), konten: auswahl, kontenAus: konten.length - sichtbar.length, kontenMin: Math.min(0, ...kontoWerte), kontenMax: Math.max(0, ...kontoWerte), vermoegenIst: vIst, vermoegenPlan: vSum(x => x.plan), vermoegenWert: vSum(vWert), alt, altPlan: alt ? jahresSumme(d, jahr, 'plan').uebrigMonat : null };
   }
   // Mindestabweichung, ab der der Kurzreport eine Differenz zeigt (Jahreswert)
   const KURZREPORT_SCHWELLE = 6;

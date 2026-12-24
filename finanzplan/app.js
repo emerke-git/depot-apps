@@ -768,7 +768,7 @@ const KR_CSS = `
 }`;
 const KR_FARBE = { ein: '#00b894', aus: '#84b9f3', ueberschuss: '#0f4a96' };
 // Farbe einer Stufe: Erstattungsgruppen (negative Ausgaben) erhöhen den Überschuss und sehen aus wie Einnahmen
-const krFarbe = s => KR_FARBE[s.art === 'aus' && s.ist < 0 ? 'ein' : s.art];
+const krFarbe = s => KR_FARBE[s.erstattung ? 'ein' : s.art];
 // Waagerechter Balken von a bis b auf der Skala min bis max, mit Nulllinie bei negativen Werten
 function krBalken(a, b, min, max, farbe) {
   const x = v => max > min ? (v - min) / (max - min) * 200 : 0, l = Math.min(x(a), x(b));
@@ -785,15 +785,15 @@ function krSaeulen(w, m, abw) {
 // Namen dürfen nach / und + umbrechen
 const krName = s => esc(s).replace(/([/+])/g, '$1<wbr>');
 function kurzreportHtml(jahr) {
-  const k = Kern.kurzreportDaten(d, jahr), w = k.wasserfall, istName = k.hatIst ? 'Ist' : 'Vorschlag', vSp = k.vermoegenIst ? 'Ist' : 'Prognose';
+  const k = Kern.kurzreportDaten(d, jahr, heute()), w = k.wasserfall, istName = k.hatIst ? 'Ist' : 'Vorschlag', vSp = k.vermoegenIst ? 'Ist' : 'Prognose';
   const m = v => eur(Kern.anzeigeWert(v, 'monat')), klasse = b => b ? ' class="kr-' + b + '"' : '';
-  const diff = v => Math.abs(v) >= Kern.KURZREPORT_SCHWELLE ? (v > 0 ? '+' : '') + m(v) : '–', abw = x => `<b${klasse(x.bewertung)}>${diff(x.diff)}</b>`;
-  const vergleich = v => !k.plan.vollstaendig ? '' : `<span>${Math.abs(v) >= Kern.KURZREPORT_SCHWELLE ? `${m(Math.abs(v))} ${v > 0 ? 'mehr' : 'weniger'} als geplant` : 'wie geplant'}</span>`;
-  const inhalt = (name, wert, v) => `<span>${name} pro Monat</span><b>${m(wert)}</b>${vergleich(v)}`, kachel = (...a) => `<div>${inhalt(...a)}</div>`;
+  const diff = x => x.richtung === 'gleich' ? '–' : (x.richtung === 'steigt' ? '+' : '') + m(x.diff), abw = x => `<b${klasse(x.bewertung)}>${diff(x)}</b>`;
+  const vergleich = x => !x ? '' : `<span>${{ steigt: `${m(Math.abs(x.diff))} mehr als geplant`, faellt: `${m(Math.abs(x.diff))} weniger als geplant`, gleich: 'wie geplant' }[x.richtung]}</span>`;
+  const inhalt = (name, x) => `<span>${name} pro Monat</span><b>${m(x.wert)}</b>${vergleich(x.abweichung)}`, kachel = (...a) => `<div>${inhalt(...a)}</div>`;
   // Überschuss-Kachel: Farbe nach der Ampel, dazu Trend zum Vorjahr in heutiger Kaufkraft und Grenzwert
-  const t = k.trend, grenze = k.ampel === 'rot' ? `unter Grenzwert ${eur(0)}` : `${k.ampel === 'gelb' ? 'unter' : 'über'} Grenzwert ${eur(k.schwelle)}`;
-  const trend = t ? `<b>${{ steigt: '▲ ' + diff(t.diff), faellt: '▼ ' + diff(t.diff), gleich: '▶ gleich' }[t.richtung]}</b><span>zu ${t.vorjahr}${t.mitIst ? '' : ' (Plan)'}, inflationsbereinigt</span>` : '';
-  const haupt = `<div class="kr-haupt kr-${k.ampel}"><div>${inhalt('Überschuss', k.ueberschuss, k.ueberschuss - k.ueberschussPlan)}</div><div class="kr-trend">${trend}<span>${grenze}</span></div></div>`;
+  const t = k.trend, grenze = `${k.grenzwert.unterschritten ? 'unter' : 'über'} Grenzwert ${eur(k.grenzwert.betrag)}`;
+  const trend = t ? `<b>${{ steigt: '▲ ' + diff(t), faellt: '▼ ' + diff(t), gleich: '▶ gleich' }[t.richtung]}</b><span>zu ${t.vorjahr}${t.mitIst ? '' : ' (Plan)'}, inflationsbereinigt</span>` : '';
+  const haupt = `<div class="kr-haupt kr-${k.ampel}"><div>${inhalt('Überschuss', k.kacheln.ueberschuss)}</div><div class="kr-trend">${trend}<span>${grenze}</span></div></div>`;
   // Protokolle: je Art eine Karte mit zwei Kennzahlen (mit Trend zum Vorjahr) und den übrigen Werten als Zeilen darunter
   const P = k.protokolle, A = P.auto, ak = A && A.kennzahlen, G = P.gesundheit, U = P.urlaub;
   const pfeil = (x, f) => x ? `<span${klasse(x.bewertung)}>${x.richtung === 'gleich' ? '▶ gleich' : `${x.richtung === 'steigt' ? '▲ +' : '▼ '}${f(x.diff)}`}</span>` : '';
@@ -807,7 +807,7 @@ function kurzreportHtml(jahr) {
   const links = k.top.length ? `<div class="kr-karte"><h2>Größte Abweichungen, pro Monat</h2><table><tr><th class="l">Position</th><th>Plan 1.1.</th><th>${istName}</th><th>Abw.</th></tr>${k.top.map(x => `<tr><td class="l">${krName(x.name)}${x.ein ? ' <small>(Einnahme)</small>' : ''}</td><td>${m(x.plan)}</td><td>${m(x.ist)}</td><td>${abw(x)}</td></tr>`).join('')}</table></div>` : '';
   const rechts = k.konten.length ? `<div class="kr-karte"><h2>Vermögen zum 31.12.${jahr}</h2><table><tr><th class="l">Konto</th><th class="kr-bsp"></th><th>${vSp}</th><th>Plan</th></tr>${k.konten.map(x => `<tr><td class="l">${krName(x.name)}</td><td class="kr-bsp">${krBalken(0, x.wert || 0, k.kontenMin, k.kontenMax, '#257de0')}</td><td>${eur(x.wert)}</td><td class="kr-neben">${eur(x.plan)}</td></tr>`).join('')}<tr class="sum"><td class="l">Summe${k.kontenAus ? ' <small>(ohne ausgeblendete)</small>' : ''}</td><td></td><td>${eur(k.vermoegenWert)}</td><td class="kr-neben">${eur(k.vermoegenPlan)}</td></tr></table></div>` : '';
   return `<div class="kr"><div class="kr-kopf"><h1>Finanzplan ${jahr}</h1><span class="kr-stand">${k.zu ? 'abgeschlossen am ' + datum(k.abgeschlossenAm) : 'Zwischenstand vom ' + datum(heute())}</span></div>
-    <div class="kr-kacheln">${haupt}${kachel('Einnahmen', k.ein, k.ein - k.plan.ein)}${kachel('Ausgaben', k.aus, k.aus - k.plan.aus)}</div>
+    <div class="kr-kacheln">${haupt}${kachel('Einnahmen', k.kacheln.ein)}${kachel('Ausgaben', k.kacheln.aus)}</div>
     <div class="kr-karte"><div class="kr-titel"><h2>Von den Einnahmen zum Überschuss, ${istName} pro Monat</h2><span>Zum Plan: <span class="kr-gut">Grün</span> günstiger, <span class="kr-schlecht">Rot</span> ungünstiger</span></div>${krSaeulen(w, m, abw)}
     <table class="kr-schmal"><tr><th class="l">Gruppe</th><th>Plan 1.1.</th><th>${istName}</th><th>Abw.</th></tr>${w.stufen.map(s => `<tr class="kr-zeile"><td class="l">${s.art === 'ueberschuss' ? `<b>${s.name}</b>` : krName(s.name)}</td><td>${m(s.plan)}</td><td>${m(s.ist)}</td><td>${abw(s)}</td></tr><tr><td class="kr-stufe" colspan="4">${krBalken(s.von, s.bis, w.min, w.max, krFarbe(s))}</td></tr>`).join('')}</table></div>
     ${protokolle ? `<div class="kr-prot">${protokolle}</div>` : ''}
