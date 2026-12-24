@@ -1423,8 +1423,10 @@
   // Kurzreport: Summen je Gruppe, größte Abweichungen, Kennzahlen der Protokolle und Vermögen
   function kurzreportDaten(d, jahr, heute) {
     const j = d.jahre[jahr] || {}, zu = j.status === 'abgeschlossen', hatIst = !!(j.ist && j.ist.werte);
-    const vorschlag = hatIst ? null : abschlussVorschlag(d, jahr);
-    const istVon = p => hatIst ? wertAus(d, p, jahr, 'ist') : (vorschlag.find(x => x.id === p.id) || {}).ist;
+    // Quelle der Werte: abgeschlossen das Ist, im laufenden Jahr die Hochrechnung wie im Monatscheck, sonst der Abschluss-Vorschlag
+    const tag = heute || new Date().toISOString().slice(0, 10), quelle = hatIst ? 'ist' : jahr === +tag.slice(0, 4) ? 'prognose' : 'vorschlag';
+    const werte = new Map(quelle === 'ist' ? [] : quelle === 'prognose' ? prognose(d, jahr, tag).map(x => [x.id, x.wert]) : abschlussVorschlag(d, jahr).map(x => [x.id, x.ist]));
+    const istVon = p => hatIst ? wertAus(d, p, jahr, 'ist') : werte.get(p.id);
     const plan = jahresSumme(d, jahr, j.planStand ? 'planStand' : 'plan');
     const gruppen = {}; let ein = 0, aus = 0; const pos = [];
     d.gruppen.forEach(g => { let sm = 0; positionenVon(d, g.id).forEach(p => { const v = istVon(p), pl = wertAus(d, p, jahr, 'planStand'); if (istZahl(v)) sm += v; if (istZahl(v) || istZahl(pl)) pos.push({ name: p.name, gruppe: g.name, plan: pl || 0, ist: v || 0, ein: g.richtung === 'ein' }); }); gruppen[g.id] = sm; if (g.richtung === 'ein') ein += sm; else aus += sm; });
@@ -1440,7 +1442,7 @@
     const kachel = (wert, planwert, mehrIstGut) => ({ wert, abweichung: plan.vollstaendig ? abweichung(wert - planwert, mehrIstGut) : null });
     const kacheln = { ein: kachel(ein, plan.ein, true), aus: kachel(aus, plan.aus, false), ueberschuss: kachel(ein - aus, plan.ein - plan.aus, true) }, farbe = ampel(d, (ein - aus) / 12, jahr);
     const kontoWerte = auswahl.map(x => istZahl(x.wert) ? x.wert : 0);
-    return { jahr, zu, hatIst, abgeschlossenAm: j.abgeschlossenAm, plan, gruppen, ein, aus, ueberschuss: ein - aus, ueberschussPlan: plan.ein - plan.aus, kacheln, ampel: farbe, grenzwert: { betrag: farbe === 'rot' ? 0 : ampelSchwelle(d, jahr), unterschritten: farbe !== 'gruen' }, trend: ueberschussTrend(d, jahr, ein - aus), wasserfall: wasserfall(d, plan.gruppen, gruppen), top, protokolle: protokollKurz(d, jahr, heute), konten: auswahl, kontenAus: konten.length - sichtbar.length, kontenMin: Math.min(0, ...kontoWerte), kontenMax: Math.max(0, ...kontoWerte), vermoegenIst: vIst, vermoegenPlan: vSum(x => x.plan), vermoegenWert: vSum(vWert), vermoegenSchwelle: KURZREPORT_VERMOEGEN, vermoegenAbweichung: kontoAbweichung(vSum(vWert), vSum(x => x.plan)), alt, altPlan: alt ? jahresSumme(d, jahr, 'plan').uebrigMonat : null };
+    return { jahr, zu, hatIst, quelle, abgeschlossenAm: j.abgeschlossenAm, plan, gruppen, ein, aus, ueberschuss: ein - aus, ueberschussPlan: plan.ein - plan.aus, kacheln, ampel: farbe, grenzwert: { betrag: farbe === 'rot' ? 0 : ampelSchwelle(d, jahr), unterschritten: farbe !== 'gruen' }, trend: ueberschussTrend(d, jahr, ein - aus), wasserfall: wasserfall(d, plan.gruppen, gruppen), top, protokolle: protokollKurz(d, jahr, heute), konten: auswahl, kontenAus: konten.length - sichtbar.length, kontenMin: Math.min(0, ...kontoWerte), kontenMax: Math.max(0, ...kontoWerte), vermoegenIst: vIst, vermoegenPlan: vSum(x => x.plan), vermoegenWert: vSum(vWert), vermoegenSchwelle: KURZREPORT_VERMOEGEN, vermoegenAbweichung: kontoAbweichung(vSum(vWert), vSum(x => x.plan)), alt, altPlan: alt ? jahresSumme(d, jahr, 'plan').uebrigMonat : null };
   }
   // Mindestabweichung, ab der der Kurzreport eine Differenz zeigt (Jahreswert)
   const KURZREPORT_SCHWELLE = 6;
