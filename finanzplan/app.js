@@ -655,16 +655,15 @@ function renderProtokolle() {
     </table></div></div>`;
 }
 
-// Export mit Statistik: ein oder mehrere Jahre wählen, dann speichern oder teilen
+// Export mit Statistik ab einem Jahr, dann speichern oder teilen
 function protExportDialog() {
-  const jahre = Kern.protokollJahre(d).reverse();
-  dialog(`<h2>Protokolle exportieren</h2><p class="muted">Excel-Datei mit Statistik und allen Einträgen aus Auto, Gesundheit und Urlaub. Wähle ein Jahr oder mehrere.</p>
-    <div style="margin:0 0 14px">${jahre.map(y => `<label style="display:flex;gap:10px;align-items:center;padding:8px 0;font-size:16px"><input type="checkbox" style="width:20px;height:20px;flex:none" data-prot-jahr="${y}"${y === ui.protJahr ? ' checked' : ''}>${y}</label>`).join('')}</div>
-    <div class="btns"><button class="b" data-aktion="prot-export-los">Excel erstellen</button>${jahre.length > 1 ? '<button class="b sec" data-aktion="prot-export-alle">Alle Jahre wählen</button>' : ''}</div>`);
+  const jahre = Kern.protokollJahre(d).reverse();   // neuestes Jahr zuerst und vorausgewählt
+  dialog(`<h2>Protokolle exportieren</h2><p class="muted">Excel-Datei mit Statistik und allen Einträgen aus Auto, Gesundheit und Urlaub, vom gewählten Jahr bis zum neuesten.</p>
+    <label class="f"><span>Ab Jahr</span><select id="prot-ab">${jahre.map(y => `<option>${y}</option>`).join('')}</select></label>
+    <div class="btns"><button class="b" data-aktion="prot-export-los">Excel erstellen</button></div>`);
 }
 async function protExport() {
-  const jahre = [...document.querySelectorAll('[data-prot-jahr]:checked')].map(i => +i.dataset.protJahr).sort((a, b) => a - b);
-  if (!jahre.length) return toast('Bitte mindestens ein Jahr wählen.');
+  const jahre = Kern.protokollJahre(d, +$('prot-ab').value);
   try {
     const buf = await Report.protokolle(ExcelJS, d, jahre, heute()).xlsx.writeBuffer();
     reportBlob = { blob: new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), name: `Protokolle_${Report.jahreText(jahre).replace('–', '-').replace(/, /g, '_')}.xlsx` };
@@ -1029,7 +1028,7 @@ document.addEventListener('click', ev => {
     'erf-bearbeiten': () => { const art = t.dataset.art || ui.erfArt, e = d.protokolle[art].find(x => x.id === t.dataset.id); if (!e) return; if (Kern.jahrGesperrt(d, e.jahr)) return toast('Das Jahr ' + e.jahr + ' ist abgeschlossen und kann nicht mehr geändert werden.'); if (t.dataset.art) { ui.erfArt = art; ui.view = 'erfassen'; } erf = Object.assign(ERF_LEER(), { id: e.id, datum: e.datum || heute(), kat: ui.erfArt === 'auto' ? e.art : e.kostenart, unterart: e.unterart || null, reise: e.reise || '', status: e.status || 'bezahlt', betrag: String(Math.abs(e.betrag)).replace('.', ','), liter: e.liter ? String(e.liter).replace('.', ',') : '', notiz: e.notiz || '', ausgabe: e.ausgabe || '', erstattung: e.betrag < 0 }); render(); window.scrollTo(0, 0); },
     'erf-loeschen': () => { if (confirm('Eintrag löschen?')) { try { Kern.eintragLoeschen(d, ui.erfArt, erf.id); erf = ERF_LEER(); geaendert(); toast('Gelöscht'); } catch (err) { toast(err.message); } } },
     'prog-speichern': () => { try { const y = ui.progJahr, a = aktJahr(); const st = Kern.prognoseStandSpeichern(d, y, y === a ? heute() : y < a ? y + '-12-31' : y + '-01-01'); geaendert(); toast('Stand gespeichert: ' + nf0.format(Math.round(st.uebrigMonat)) + ' € pro Monat' + (st.vermoegen ? ', Vermögen ' + nf0.format(Math.round(st.vermoegen.summe)) + ' €' : '')); } catch (e) { toast(e.message); } },
-    'prot-export': protExportDialog, 'prot-export-los': protExport, 'prot-export-alle': () => document.querySelectorAll('[data-prot-jahr]').forEach(i => { i.checked = true; }),
+    'prot-export': protExportDialog, 'prot-export-los': protExport,
     'pflege-export': pflegeExport, 'pflege-import': pflegeImport,
     'pflege-uebernehmen': () => { d = Kern.normalisieren(bereit); bereit = null; dialogZu(); geaendert(); toast('Änderungen übernommen'); },
     'editor': () => editorStart(t.dataset.id), 'ed-fortschreiben': editorFortschreiben,

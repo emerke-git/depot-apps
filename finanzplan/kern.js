@@ -402,8 +402,9 @@
   }
 
   // ---------- Protokoll-Export: Statistik über ein oder mehrere Jahre ----------
-  function protokollJahre(d) {
-    return [...new Set(PROTOKOLLE.flatMap(a => (d.protokolle[a] || []).map(e => e.jahr != null ? e.jahr : e.datum ? +e.datum.slice(0, 4) : null)))].filter(istZahl).sort((a, b) => a - b);
+  // Jahre mit Einträgen, aufsteigend; mit „ab“ nur ab diesem Jahr
+  function protokollJahre(d, ab) {
+    return [...new Set(PROTOKOLLE.flatMap(a => (d.protokolle[a] || []).map(e => e.jahr != null ? e.jahr : e.datum ? +e.datum.slice(0, 4) : null)))].filter(y => istZahl(y) && (ab == null || y >= ab)).sort((a, b) => a - b);
   }
   // Summen je Jahr und gesamt, nach Kategorie bzw. Reise und nach Monat. Geplante Einträge zählen wie im Ist nicht mit
   // und stehen getrennt in „geplant“. Anteil: an den Ausgaben ohne Erstattungen (negative Zeilen haben keinen Anteil).
