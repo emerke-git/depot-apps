@@ -120,7 +120,15 @@ function dialog(html) {
   $('dialog-inhalt').innerHTML = `<div class="dlg-kopf"><h2>${titel}</h2><button type="button" class="dlg-x" data-aktion="dialog-zu" aria-label="Schließen ohne Speichern" title="Schließen ohne Speichern">✕</button></div>` + rest;
   $('dialog').classList.add('on'); $('dialog-inhalt').scrollTop = pos;
 }
-function dialogZu() { popupZu(); $('dialog').classList.remove('on'); $('dialog-inhalt').innerHTML = ''; editorId = null; if (editorSicherung) editorVerwerfen(); }
+// Schließen eines Editors mit ungespeicherten Änderungen: erst fragen (Speichern / Verwerfen / Weiter bearbeiten)
+function dialogZu(sofort) {
+  if (!sofort && editorSicherung && d && editorSicherung.daten !== JSON.stringify(d)) {
+    return popup(`<h2>Änderungen speichern?</h2><p>Du hast in diesem Fenster etwas geändert, aber noch nicht gespeichert.</p>
+      <div class="btns"><button class="b" data-aktion="zu-speichern">Speichern</button><button class="b sec gefahr" data-aktion="zu-verwerfen">Verwerfen</button><button class="b sec" data-aktion="popup-zu">Weiter bearbeiten</button></div>`);
+  }
+  dialogSchliessen();
+}
+function dialogSchliessen() { popupZu(); $('dialog').classList.remove('on'); $('dialog-inhalt').innerHTML = ''; editorId = null; if (editorSicherung) editorVerwerfen(); }
 
 // ---------- Bausteine ----------
 function jahrStatus(y) {
@@ -1054,6 +1062,8 @@ document.addEventListener('click', ev => {
     'regel-info': () => regelInfo(t.dataset.id, t.dataset.jahr ? +t.dataset.jahr : null),
     'ed-regel-info': () => regelInfo(editorId, +t.dataset.jahr, true),
     'popup-zu': popupZu,
+    'zu-speichern': () => { popupZu(); editorSpeichern(); },
+    'zu-verwerfen': () => { popupZu(); dialogZu(true); },
     'popup-regel-laden': () => { popupZu(); const b = $('dialog-inhalt').querySelector(`[data-aktion="ed-regel-laden"][data-ab="${t.dataset.ab}"]`); if (b) b.click(); },
     'regel-bearbeiten': () => { const id = t.dataset.id, ab = t.dataset.ab; editorStart(id); if (ab) { const b = $('dialog-inhalt').querySelector(`[data-aktion="ed-regel-laden"][data-ab="${ab}"]`); if (b) b.click(); } }, 'regeln-inflation': regelnInflation,
     'regeln-inflation-ok': () => { const erg = Kern.inflationsRegelnNeu(d); dialogZu(); if (erg.length) { geaendert(); toast(`${erg.length} Positionen neu berechnet`); } else toast('Keine Änderung'); },
