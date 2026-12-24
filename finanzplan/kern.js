@@ -1361,7 +1361,21 @@
     const alle = stufen.flatMap(x => [x.von, x.bis]);
     return { stufen, min: Math.min(0, ...alle), max: Math.max(0, ...alle) };
   }
-  // Kurzreport: Summen je Gruppe, größte Abweichungen, Auto-Kennzahlen und Vermögen
+  // Kurzreport: Überschuss (Jahreswert) gegen das Vorjahr, dieses mit der Inflation auf die Kaufkraft des Berichtsjahres umgerechnet.
+  // Vorjahr: Ist, sonst Plan. richtung: 'steigt', 'faellt' oder 'gleich' (unter der Schwelle); null ohne Vorjahreswerte
+  function ueberschussTrend(d, jahr, ueberschuss) {
+    const v = jahr - 1; if (!jahresListe(d).includes(v)) return null;
+    const mitIst = !!(d.jahre[v] && d.jahre[v].ist), s = jahresSumme(d, v, mitIst ? 'ist' : 'plan'); if (!s.vollstaendig) return null;
+    const vorjahrReal = (s.ein - s.aus) * (1 + inflation(d, jahr)), diff = r2(ueberschuss - vorjahrReal);
+    return { vorjahr: v, mitIst, vorjahrReal: r2(vorjahrReal), diff, richtung: Math.abs(diff) < KURZREPORT_SCHWELLE ? 'gleich' : diff > 0 ? 'steigt' : 'faellt' };
+  }
+  // Kurzreport: Gesundheit und Urlaub eines Jahres aus der Protokoll-Statistik; null ohne Einträge
+  function protokollKurz(d, jahr) {
+    const st = protokollStatistik(d, [jahr]), von = art => st.arten.find(a => a.art === art);
+    const daten = a => a.gesamt.anzahl || a.geplant.anzahl ? { kosten: r2(a.gesamt.summe - a.erstattung.summe), erstattung: a.erstattung.summe, summe: a.gesamt.summe, geplant: a.geplant.summe, anzahl: a.gruppen[0].zeilen.length, groesste: a.gruppen[0].zeilen.filter(x => x.summe > 0).slice(0, 2).map(x => ({ name: x.name, summe: x.summe })) } : null;
+    return { gesundheit: daten(von('gesundheit')), urlaub: daten(von('urlaub')) };
+  }
+  // Kurzreport: Summen je Gruppe, größte Abweichungen, Kennzahlen der Protokolle und Vermögen
   function kurzreportDaten(d, jahr) {
     const j = d.jahre[jahr] || {}, zu = j.status === 'abgeschlossen', hatIst = !!(j.ist && j.ist.werte);
     const vorschlag = hatIst ? null : abschlussVorschlag(d, jahr);
@@ -1377,7 +1391,7 @@
     const vSum = f => konten.reduce((a, x) => a + (istZahl(f(x)) ? f(x) : 0), 0);
     const alt = alternativVorhanden(d) && !zu ? jahresSumme(d, jahr, 'plan', true) : null;
     const kontoWerte = konten.map(x => istZahl(x.wert) ? x.wert : 0);
-    return { jahr, zu, hatIst, abgeschlossenAm: j.abgeschlossenAm, plan, gruppen, ein, aus, ueberschuss: ein - aus, ueberschussPlan: plan.ein - plan.aus, wasserfall: wasserfall(d, plan.gruppen, gruppen), top, auto, konten, kontenMin: Math.min(0, ...kontoWerte), kontenMax: Math.max(0, ...kontoWerte), vermoegenIst: vIst, vermoegenPlan: vSum(x => x.plan), vermoegenWert: vSum(vWert), alt, altPlan: alt ? jahresSumme(d, jahr, 'plan').uebrigMonat : null };
+    return { jahr, zu, hatIst, abgeschlossenAm: j.abgeschlossenAm, plan, gruppen, ein, aus, ueberschuss: ein - aus, ueberschussPlan: plan.ein - plan.aus, ampel: ampel(d, (ein - aus) / 12, jahr), schwelle: ampelSchwelle(d, jahr), trend: ueberschussTrend(d, jahr, ein - aus), wasserfall: wasserfall(d, plan.gruppen, gruppen), top, protokolle: protokollKurz(d, jahr), auto, konten, kontenMin: Math.min(0, ...kontoWerte), kontenMax: Math.max(0, ...kontoWerte), vermoegenIst: vIst, vermoegenPlan: vSum(x => x.plan), vermoegenWert: vSum(vWert), alt, altPlan: alt ? jahresSumme(d, jahr, 'plan').uebrigMonat : null };
   }
   // Mindestabweichung, ab der der Kurzreport eine Differenz zeigt (Jahreswert)
   const KURZREPORT_SCHWELLE = 6;
@@ -1423,6 +1437,6 @@
     vermoegenSetzen, einstellungSetzen, inflationSetzen, inflationJahrNeu, gruppeUmbenennen, zuordnungSetzen, eintragPositionSetzen, kmSetzen,
     eintragErfassen, prognoseWertSetzen, vermoegenPrognoseEingeben,
     abschlussJahre, standardAbschlussJahr, planungsJahre, standardPlanungsJahr, entwurfSetzen, entwurfVermoegenSetzen, entwurfVerwerfen, abschlussAnsicht, abschlussVorbereiten, abschlussAusfuehren, jahrWiederOeffnen, vermoegenAbschlussStand,
-    uebersicht, abweichungAuffaellig, alternativWirkung, kurzreportDaten, abweichungBewertung, KURZREPORT_SCHWELLE, positionLoeschenPruefen, positionAusblendenFrage, kontoLoeschenPruefen, anzeigeWert, protokollSumme, ueberschussJahr
+    uebersicht, abweichungAuffaellig, alternativWirkung, kurzreportDaten, abweichungBewertung, ueberschussTrend, KURZREPORT_SCHWELLE, positionLoeschenPruefen, positionAusblendenFrage, kontoLoeschenPruefen, anzeigeWert, protokollSumme, ueberschussJahr
   };
 });
