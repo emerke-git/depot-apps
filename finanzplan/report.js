@@ -292,31 +292,32 @@
   function regelnBlatt(wb, d) {
     const R = Kern.regelnBericht(d, 'monat');
     if (!R.positionen.length && !R.entnahmen.length && !R.konten.length) return;
-    const ws = wb.addWorksheet('Regeln', { views: [{ state: 'frozen', ySplit: 1 }] });
-    ws.columns = [{ width: 22 }, { width: 30 }, { width: 9 }, { width: 11 }, { width: 60 }, { width: 18 }];
+    const ws = wb.addWorksheet('Regeln', { pageSetup: { paperSize: 9, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0 } });
+    ws.columns = [{ width: 34 }, { width: 34 }, { width: 10 }, { width: 11 }, { width: 64 }, { width: 18 }];
+    const links = (r, ...sp) => { sp.forEach(c => { r.getCell(c).alignment = { horizontal: 'left' }; }); return r; };
     const titel = t => { if (ws.rowCount) ws.addRow([]); ws.addRow([t]).font = { bold: true, size: 13 }; };
     titel('Fortschreibungsregeln je Position (Beträge pro Monat)');
     kopfzeile(ws, ['Gruppe', 'Position', 'ab', 'bis', 'Regel', 'Ausführung']);
-    if (R.positionen.length) R.positionen.forEach(x => ws.addRow([x.gruppe, x.position, x.ab, x.bis != null ? x.bis : 'Planende', (x.formel ? 'ƒ ' : '') + x.regel, x.ausfuehrung]).getCell(5).alignment = { wrapText: true });
+    if (R.positionen.length) R.positionen.forEach(x => links(ws.addRow([x.gruppe, x.position, x.ab, x.bis != null ? x.bis : 'Planende', (x.formel ? 'ƒ ' : '') + x.regel, x.ausfuehrung]), 3, 4).getCell(5).alignment = { wrapText: true, vertical: 'top' });
     else ws.addRow(['Keine']);
     if (R.entnahmen.length) {
       titel('Kapitalentnahme: Quellkonto');
-      kopfzeile(ws, ['Position', 'ab Jahr', 'Konto']);
-      R.entnahmen.forEach(x => ws.addRow([x.position, x.ab != null ? x.ab : 'Beginn', x.konto || 'keine Entnahme']));
+      kopfzeile(ws, ['Position', 'Konto', 'ab Jahr']);
+      R.entnahmen.forEach(x => links(ws.addRow([x.position, x.konto || 'keine Entnahme', x.ab != null ? x.ab : 'Beginn']), 3));
     }
     if (R.konten.length) {
       titel('Vermögen je Konto');
-      kopfzeile(ws, ['Konto', 'Rechnung', 'eigener Satz', 'Faktor', 'Abzug', 'Satz ab Jahr']);
+      kopfzeile(ws, ['Konto', 'Rechnung', 'eigener Satz', 'Faktor', 'Satz ab Jahr', 'Abzug vom Zins']);
       R.konten.forEach(x => {
-        const r = ws.addRow([x.konto, x.art, nz(x.eigenerSatz), nz(x.faktor), nz(x.abzug), x.stufen.map(s => s.ab + ': ' + String(Kern.r2(s.satz * 100)).replace('.', ',') + ' %').join(' · ')]);
-        r.getCell(3).numFmt = PROZ2; r.getCell(4).numFmt = '0.00'; r.getCell(5).numFmt = PROZ2;
+        const r = ws.addRow([x.konto, x.art, nz(x.eigenerSatz), nz(x.faktor), x.stufen.map(s => s.ab + ': ' + String(Kern.r2(s.satz * 100)).replace('.', ',') + ' %').join(' · '), nz(x.abzug)]);
+        r.getCell(3).numFmt = PROZ2; r.getCell(4).numFmt = '0.00'; r.getCell(6).numFmt = PROZ2;
       });
       const G = R.global, st = l => l.map(s => s.ab + ': ' + String(Kern.r2(s.satz * 100)).replace('.', ',') + ' %').join(' · ');
       titel('Globale Sätze');
       kopfzeile(ws, ['Einstellung', 'Wert', '', '', 'ab Jahr']);
-      [['Rendite', G.rendite, st(G.renditeStufen)], ['Zinssatz vor Steuer', G.zinssatz, st(G.zinssatzStufen)], ['Steuer auf Zinsen', G.steuer, '']].forEach(([n, v, t]) => { const r = ws.addRow([n, nz(v), null, null, t]); r.getCell(2).numFmt = PROZ2; });
+      [['Rendite', G.rendite, st(G.renditeStufen)], ['Zinssatz vor Steuer', G.zinssatz, st(G.zinssatzStufen)], ['Steuer auf Zinsen', G.steuer, '']].forEach(([n, v, t], i) => { const r = ws.addRow([n, nz(v), null, null, t]); r.getCell(2).numFmt = i === 2 ? '0.000 %' : PROZ2; links(r, 2); });
       ws.addRow(['Überschuss auf Konto', G.ueberschussKonto || 'kein Konto']);
-      const g = ws.addRow(['Giro-Reserve pro Monat', nz(G.giroReserve)]); g.getCell(2).numFmt = EUR;
+      const g = ws.addRow(['Giro-Reserve pro Monat', nz(G.giroReserve)]); g.getCell(2).numFmt = EUR; links(g, 2);
     }
   }
 
@@ -324,8 +325,8 @@
   const MONAT_KURZ = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'];
   function ereignisseBlatt(wb, d) {
     const l = Kern.ereignisseBericht(d); if (!l.length) return;
-    const ws = wb.addWorksheet('Ereignisse', { views: [{ state: 'frozen', ySplit: 1 }] });
-    ws.columns = [{ width: 8 }, { width: 11 }, { width: 36 }, { width: 24 }, { width: 24 }, { width: 14 }, { width: 18 }, { width: 11 }];
+    const ws = wb.addWorksheet('Ereignisse', { views: [{ state: 'frozen', ySplit: 1 }], pageSetup: { paperSize: 9, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, printTitlesRow: '1:1' } });
+    ws.columns = [{ width: 8 }, { width: 12 }, { width: 50 }, { width: 30 }, { width: 30 }, { width: 14 }, { width: 14 }, { width: 10 }];
     kopfzeile(ws, ['Jahr', 'Monat', 'Ereignis', 'Von Konto', 'Nach Konto', 'Betrag', 'Ganzer Stand', 'Status']);
     l.forEach(e => {
       const r = ws.addRow([e.jahr, e.monat ? MONAT_KURZ[e.monat - 1] : 'Jahresende', e.text, e.von || 'extern', e.nach || 'extern', nz(e.betrag), e.ganz ? 'Ende ' + e.standJahr : '', e.erledigt ? 'erledigt' : 'offen']);
