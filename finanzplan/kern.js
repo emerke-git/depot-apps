@@ -638,6 +638,43 @@
     return 0;
   }
   const regelKonto = k => k.regel && (k.regel.art === 'rendite' || k.regel.art === 'zins');
+
+  // ---------- Bericht: Regeln und Ereignisse als Listen ----------
+  const AUSFUEHRUNG = { auto: 'automatisch', frage: 'auf Nachfrage', manuell: 'nur manuell' };
+  const stufenListe = m => Object.keys(m || {}).filter(y => istZahl(m[y])).map(Number).sort((a, b) => a - b).map(y => ({ ab: y, satz: m[y] }));
+  // Fortschreibungsregeln je Position, Quellkonten der Kapitalentnahme, Regeln je Konto und globale Sätze.
+  // Texte der Positionsregeln pro Jahr (einheit wie regelText), Sätze als Anteil (0,05 = 5 %)
+  function regelnBericht(d, einheit) {
+    const positionen = [], entnahmen = [];
+    d.gruppen.forEach(g => positionenVon(d, g.id).forEach(p => {
+      (p.regeln || []).forEach(r => {
+        const t = regelText(r, d, einheit), i = t.indexOf(': ');
+        positionen.push({ id: p.id, gruppe: g.name, position: p.name, ab: r.ab, bis: istZahl(r.bis) ? r.bis : null, formel: r.art === 'formel', regel: i >= 0 ? t.slice(i + 2) : t, ausfuehrung: r.art === 'formel' ? 'immer automatisch' : AUSFUEHRUNG[r.ausfuehrung] || AUSFUEHRUNG.auto });
+      });
+      const wechsel = Object.keys(p.quelleAb || {}).map(Number).sort((a, b) => a - b);
+      if (p.quelle || wechsel.length) {
+        if (p.quelle) entnahmen.push({ id: p.id, position: p.name, ab: null, konto: (konto(d, p.quelle) || {}).name || null });
+        wechsel.forEach(y => entnahmen.push({ id: p.id, position: p.name, ab: y, konto: p.quelleAb[y] ? (konto(d, p.quelleAb[y]) || {}).name || null : null }));
+      }
+    }));
+    const V = d.vermoegen;
+    const konten = V.konten.map(k => {
+      const r = k.regel || { art: 'plan' }, art = r.art === 'rendite' ? 'Rendite' : r.art === 'zins' ? 'Zins' : 'Planwerte';
+      const eigen = r.art === 'rendite' ? (istZahl(k.rendite) ? k.rendite : null) : r.art === 'zins' ? (istZahl(r.satz) ? r.satz : null) : null;
+      return { id: k.id, konto: k.name, art, regel: regelKonto(k), eigenerSatz: eigen, faktor: r.art === 'rendite' && istZahl(r.faktor) ? r.faktor : null, abzug: r.art === 'zins' && istZahl(r.abzug) ? r.abzug : null, netto: r.art === 'zins' && istZahl(r.netto) ? r.netto : null, stufen: stufenListe(k.satzAb) };
+    });
+    return { positionen, entnahmen, konten, global: { rendite: V.rendite, zinssatz: V.zinssatz, steuer: V.steuer, renditeStufen: stufenListe(V.renditeAb), zinssatzStufen: stufenListe(V.zinssatzAb), ueberschussKonto: (konto(d, V.ueberschussKonto) || {}).name || null, giroReserve: d.einstellungen.giroReserve } };
+  }
+  // Ereignisse der Vermögensrechnung nach Jahr und Monat, mit Kontonamen (null = extern).
+  // erledigt: liegt bis zum Startjahr der Rechnung (letztes Ist) und wirkt nicht mehr
+  function ereignisseBericht(d) {
+    const R = vermoegenRechnung(d), name = id => id ? ((konto(d, id) || {}).name || null) : null;
+    return (d.vermoegen.ereignisse || []).slice().sort((a, b) => a.jahr - b.jahr || (a.monat || 13) - (b.monat || 13)).map(e => ({
+      id: e.id, jahr: e.jahr, monat: istZahl(e.monat) ? e.monat : null, text: e.text || '', von: name(e.von), nach: name(e.nach),
+      ganz: !!e.ganz, standJahr: e.ganz ? (istZahl(e.standJahr) ? e.standJahr : e.jahr - 1) : null, betrag: e.ganz ? null : (istZahl(e.betrag) ? e.betrag : 0),
+      erledigt: !!(R && e.jahr <= R.start)
+    }));
+  }
   // Monate der Zahlungen eines Rentenpunkte-Kaufs aus Datumsangaben im Text (nur Daten im Kaufjahr), sonst Januar
   function kaufMonate(x) {
     const ms = [], re = /(\d{1,2})\.(\d{1,2})\.(\d{4}|\d{2})(?!\d)/g; let m;
@@ -1476,7 +1513,7 @@
 
   return { formelnRechnen, formelNutzer, formelKreis, formelWert, grundWert, regelEnde, regelFuer, regelSetzen, regelLoeschen, regelText, regelRechnen, regelnNeuRechnen, regelNachWert, regelTeilen, regelnErweitern, inflationsRegeln, inflationsRegelnNeu,
     jahrGesperrt, alternativ, alternativName, alternativRentenpunkte, alternativVorhanden, alternativAktiv, alternativWert, hatAlternativ, alternativFortschreiben, alternativLoeschen, alternativUmstellen, quelleFuer,
-    restjahrRechner, restjahrErgebnis, vermoegenPrognose, vermoegenPrognoseSetzen, VERSION, PROTOKOLLE, leer, normalisieren, neueId, r2, istZahl, norm, klein, jahreBereich, jahresListe, gruppe, position, positionenVon, positionVerschieben, wert, wertAus,
+    regelnBericht, ereignisseBericht, AUSFUEHRUNG, restjahrRechner, restjahrErgebnis, vermoegenPrognose, vermoegenPrognoseSetzen, VERSION, PROTOKOLLE, leer, normalisieren, neueId, r2, istZahl, norm, klein, jahreBereich, jahresListe, gruppe, position, positionenVon, positionVerschieben, wert, wertAus,
     jahresSumme, ampel, ampelBand, ampelSchwelle, ampelBezugsjahr, inflation, fortschreiben, erweitern, schluessel, eintraegeJahr, zielPosition, protokollSchluessel, protokollIst,
     protokollGruppen, autoKennzahlen, protokollJahre, protokollStatistik, abschlussVorschlag, folgejahreAnpassen, jahrAbschliessen, letztesAbgeschlossen, jahrOeffnen, momentaufnahme,
     KATEGORIEN, UNTERARTEN, STATUS, kategorienFuer, vorschlaege, eintragSpeichern, eintragLoeschen,

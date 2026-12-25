@@ -219,7 +219,7 @@ const edEinh = () => edEinheit === 'monat' ? 'pro Monat' : 'pro Jahr';
 const edWert = v => v == null ? '' : String(Kern.r2(edAnz(v))).replace('.', ',');
 const edAus = s => Kern.jahresBetrag(s, edEinheit);
 const edAnders = v => v == null || isNaN(v) ? '' : edEinheit === 'monat' ? '= ' + eur2(v) + ' pro Jahr' : '= ' + eur2(Kern.anzeigeWert(v, 'monat')) + ' pro Monat';
-const AUSF = { auto: 'automatisch', frage: 'auf Nachfrage', manuell: 'nur manuell' };
+const AUSF = Kern.AUSFUEHRUNG;
 let edNurJahr = false;   // Positionseditor: Wertänderung nur für dieses Jahr (Regel wird geteilt)
 let edZiel = 'plan';   // Positionseditor: Plan oder Szenario bearbeiten
 function editorStart(id, sicherung, ziel) {
@@ -699,7 +699,7 @@ function renderEinst() {
     <div class="card"><h2>Pflege-Excel</h2><p class="muted" style="margin-top:0">Plan und Protokolle als Excel exportieren, in Excel bearbeiten und wieder einlesen. Vor dem Übernehmen siehst du jede Änderung.</p>
       <div class="btns"><button class="b" data-aktion="pflege-export">Pflege-Excel exportieren</button><button class="b sec" data-aktion="pflege-import">Pflege-Excel einlesen</button></div></div>
     <div class="card"><h2>Report</h2><div class="row2"><label class="f"><span>Jahr</span><select data-feld="reportJahr">${jahre.map(y => `<option${y === standardAbschlussJahr() ? ' selected' : ''}>${y}</option>`).join('')}</select></label><div></div></div>
-      <div class="btns"><button class="b" data-aktion="report">Excel-Report erzeugen</button><button class="b sec" data-aktion="kurzreport">PDF-Kurzreport</button><button class="b sec" data-aktion="kurzreport" data-format="html">Kurzreport als HTML</button></div><p class="klein">Excel: Übersicht, Plan-Ist, Protokolle und alle Planjahre. PDF: eine Seite A4. HTML: derselbe Report, am iPhone in schmaler Ansicht gut lesbar. Bei einem offenen Jahr zeigt Excel einen Ist-Vorschlag aus Protokollen und Plan, der Kurzreport im laufenden Jahr die Prognose aus dem Monatscheck.</p>${kurzreportKontenHtml()}</div>
+      <div class="btns"><button class="b" data-aktion="report">Excel-Report erzeugen</button><button class="b sec" data-aktion="kurzreport">PDF-Kurzreport</button><button class="b sec" data-aktion="kurzreport" data-format="html">Kurzreport als HTML</button></div><p class="klein">Excel: Übersicht, Plan-Ist, Protokolle, Planjahre, Vermögen, Regeln und Ereignisse. PDF: eine Seite A4. HTML: derselbe Report, am iPhone in schmaler Ansicht gut lesbar. Bei einem offenen Jahr zeigt Excel einen Ist-Vorschlag aus Protokollen und Plan, der Kurzreport im laufenden Jahr die Prognose aus dem Monatscheck.</p>${kurzreportKontenHtml()}</div>
     <div class="card"><h2>Regeln</h2>
       <div class="row2"><label class="f"><span>Ampel gelb unter (€ pro Monat)</span><input data-param="ampelGelb" inputmode="decimal" value="${e.ampelGelb}"><small>In Kaufkraft des Bezugsjahres, für spätere Jahre mit der Inflation hochgerechnet.</small></label>
       <label class="f"><span>Ampel-Betrag gilt für Jahr</span><input data-param="ampelGelbJahr" inputmode="numeric" placeholder="${Kern.ampelBezugsjahr(d) || ''}" value="${Kern.istZahl(e.ampelGelbJahr) ? e.ampelGelbJahr : ''}"><small>Leer = erstes offenes Jahr (wandert nach jedem Abschluss mit).</small></label>
