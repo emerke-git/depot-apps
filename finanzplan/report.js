@@ -152,6 +152,8 @@
     jahre.forEach((y, i) => { const s = Kern.jahresSumme(d, y, 'plan'); ueb.getCell(i + 2).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: AMPEL[Kern.ampel(d, s.vollstaendig ? s.uebrigMonat : null, y)] } }; });
 
     vermoegenBlatt(wb, d, jahr);
+    regelnBlatt(wb, d);
+    ereignisseBlatt(wb, d);
     return wb;
   }
 
@@ -283,6 +285,53 @@
         .forEach(([n, v], i) => { const r = ws.addRow([n, v]); r.getCell(2).numFmt = '0.0000'; if (i === 3 || i === 5) r.font = { bold: true }; });
       if (e.renteMonat != null) { const r = ws.addRow(['Bruttorente pro Monat (Rentenwert ' + (Kern.istZahl(V.rentenpunkte.rentenwertJahr) ? V.rentenpunkte.rentenwertJahr : 'heute') + ')', e.renteMonat]); format(r, 2, 2, EUR2); }
     }
+  }
+
+  // Regeln: Fortschreibung je Position, Kapitalentnahme, Konten und globale Sätze
+  const PROZ2 = '0.00 %;[Red]-0.00 %';
+  function regelnBlatt(wb, d) {
+    const R = Kern.regelnBericht(d, 'monat');
+    if (!R.positionen.length && !R.entnahmen.length && !R.konten.length) return;
+    const ws = wb.addWorksheet('Regeln', { views: [{ state: 'frozen', ySplit: 1 }] });
+    ws.columns = [{ width: 22 }, { width: 30 }, { width: 9 }, { width: 11 }, { width: 60 }, { width: 18 }];
+    const titel = t => { if (ws.rowCount) ws.addRow([]); ws.addRow([t]).font = { bold: true, size: 13 }; };
+    titel('Fortschreibungsregeln je Position (Beträge pro Monat)');
+    kopfzeile(ws, ['Gruppe', 'Position', 'ab', 'bis', 'Regel', 'Ausführung']);
+    if (R.positionen.length) R.positionen.forEach(x => ws.addRow([x.gruppe, x.position, x.ab, x.bis != null ? x.bis : 'Planende', (x.formel ? 'ƒ ' : '') + x.regel, x.ausfuehrung]).getCell(5).alignment = { wrapText: true });
+    else ws.addRow(['Keine']);
+    if (R.entnahmen.length) {
+      titel('Kapitalentnahme: Quellkonto');
+      kopfzeile(ws, ['Position', 'ab Jahr', 'Konto']);
+      R.entnahmen.forEach(x => ws.addRow([x.position, x.ab != null ? x.ab : 'Beginn', x.konto || 'keine Entnahme']));
+    }
+    if (R.konten.length) {
+      titel('Vermögen je Konto');
+      kopfzeile(ws, ['Konto', 'Rechnung', 'eigener Satz', 'Faktor', 'Abzug', 'Satz ab Jahr']);
+      R.konten.forEach(x => {
+        const r = ws.addRow([x.konto, x.art, nz(x.eigenerSatz), nz(x.faktor), nz(x.abzug), x.stufen.map(s => s.ab + ': ' + String(Kern.r2(s.satz * 100)).replace('.', ',') + ' %').join(' · ')]);
+        r.getCell(3).numFmt = PROZ2; r.getCell(4).numFmt = '0.00'; r.getCell(5).numFmt = PROZ2;
+      });
+      const G = R.global, st = l => l.map(s => s.ab + ': ' + String(Kern.r2(s.satz * 100)).replace('.', ',') + ' %').join(' · ');
+      titel('Globale Sätze');
+      kopfzeile(ws, ['Einstellung', 'Wert', '', '', 'ab Jahr']);
+      [['Rendite', G.rendite, st(G.renditeStufen)], ['Zinssatz vor Steuer', G.zinssatz, st(G.zinssatzStufen)], ['Steuer auf Zinsen', G.steuer, '']].forEach(([n, v, t]) => { const r = ws.addRow([n, nz(v), null, null, t]); r.getCell(2).numFmt = PROZ2; });
+      ws.addRow(['Überschuss auf Konto', G.ueberschussKonto || 'kein Konto']);
+      const g = ws.addRow(['Giro-Reserve pro Monat', nz(G.giroReserve)]); g.getCell(2).numFmt = EUR;
+    }
+  }
+
+  // Ereignisse der Vermögensrechnung
+  const MONAT_KURZ = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'];
+  function ereignisseBlatt(wb, d) {
+    const l = Kern.ereignisseBericht(d); if (!l.length) return;
+    const ws = wb.addWorksheet('Ereignisse', { views: [{ state: 'frozen', ySplit: 1 }] });
+    ws.columns = [{ width: 8 }, { width: 11 }, { width: 36 }, { width: 24 }, { width: 24 }, { width: 14 }, { width: 18 }, { width: 11 }];
+    kopfzeile(ws, ['Jahr', 'Monat', 'Ereignis', 'Von Konto', 'Nach Konto', 'Betrag', 'Ganzer Stand', 'Status']);
+    l.forEach(e => {
+      const r = ws.addRow([e.jahr, e.monat ? MONAT_KURZ[e.monat - 1] : 'Jahresende', e.text, e.von || 'extern', e.nach || 'extern', nz(e.betrag), e.ganz ? 'Ende ' + e.standJahr : '', e.erledigt ? 'erledigt' : 'offen']);
+      r.getCell(6).numFmt = EUR; if (e.erledigt) r.font = { color: { argb: 'FF888888' } };
+    });
+    ws.autoFilter = { from: 'A1', to: 'H' + ws.rowCount };
   }
 
   async function puffer(ExcelJS, d, jahr) { return erzeugen(ExcelJS, d, jahr).xlsx.writeBuffer(); }
