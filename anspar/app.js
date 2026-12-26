@@ -410,6 +410,7 @@ function aktien(D) {
 }
 
 // Offene Termine der letzten 45 Tage bleiben sichtbar, bis sie abgehakt sind
+let terminAnsicht = '12';
 function termineListe() { const ab = new Date(Date.now() - 45 * 864e5).toISOString().slice(0, 10); return Kern.termine(plan, ab, Kern.endJahr(plan)).filter(t => t.datum >= heute() || !notizen.erledigt[t.id]); }
 
 const schwelle = () => plan.einzelaktienSchwelle && plan.einzelaktienSchwelle.wert != null ? plan.einzelaktienSchwelle : null;
@@ -417,7 +418,9 @@ function termine(D) {
   const crash = D.markt ? Kern.crashStufe(plan, D.markt.abstand) : null;
   const offen = (plan.sonderzahlungen || []).filter(s => s.jahr >= +D.letzt.datum.slice(0, 4));
   const kor = plan.xray.korridore;
-  const liste = termineListe().filter(t => t.datum <= (+heute().slice(0, 4) + 1) + heute().slice(4));
+  const einmalig = terminAnsicht === 'einmalig';
+  const liste = einmalig ? Kern.termine(plan, plan.start.datum, Kern.endJahr(plan)).filter(t => /-e$/.test(t.id))
+    : termineListe().filter(t => t.datum <= (+heute().slice(0, 4) + 1) + heute().slice(4));
   $('v-termine').innerHTML = `
     <div class="card"><h2>Crash-Protokoll</h2>
       ${crash ? `<div class="ampel"><div class="dot ${crash.stufe === 0 ? 'gruen' : crash.stufe === 1 ? 'gelb' : 'rot'}">${crash.stufe}</div><div><div class="status">Abstand FTSE All-World zum Allzeithoch: ${pct(D.markt.abstand)}</div><div class="muted">${datum(D.markt.datum)}, ${esc(D.markt.quelle || '')}</div></div></div><p class="muted">${esc(crash.text)}</p>` : '<p class="muted" style="margin-top:0">Noch kein Wert. Der automatische Kursabruf folgt; bis dahin kannst du den Abstand hier eintragen.</p>'}
@@ -435,7 +438,7 @@ function termine(D) {
       <p class="muted">Standard: ${pct(e.quote)} auf den Depotwert Ende ${e.abJahr - 1}; zuerst die Dividenden, der Rest wird aus dem Wachstum verkauft, der Einkommens-Block bleibt unangetastet. Mit Häkchen kommt die Lücke bis ${pct(e.quote)} aus dem Cash-Puffer (Prognose ca. ${keur(Math.min(...l))} – ${keur(Math.max(...l))}); der Puffer lässt sich mit einem Teil der Sonderzahlung wieder auffüllen. Pfad und Ampel rechnen mit der gewählten Variante. Nach der Sonderzahlung wird die Entnahme in beiden Fällen einmalig neu festgelegt (${pct(e.quote)} auf das Depot nach der Einzahlung, nur wenn höher und kein Crash-Modus).</p></div>`; })() : ''}
     <div class="card"><h2>Lombardkredit</h2><label class="check"><input type="checkbox" id="chk-lombard" ${notizen.lombard ? 'checked' : ''}>Wertpapierkredit läuft (dann zuerst Tilgung aus der Sonderzahlung${plan.lombard && plan.lombard.schuldenfreiBis ? ', spätestens Ende ' + plan.lombard.schuldenfreiBis + ' schuldenfrei' : ''})</label></div>
     ${offen.map(s => sonderKarte(Kern.sonderzahlung(plan, s.jahr, sonderKontext(D, s.jahr)), sonderKontext(D, s.jahr))).join('')}
-    <div class="card"><h2>Termine der nächsten 12 Monate</h2><ul class="termine">${liste.map(t => `<li class="${notizen.erledigt[t.id] ? 'done' : ''}"><input type="checkbox" data-termin="${esc(t.id)}" ${notizen.erledigt[t.id] ? 'checked' : ''} aria-label="erledigt"><span class="dat">${datum(t.datum)}</span><span class="txt">${esc(t.text)}</span></li>`).join('')}</ul></div>`;
+    <div class="card"><h2>Termine</h2><div class="seg" style="margin-bottom:10px"><button data-tansicht="12" class="${einmalig ? '' : 'on'}">Nächste 12 Monate</button><button data-tansicht="einmalig" class="${einmalig ? 'on' : ''}">Alle einmaligen</button></div>${einmalig ? '<p class="muted" style="margin-top:0">Alle einmaligen Termine aus der Plan-Datei bis zum Ende der Planlaufzeit. Die jährlichen Termine siehst du unter „Nächste 12 Monate“.</p>' : ''}<ul class="termine">${liste.map(t => `<li class="${notizen.erledigt[t.id] ? 'done' : ''}"><input type="checkbox" data-termin="${esc(t.id)}" ${notizen.erledigt[t.id] ? 'checked' : ''} aria-label="erledigt"><span class="dat">${datum(t.datum)}</span><span class="txt">${esc(t.text)}</span></li>`).join('')}</ul></div>`;
 }
 
 // Für künftige Jahre: Fortschreibung bis Ende des Vorjahres (Zielrendite); im laufenden Jahr: letzter Stichtag
@@ -714,6 +717,7 @@ async function zuletzt() {
 document.addEventListener('click', e => {
   const t = e.target.closest('button'); if (!t) return;
   if (t.dataset.v) zeige(t.dataset.v);
+  else if (t.dataset.tansicht) { terminAnsicht = t.dataset.tansicht; termine(ableiten()); }
   else if (t.dataset.zr) {
     zeitraum = einstellungen.zeitraum = t.dataset.zr; tipWeg();
     const D = ableiten(); pfad(D); dividenden(D); // beide Grafiken nutzen denselben Zeitraum
