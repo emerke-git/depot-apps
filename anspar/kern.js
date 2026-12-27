@@ -287,6 +287,34 @@
     return Math.pow(1 + r, jahre) - 1;
   }
 
+  // Brutto-Dividenden für das Jahr des Stichtags (gezahlt + noch erwartet) und eine Schätzung für das Folgejahr.
+  // Laufendes Jahr: gezahlt laut Positionen (divYtd), Rest = Jahresdividende je Topf anteilig bis 31.12.
+  // Folgejahr: Bestand × (1 + Div.-Wachstum je Topf), dazu Sparraten (restliche Monate des Jahres voll,
+  // Folgejahr im Schnitt 5,5 von 12 Monaten) und eine Sonderzahlung des Folgejahres zur Hälfte,
+  // neues Geld mit der Dividendenrendite für neues Geld.
+  function divSchaetzung(plan, st, positionen, opts) {
+    opts = opts || {};
+    const jahr = +st.datum.slice(0, 4), folge = jahr + 1, tag = d(st.datum);
+    const restTage = Math.max(0, (jahrEnde(jahr) - tag) / 864e5), restMonate = 11 - tag.getUTCMonth();
+    const neu = plan.divRenditeNeu || divRenditen(st);
+    const ps = positionen || [], mitYtd = ps.some(p => p.divYtd != null);
+    const spJ = sparrate(plan, jahr), spF = sparrate(plan, folge);
+    const ohne = (opts.ohneSonder || []).includes(folge), so = ohne ? null : sonderAufteilung(plan, folge);
+    const toepfe = {};
+    TOEPFE.forEach(t => {
+      const z = st.toepfe[t] || {}, div = z.dividenden || 0, g = z.divWachstum || 0, n = neu[t] || 0;
+      const gezahlt = mitYtd ? ps.filter(p => p.block === t).reduce((x, p) => x + (p.divYtd || 0), 0) : null;
+      const erwartet = div * restTage / 365;
+      const bestand = div * (1 + g);
+      const spar = (spJ[t] * restMonate + spF[t] * 12 * 5.5 / 12) * n;
+      const sonder = so ? (so[t] || 0) * n * 0.5 : 0;
+      toepfe[t] = { gezahlt, erwartet, jahrGesamt: gezahlt != null ? gezahlt + erwartet : null, bestand, spar, sonder, folge: bestand + spar + sonder };
+    });
+    const sum = k => TOEPFE.reduce((x, t) => x + (toepfe[t][k] || 0), 0);
+    return { jahr, folge, toepfe, mitYtd, gezahlt: mitYtd ? sum('gezahlt') : null, erwartet: sum('erwartet'), jahrGesamt: mitYtd ? sum('gezahlt') + sum('erwartet') : null,
+      bestand: sum('bestand'), spar: sum('spar'), sonder: sum('sonder'), folgeGesamt: sum('folge'), sonderOhne: ohne };
+  }
+
   // 25-%-Regel: letzter Dividenden-Check, Rückgang gegen die höchste reguläre Jahresdividende der letzten 3 Jahre
   function kuerzungen(liste, grenze) {
     grenze = grenze == null ? 0.25 : grenze;
@@ -303,5 +331,5 @@
     return { farbe, datum, zeilen, anzahl: zeilen.length, grenze };
   }
 
-  return { kuerzungen, TOEPFE, EINKOMMEN, sparrate, sonderAufteilung, meilenstein, endJahr, uebergabeJahr, fortschreiben, planWert, stichtage, ampel, divAmpel, zweiJahreRot, divRenditen, prognose, deckungHeute, pufferCheck, crashStufe, abstandAllzeithoch, sonderzahlung, termine, einzelaktien, xirr, izfZeitraum, iso, d };
+  return { divSchaetzung, kuerzungen, TOEPFE, EINKOMMEN, sparrate, sonderAufteilung, meilenstein, endJahr, uebergabeJahr, fortschreiben, planWert, stichtage, ampel, divAmpel, zweiJahreRot, divRenditen, prognose, deckungHeute, pufferCheck, crashStufe, abstandAllzeithoch, sonderzahlung, termine, einzelaktien, xirr, izfZeitraum, iso, d };
 });

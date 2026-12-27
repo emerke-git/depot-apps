@@ -37,7 +37,7 @@
       datum: isoDatum(o['Stichtag'], XLSX), block: o['Block'], name: o['Name'], isin: o['ISIN'], depot: o['Depot'],
       stueck: zahl(spalte(o, 'Stück')), kurs: zahl(spalte(o, 'Kurs')), wert: zahl(spalte(o, 'Wert')), divRendite: zahl(spalte(o, 'Div.-Rendite')),
       dividende: zahl(spalte(o, 'Dividende p.a')), izf: zahl(spalte(o, 'Gesamtrendite')), seit: isoDatum(spalte(o, 'Im Depot seit'), XLSX),
-      einzahlung: zahl(spalte(o, 'Einzahlung'))
+      einzahlung: zahl(spalte(o, 'Einzahlung')), divYtd: zahl(spalte(o, 'Dividenden brutto YTD'))
     })).filter(z => z.datum && z.isin);
     // X-Ray kommt nur aus der Eingabe in der App (Daten-Datei), nicht aus der Excel.
     // Crash-Abstand kommt nur aus der Eingabe in der App (Daten-Datei), nicht aus der Excel.
