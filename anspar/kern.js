@@ -161,7 +161,8 @@
     const dr = divRenditen(st), neu = plan.divRenditeNeu || dr;
     const res = {};
     ['ziel', 'untergrenze'].forEach(art => {
-      const p = fortschreiben(plan, plan.rendite[art], st.datum, st.werte, opts);
+      // monatlich wie der Planpfad, damit Sonderzahlungen in Fortschreibung und Band gleich als Stufe erscheinen
+      const p = fortschreiben(plan, plan.rendite[art], st.datum, st.werte, Object.assign({}, opts, { monatlich: true }));
       const uj = uebergabeJahr(plan);
       const ende = p.find(q => q.jahr === uj) || (+st.datum.slice(0, 4) > uj ? p[0] : p[p.length - 1]), schluss = p[p.length - 1];
       // Bestand mit heutiger Dividendenrendite, neues Geld (Sparraten, Sonderzahlungen) mit der Rendite für neues Geld
