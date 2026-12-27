@@ -304,6 +304,24 @@ function toepfe(D) {
   $('v-toepfe').innerHTML = seg + (topfTab === 'ueberblick' ? toepfeUeberblick(D) : topfDetail(D, topfTab));
 }
 
+// Kennzahlen eines Topfs (Töpfe-Tabs und Aktien-Tab)
+function topfStatistik(D, topf, zusatz) {
+  const L = D.letzt, jahr = +L.datum.slice(0, 4), z = L.toepfe[topf] || {};
+  const m = Kern.meilenstein(plan, Math.max(jahr, plan.meilensteine[0].jahr)) || plan.meilensteine[plan.meilensteine.length - 1];
+  const planAnteil = m.anteile[Kern.TOEPFE.indexOf(topf)];
+  const pos = D.positionen.filter(p => p.block === topf);
+  const sp = (plan.sparplan || []).find(s => jahr + 1 >= s.von && jahr + 1 <= s.bis) || (plan.sparplan || []).find(s => jahr >= s.von && jahr <= s.bis);
+  return `<div class="card"><h2>${esc(topf)} am ${datum(L.datum)}</h2><dl class="kv">${zusatz || ''}
+      <dt>Wert</dt><dd>${eur(L.werte[topf])}</dd>
+      <dt>Anteil am Depot</dt><dd>${pct(L.anteile[topf])} <span class="muted">(Plan ${m.jahr}: ${pct(planAnteil, 0)})</span></dd>
+      <dt>Dividenden p.a.</dt><dd>${eur(z.dividenden)} <span class="muted">(${pct(z.dividenden / L.werte[topf], 2)})</span></dd>
+      <dt>Gesamtrendite seit Kauf (IZF p.a.)</dt><dd>${pct(z.izf)}</dd>
+      <dt>IZF seit Jahresbeginn (YTD p.a.)</dt><dd>${pct(z.izfYtd)}</dd>
+      <dt>IZF 3 Jahre p.a.</dt><dd>${pct(z.izf3)}</dd>
+      <dt>Positionen</dt><dd>${pos.length}</dd>
+      ${sp && sp.monat && sp.monat[topf] != null ? `<dt>Sparrate ${sp.von === sp.bis ? sp.von : sp.von + '–' + sp.bis}</dt><dd>${eur(sp.monat[topf])} im Monat</dd>` : ''}
+    </dl>${sp && sp.text ? `<p class="muted">Sparplan: ${esc(sp.text)}</p>` : ''}</div>`;
+}
 function topfDetail(D, topf) {
   const L = D.letzt, jahr = +L.datum.slice(0, 4), z = L.toepfe[topf] || {};
   const m = Kern.meilenstein(plan, Math.max(jahr, plan.meilensteine[0].jahr)) || plan.meilensteine[plan.meilensteine.length - 1];
@@ -320,16 +338,7 @@ function topfDetail(D, topf) {
   const sp = (plan.sparplan || []).find(s => jahr + 1 >= s.von && jahr + 1 <= s.bis) || (plan.sparplan || []).find(s => jahr >= s.von && jahr <= s.bis);
   const max = Math.max(...pos.map(p => p.wert || 0), 1);
   return `
-    <div class="card"><h2>${esc(topf)} am ${datum(L.datum)}</h2><dl class="kv">
-      <dt>Wert</dt><dd>${eur(L.werte[topf])}</dd>
-      <dt>Anteil am Depot</dt><dd>${pct(L.anteile[topf])} <span class="muted">(Plan ${m.jahr}: ${pct(planAnteil, 0)})</span></dd>
-      <dt>Dividenden p.a.</dt><dd>${eur(z.dividenden)} <span class="muted">(${pct(z.dividenden / L.werte[topf], 2)})</span></dd>
-      <dt>Gesamtrendite seit Kauf (IZF p.a.)</dt><dd>${pct(z.izf)}</dd>
-      <dt>IZF seit Jahresbeginn (YTD p.a.)</dt><dd>${pct(z.izfYtd)}</dd>
-      <dt>IZF 3 Jahre p.a.</dt><dd>${pct(z.izf3)}</dd>
-      <dt>Positionen</dt><dd>${pos.length}</dd>
-      ${sp && sp.monat && sp.monat[topf] != null ? `<dt>Sparrate ${sp.von === sp.bis ? sp.von : sp.von + '–' + sp.bis}</dt><dd>${eur(sp.monat[topf])} im Monat</dd>` : ''}
-    </dl>${sp && sp.text ? `<p class="muted">Sparplan: ${esc(sp.text)}</p>` : ''}</div>
+    ${topfStatistik(D, topf)}
     <div class="card"><h2>Positionen</h2><div class="aliste">
       ${pos.map(p => { const v = vor[p.isin], diff = v && v.wert != null && p.wert != null ? p.wert - v.wert : null;
         return `<div class="arow"><div class="akopf"><div><b>${esc(p.name)}</b></div><div class="aw">${eur(p.wert)}</div></div>
@@ -398,9 +407,8 @@ function aktien(D) {
   const e = plan.einzelaktien, anzahl = rows.filter(r => r.wert > 0).length;
   const mitEinz = Object.keys(einz).length > 0;
   $('v-aktien').innerHTML = `
-    <div class="card"><h2>Einzelaktien am ${datum(L.datum)}</h2>
-      <dl class="kv"><dt>Titel im Depot</dt><dd>${anzahl} von höchstens ${e.maxTitel}</dd><dt>Block-Wert</dt><dd>${eur(L.werte.Dividendenaktien)} (${pct(L.anteile.Dividendenaktien)})</dd></dl>
-      ${mitEinz ? '' : '<p class="muted">Die Einzahlung je Titel (für den Deckel) kommt mit dem Parqet-Abruf. Bis dahin zeigt die Liste den Positionswert.</p>'}</div>
+    ${topfStatistik(D, 'Dividendenaktien', `<dt>Titel im Depot</dt><dd>${anzahl} von höchstens ${e.maxTitel}</dd>`)}
+    ${mitEinz ? '' : '<div class="card"><p class="muted" style="margin:0">Die Einzahlung je Titel (für den Deckel) kommt mit dem Parqet-Abruf. Bis dahin zeigt die Liste den Positionswert.</p></div>'}
     <div class="card"><div class="aliste">
       ${rows.map(r => `<div class="arow"><div class="akopf"><div><b>${esc(r.name)}</b> <span class="tag">${esc(r.rolle)}</span></div><div class="aw">${r.wert ? eur(r.wert) : '–'}</div></div>
         <div class="bar" style="height:6px;margin:6px 0;background:var(--grid)"><span style="width:${Math.min(100, r.wert / e.reinvestGrenze * 100)}%;background:var(--s3)"></span></div>
