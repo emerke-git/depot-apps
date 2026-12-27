@@ -134,7 +134,20 @@ function divSt(s) { const v = Kern.TOEPFE.map(t => (s.toepfe && s.toepfe[t] || {
 const BN = () => divNetto ? 'Netto' : 'Brutto';
 const divJ = s => !s.divJahr ? null : divNetto ? Kern.TOEPFE.reduce((a, t) => a + s.divJahr.toepfe[t] * nfT(t), 0) : s.divJahr.gesamt;
 const ZEITRAEUME = [['ytd', 'YTD'], ['1', '1 J.'], ['3', '3 J.'], ['5', '5 J.'], ['alles', 'Alles']];
-function zeitraumSeg() { return `<div class="seg" style="margin-bottom:10px">${ZEITRAEUME.map(([k, t]) => `<button data-zr="${k}" class="${zeitraum === k ? 'on' : ''}">${t}</button>`).join('')}</div>`; }
+// Umschalter in zwei Gruppen: Rückschau (YTD bis 5 J., zurück ab dem letzten Stichtag) und Prognose (Plan-Start bis Ende der Planlaufzeit).
+// Ein Rückschau-Zeitraum, der nichts Neues zeigt (der kürzere beginnt schon bei den ersten Daten), ist ausgegraut.
+function zeitraumSeg(D) {
+  const frueh = [plan.start.datum, D.st[0].datum].sort()[0];
+  const vonRoh = k => { const ende = [heute(), D.letzt.datum].sort().pop(), e = Kern.d(ende);
+    return k === 'ytd' ? ende.slice(0, 4) + '-01-01' : Kern.iso(new Date(Date.UTC(e.getUTCFullYear() - +k, e.getUTCMonth(), e.getUTCDate()))); };
+  let vorher = null;
+  const rueck = ZEITRAEUME.filter(([k]) => k !== 'alles').map(([k, t]) => { const leer = vorher && vonRoh(vorher) <= frueh; vorher = k;
+    return `<button data-zr="${k}" class="${zeitraum === k ? 'on' : ''}" ${leer && zeitraum !== k ? 'disabled title="Noch keine älteren Daten"' : ''}>${t}</button>`; }).join('');
+  const b = bereich(D);
+  const text = b.alles ? `Rückschau ab ${datum(b.von)} und Prognose bis ${datum(b.bis)}` : `Rückschau ${datum(b.von)} bis ${datum(D.letzt.datum)}`;
+  return `<div class="zr"><div><small>Rückschau</small><div class="seg">${rueck}</div></div><div><small>Prognose</small><div class="seg"><button data-zr="alles" class="${zeitraum === 'alles' ? 'on' : ''}">Bis ${Kern.endJahr(plan)}</button></div></div></div>
+    <p class="muted" style="margin:6px 0 10px">${text}</p>`;
+}
 // Anzeigebereich: „Alles“ = Plan-Start bis Ende der Planlaufzeit; sonst zurück ab dem letzten Stichtag (bzw. heute)
 function bereich(D) {
   if (zeitraum === 'alles') return { von: plan.start.datum, bis: Kern.endJahr(plan) + '-12-31', alles: true };
@@ -300,7 +313,7 @@ function pfad(D) {
     return `<tr><td>${m.jahr}</td><td>${eur(m.divUntergrenze * qM)} – ${eur(m.divZiel * qM)}</td><td>${s && s.divJahr ? eur(divJ(s)) : ''}</td><td>${a && KURZTXT[a.farbe] ? status(a) : ''}</td></tr>`; }).join('');
   const pz = D.prog.ziel, pu = D.prog.untergrenze;
   $('v-pfad').innerHTML = `
-    <div class="card"><h2>Depotwert gegen Zielpfad</h2>${zeitraumSeg()}<div class="chart" id="c-pfad"></div>
+    <div class="card"><h2>Depotwert gegen Zielpfad</h2>${zeitraumSeg(D)}<div class="chart" id="c-pfad"></div>
       <div class="legend"><span><i style="background:var(--band)"></i>Band Untergrenze bis Ziel</span><span><i style="background:var(--ink)"></i>Ist (Stichtage)</span>${zeitraum === 'alles' ? `<span><i style="background:var(--ink2)"></i>Fortschreibung ab ${datum(L.datum)} (gestrichelt)</span>` : ''}</div></div>
     <div class="card"><h2>Meilensteine am 31.12.</h2><div class="scroll"><h3 class="muted" style="font-size:14px;margin:4px 0">Depotwert</h3><table><tr><th>Jahr</th><th>Untergrenze – Ziel</th><th>Ist</th><th></th></tr>${rows}</table>
       <h3 class="muted" style="font-size:14px;margin:16px 0 4px">${BN()}-Dividenden im Kalenderjahr</h3>${steuerSeg('margin:4px 0 8px')}${divNetto ? '<p class="muted" style="margin:0 0 6px">Netto ohne Freistellungsauftrag, der Plan mit dem Steueranteil des letzten Stichtags. Die Ampel bewertet brutto.</p>' : ''}<table><tr><th>Jahr</th><th>Untergrenze – Ziel</th><th>Ist</th><th></th></tr>${divRows}</table></div>
@@ -396,7 +409,7 @@ function dividenden(D) {
     ${steuerSeg()}
     ${divNetto ? `<p class="muted" style="margin:0 0 10px">Netto ohne Freistellungsauftrag: ${pct(1 - Kern.nettoFaktor(plan, 'Dividendenaktien'), 3)} Abgeltungsteuer mit Soli auf Aktien, ${pct(1 - Kern.nettoFaktor(plan, 'Dividenden-ETFs'), 2)} auf Aktien-ETFs (30 % Teilfreistellung), ohne Kirchensteuer und ohne nicht anrechenbare Quellensteuer. Dividendendeckung, Lücke und Ampeln rechnen wie der Masterplan brutto.</p>` : ''}
     ${divSchaetzKarte(D)}
-    <div class="card"><h2>${BN()}-Dividenden im Kalenderjahr</h2>${zeitraumSeg()}<div class="chart" id="c-div"></div>
+    <div class="card"><h2>${BN()}-Dividenden im Kalenderjahr</h2>${zeitraumSeg(D)}<div class="chart" id="c-div"></div>
       <div class="legend"><span><i style="background:var(--accent)"></i>Plan: Meilensteine am 31.12., Untergrenze bis Ziel</span><span><i style="background:var(--ink)"></i>Ist je Stichtag (im Jahr gezahlt plus noch erwartet)</span></div>
       <p class="muted">Ist und Meilenstein gelten jeweils für das ganze Kalenderjahr. Verglichen wird ein Stichtag deshalb mit dem Meilenstein seines Jahres, der Tooltip zeigt beide.</p></div>
     <div class="card"><h2>Dividendendeckung</h2><dl class="kv">
