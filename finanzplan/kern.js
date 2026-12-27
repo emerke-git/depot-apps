@@ -113,10 +113,12 @@
       const m0 = y === abJahr ? (abMonat || 1) : 1, m1 = y === bis ? (bisMonat || 12) : 12, n = Math.max(0, m1 - m0 + 1);
       const plan = wert(p, y) || 0;
       p.alt[y] = r2(v * n / 12 + plan * (12 - n) / 12);
+      if (p.altFormel) delete p.altFormel[y];   // von Hand eingetragen: die Formel überschreibt den Wert nicht mehr
     }
+    if (p.altFormel && !Object.keys(p.altFormel).length) delete p.altFormel;
     erweitern(d, abJahr, bis);
   }
-  function alternativLoeschen(p) { delete p.alt; }
+  function alternativLoeschen(p) { delete p.alt; delete p.altFormel; }
   // Ältere Dateien: Anpassungen (Zeitraum je Position) in Jahreswerte p.alt umrechnen
   function alternativUmstellen(d) {
     const a = d.alternativ; if (!a || !Array.isArray(a.anpassungen)) return;
@@ -315,7 +317,9 @@
       if (jahrGesperrt(d, y)) continue;
       const neu = r2(formelWert(d, r, y, (q, j) => wert(q, j)));
       if (p.werte[y] !== neu) { p.werte[y] = neu; g.push(y); }
-      // Szenario: hat eine Quelle in diesem Jahr einen Szenario-Wert, bekommt die Position einen berechneten Szenario-Wert
+      // Szenario: hat eine Quelle in diesem Jahr einen Szenario-Wert, bekommt die Position einen berechneten Szenario-Wert.
+      // Ein von Hand eingetragener Szenario-Wert (ohne Kennzeichen altFormel) hat Vorrang und bleibt stehen
+      if (p.alt && istZahl(p.alt[y]) && !(p.altFormel && p.altFormel[y])) continue;
       const mitAlt = (r.anteile || []).some(a => { const q = position(d, a.position); return q && q.alt && istZahl(q.alt[y]); });
       if (mitAlt) { p.alt = p.alt || {}; p.altFormel = p.altFormel || {}; p.alt[y] = r2(formelWert(d, r, y, (q, j) => alternativWert(d, q, j))); p.altFormel[y] = true; }
       else if (p.altFormel && p.altFormel[y]) { delete p.altFormel[y]; if (p.alt) delete p.alt[y]; }
@@ -1052,7 +1056,7 @@
     else if (feld === 'notiz') p.notiz = String(eingabe || '').trim();
     else if (feld === 'quelle') { if (eingabe) p.quelle = eingabe; else delete p.quelle; }
     else if (feld === 'quelleAb') { (p.quelleAb = p.quelleAb || {})[o.jahr] = eingabe || ''; }
-    else if (feld === 'altwert') { const v = jahresBetrag(eingabe, o.einheit); if (ungueltig(v)) return { fehler: FEHLER_ZAHL }; p.alt = p.alt || {}; if (v == null) delete p.alt[o.jahr]; else p.alt[o.jahr] = v; if (!hatAlternativ(p)) delete p.alt; }
+    else if (feld === 'altwert') { const v = jahresBetrag(eingabe, o.einheit); if (ungueltig(v)) return { fehler: FEHLER_ZAHL }; p.alt = p.alt || {}; if (v == null) delete p.alt[o.jahr]; else p.alt[o.jahr] = v; if (p.altFormel) { delete p.altFormel[o.jahr]; if (!Object.keys(p.altFormel).length) delete p.altFormel; } if (!hatAlternativ(p)) delete p.alt; }
     else if (feld === 'verteilung') { if (eingabe) p.verteilung = eingabe; else delete p.verteilung; }
     else if (feld === 'gruppe') { p.gruppe = eingabe; d.positionen = d.positionen.filter(x => x !== p); const i = d.positionen.map(x => x.gruppe).lastIndexOf(p.gruppe); d.positionen.splice(i + 1, 0, p); }
     else if (feld === 'wert') { const v = jahresBetrag(eingabe, o.einheit); if (ungueltig(v)) return { fehler: FEHLER_ZAHL }; if (v == null) delete p.werte[o.jahr]; else p.werte[o.jahr] = v; return { wert: v }; }
