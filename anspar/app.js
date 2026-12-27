@@ -202,14 +202,23 @@ function pfadDiagramm(host, D) {
   });
 }
 function divDiagramm(host, D) {
-  // Plan je Kalenderjahr: Dividenden-Meilenstein des Jahres (Stufe), Ist je Stichtag: im Jahr eingegangen (gezahlt + noch erwartet)
+  // Plan: Linien zwischen den Dividenden-Meilensteinen am 31.12. (Untergrenze und Ziel); Ist je Stichtag: im Jahr eingegangen (gezahlt + noch erwartet).
+  // Der Tooltip vergleicht mit dem Meilenstein des Stichtagsjahres, weil beide für dasselbe Kalenderjahr gelten.
   const q = D.letzt.dividenden ? divSt(D.letzt) / D.letzt.dividenden : 1; // Netto: Steueranteil des letzten Stichtags
-  const band = d => { const m = Kern.meilenstein(plan, +d.slice(0, 4)); return m && m.divZiel != null ? [m.divUntergrenze * q, m.divZiel * q] : null; };
+  const ms = plan.meilensteine.filter(m => m.divZiel != null).sort((x, y) => x.jahr - y.jahr).map(m => ({ d: m.jahr + '-12-31', u: m.divUntergrenze * q, z: m.divZiel * q }));
+  const band = d => {
+    for (let i = 0; i < ms.length; i++) {
+      if (d === ms[i].d) return [ms[i].u, ms[i].z];
+      if (i > 0 && d > ms[i - 1].d && d < ms[i].d) { const a = ms[i - 1], c = ms[i], f = (Kern.d(d) - Kern.d(a.d)) / (Kern.d(c.d) - Kern.d(a.d)); return [a.u + (c.u - a.u) * f, a.z + (c.z - a.z) * f]; }
+    }
+    return null;
+  };
+  const planJahr = d => { const m = Kern.meilenstein(plan, +d.slice(0, 4)); return m && m.divZiel != null ? [m.divUntergrenze * q, m.divZiel * q] : null; };
   zeitDiagramm(host, D, {
     H: 240, band,
     ist: D.st.filter(s => s.divJahr).map(s => ({ datum: s.datum, wert: divJ(s) })),
-    tip: d => { const s = D.st.find(x => x.datum === d && x.divJahr), w = band(d);
-      return `<b>${datum(d)}</b>` + (s ? `<br>Im Jahr ${d.slice(0, 4)} ${d.slice(5) === '12-31' ? 'gezahlt' : 'gezahlt + erwartet'}: <b>${eur(divJ(s))}</b>` : '') + (w ? `<br>Plan ${d.slice(0, 4)}: ${eur(w[0])} bis ${eur(w[1])}` : ''); }
+    tip: d => { const s = D.st.find(x => x.datum === d && x.divJahr), w = s ? planJahr(d) : band(d);
+      return `<b>${datum(d)}</b>` + (s ? `<br>Im Jahr ${d.slice(0, 4)} ${d.slice(5) === '12-31' ? 'gezahlt' : 'gezahlt + erwartet'}: <b>${eur(divJ(s))}</b>` : '') + (w ? `<br>Plan ${s ? d.slice(0, 4) : ''}${s ? ': ' : ''}${eur(w[0])} bis ${eur(w[1])}` : ''); }
   });
 }
 
@@ -388,7 +397,8 @@ function dividenden(D) {
     ${divNetto ? `<p class="muted" style="margin:0 0 10px">Netto ohne Freistellungsauftrag: ${pct(1 - Kern.nettoFaktor(plan, 'Dividendenaktien'), 3)} Abgeltungsteuer mit Soli auf Aktien, ${pct(1 - Kern.nettoFaktor(plan, 'Dividenden-ETFs'), 2)} auf Aktien-ETFs (30 % Teilfreistellung), ohne Kirchensteuer und ohne nicht anrechenbare Quellensteuer. Dividendendeckung, Lücke und Ampeln rechnen wie der Masterplan brutto.</p>` : ''}
     ${divSchaetzKarte(D)}
     <div class="card"><h2>${BN()}-Dividenden im Kalenderjahr</h2>${zeitraumSeg()}<div class="chart" id="c-div"></div>
-      <div class="legend"><span><i style="background:var(--accent)"></i>Plan: Untergrenze bis Ziel</span><span><i style="background:var(--ink)"></i>Ist je Stichtag (gezahlt seit 1.1. plus noch erwartet)</span></div></div>
+      <div class="legend"><span><i style="background:var(--accent)"></i>Plan: Meilensteine am 31.12., Untergrenze bis Ziel</span><span><i style="background:var(--ink)"></i>Ist je Stichtag (im Jahr gezahlt plus noch erwartet)</span></div>
+      <p class="muted">Ist und Meilenstein gelten jeweils für das ganze Kalenderjahr. Verglichen wird ein Stichtag deshalb mit dem Meilenstein seines Jahres, der Tooltip zeigt beide.</p></div>
     <div class="card"><h2>Dividendendeckung</h2><dl class="kv">
       <dt>Heute bei ${pct(plan.entnahmeQuote)} Entnahme</dt><dd>${pct(D.deckung)}</dd>
       <dt>Ende ${Kern.uebergabeJahr(plan)} bei ${pct(plan.rendite.untergrenze, 0)} / ${pct(plan.rendite.ziel)}</dt><dd>${pct(D.prog.untergrenze.deckung)} / ${pct(D.prog.ziel.deckung)}</dd>
