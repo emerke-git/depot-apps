@@ -51,8 +51,9 @@
     while (y <= bis) {
       const sp = sparrate(plan, y);
       if (abJ && y >= abJ && entnahmeJahr == null) entnahmeJahr = en.betrag || summe(w) * en.quote; // Wert am 31.12. davor
+      if (abJ && y >= abJ && m === 0) entnehmenJanuar(plan, w, entnahmeJahr);
       TOEPFE.forEach(t => { w[t] = w[t] * f + sp[t]; });
-      if (abJ && y >= abJ) entnehmen(plan, w, entnahmeJahr / 12);
+      if (abJ && y >= abJ) dividendenAuszahlen(plan, w);
       if (m === 11) {
         if (!(opts.ohneSonder || []).includes(y)) {
           const a = sonderAufteilung(plan, y, (opts.varianten || {})[y]);
@@ -66,16 +67,19 @@
     }
     return punkte;
   }
-  // Entnahme laut Masterplan: zuerst die Dividenden (Dividendenrendite je Topf), der Rest wird aus dem Wachstum verkauft;
-  // der Einkommens-Block wird nicht angetastet. Schalter entnahme.nurDividenden: nur die Dividenden, nichts verkaufen
-  // (die Lücke kommt aus dem Cash-Puffer).
-  function entnehmen(plan, w, betrag) {
+  // Entnahme laut Masterplan als Jahresentnahme im Januar: die erwarteten Dividenden des Jahres (Dividendenrendite je Topf)
+  // plus ein Verkauf aus dem Wachstum für den Rest bis zur Entnahme; der Einkommens-Block wird nicht verkauft.
+  // Die Dividenden werden im Lauf des Jahres ausgezahlt statt wieder angelegt. Schalter entnahme.nurDividenden:
+  // kein Verkauf, nur die Dividenden (die Lücke kommt aus dem Cash-Puffer).
+  function entnehmenJanuar(plan, w, betrag) {
+    if (plan.entnahme.nurDividenden) return;
     const dy = plan.divRenditeNeu || {};
-    const div = {}; TOEPFE.forEach(t => div[t] = w[t] * (dy[t] || 0) / 12);
-    if (plan.entnahme.nurDividenden) { TOEPFE.forEach(t => { w[t] -= div[t]; }); return; }
-    let rest = betrag;
-    EINKOMMEN.forEach(t => { const x = Math.min(div[t], rest); w[t] -= x; rest -= x; });
-    w.Wachstum -= rest;
+    const div = TOEPFE.reduce((a, t) => a + w[t] * (dy[t] || 0), 0);
+    w.Wachstum -= Math.max(0, betrag - div);
+  }
+  function dividendenAuszahlen(plan, w) {
+    const dy = plan.divRenditeNeu || {};
+    TOEPFE.forEach(t => { w[t] -= w[t] * (dy[t] || 0) / 12; });
   }
   function summe(o) { return TOEPFE.reduce((s, t) => s + (o[t] || 0), 0); }
 
