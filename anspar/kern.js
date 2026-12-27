@@ -118,20 +118,24 @@
     return { farbe, ziel, unter, abstandZiel: st.wert - ziel, abstandUnter: st.wert - unter };
   }
 
-  // Dividenden (erwartete Jahresdividende am Stichtag) gegen die Dividenden-Meilensteine.
-  // Dezember: Meilenstein des Jahres. Andere Monate: linear zwischen dem Vorjahres-Meilenstein
-  // (im ersten Jahr: Dividenden des ersten Stichtags) und dem Meilenstein des Jahres.
-  function divAmpel(plan, st, liste) {
-    const j = +st.datum.slice(0, 4), m = +st.datum.slice(5, 7);
-    const erster = Math.min.apply(null, plan.meilensteine.map(x => x.jahr));
-    if (j < erster) return { farbe: 'start', ziel: null, unter: null };
-    const ziel = meilenstein(plan, j); if (!ziel) return { farbe: 'start', ziel: null, unter: null };
-    const vor = meilenstein(plan, j - 1), basis = (liste && liste[0]) ? liste[0].dividenden : ziel.divUntergrenze;
-    const f = m === 12 ? 1 : m / 12;
-    const z = (vor ? vor.divZiel : basis) + ((ziel.divZiel - (vor ? vor.divZiel : basis)) * f);
-    const u = (vor ? vor.divUntergrenze : basis) + ((ziel.divUntergrenze - (vor ? vor.divUntergrenze : basis)) * f);
-    const farbe = st.dividenden >= z ? 'gruen' : st.dividenden >= u ? 'gelb' : 'rot';
-    return { farbe, ziel: z, unter: u, abstandZiel: st.dividenden - z, abstandUnter: st.dividenden - u };
+  // Im Kalenderjahr eingegangene Brutto-Dividenden laut Positionen eines Stichtags: gezahlt seit 1.1. plus noch erwartet.
+  // null, wenn der Stichtag keine gezahlten Dividenden kennt (ältere Dateien).
+  function divJahr(positionen) {
+    const ps = positionen || []; if (!ps.some(p => p.divYtd != null)) return null;
+    const toepfe = {}; TOEPFE.forEach(t => toepfe[t] = 0);
+    ps.forEach(p => { if (toepfe[p.block] != null) toepfe[p.block] += (p.divYtd || 0) + (p.divRest || 0); });
+    return { gesamt: TOEPFE.reduce((a, t) => a + toepfe[t], 0), toepfe };
+  }
+
+  // Dividenden-Ampel: im Kalenderjahr eingegangene Dividenden (am 31.12. gezahlt, sonst gezahlt plus noch erwartet,
+  // st.divJahr) gegen den Dividenden-Meilenstein dieses Jahres. Vor dem ersten Meilenstein 'start', ohne Wert 'fehlt'.
+  function divAmpel(plan, st) {
+    const j = +st.datum.slice(0, 4), m = meilenstein(plan, j);
+    if (!m) return { farbe: 'start', ziel: null, unter: null };
+    const v = st.divJahr ? st.divJahr.gesamt : null;
+    if (v == null) return { farbe: 'fehlt', ziel: m.divZiel, unter: m.divUntergrenze };
+    const farbe = v >= m.divZiel ? 'gruen' : v >= m.divUntergrenze ? 'gelb' : 'rot';
+    return { farbe, wert: v, ziel: m.divZiel, unter: m.divUntergrenze, abstandZiel: v - m.divZiel, abstandUnter: v - m.divUntergrenze };
   }
 
   // Zwei Jahresend-Stichtage (Dezember) in Folge unter der Untergrenze?
@@ -289,9 +293,9 @@
 
   // Brutto-Dividenden für das Jahr des Stichtags (gezahlt + noch erwartet) und eine Schätzung für das Folgejahr.
   // Laufendes Jahr: gezahlt laut Positionen (divYtd), Rest laut Positionen (divRest) oder anteilig aus der Jahresdividende.
-  // Folgejahr: Bestand × (1 + Div.-Wachstum je Topf), dazu Sparraten (restliche Monate des Jahres voll,
-  // Folgejahr im Schnitt 5,5 von 12 Monaten) und eine Sonderzahlung des Folgejahres zur Hälfte,
-  // neues Geld mit der Dividendenrendite für neues Geld.
+  // Folgejahr (im Kalenderjahr eingegangen): Mittel aus der Jahresdividende am Ende des laufenden Jahres und am Ende
+  // des Folgejahres; die Sonderzahlung kommt zum Jahresende und zahlt im Folgejahr noch nichts.
+  // Jahresdividende Ende Folgejahr (ende): Bestand × (1 + Div.-Wachstum) plus neues Geld mit voller Jahresrendite.
   function divSchaetzung(plan, st, positionen, opts) {
     opts = opts || {};
     const jahr = +st.datum.slice(0, 4), folge = jahr + 1, tag = d(st.datum);
@@ -306,18 +310,19 @@
       const gezahlt = mitYtd ? ps.filter(p => p.block === t).reduce((x, p) => x + (p.divYtd || 0), 0) : null;
       // Rest: je Position die Zahlungen im gleichen Zeitraum des Vorjahres (je Anteil × heutige Stückzahl), sonst anteilig
       const erwartet = mitRest ? ps.filter(p => p.block === t).reduce((x, p) => x + (p.divRest || 0), 0) : div * restTage / 365;
-      const bestand = div * (1 + g);
-      const spar = (spJ[t] * restMonate + spF[t] * 12 * 5.5 / 12) * n;
-      const sonder = so ? (so[t] || 0) * n * 0.5 : 0;
-      // Jahresdividende Ende Folgejahr (wie die Meilensteine): neues Geld mit voller Jahresrendite
-      const ende = bestand + (spJ[t] * restMonate + spF[t] * 12 + (so ? so[t] || 0 : 0)) * n;
-      toepfe[t] = { gezahlt, erwartet, jahrGesamt: gezahlt != null ? gezahlt + erwartet : null, bestand, spar, sonder, folge: bestand + spar + sonder, ende };
+      const bestand = div * (1 + g), neuJ = spJ[t] * restMonate * n, neuF = spF[t] * 12 * n, soF = so ? (so[t] || 0) * n : 0;
+      const endeJahr = div + neuJ, ende = bestand + neuJ + neuF + soF;
+      const folge = (endeJahr + ende - soF) / 2;
+      toepfe[t] = { gezahlt, erwartet, jahrGesamt: gezahlt != null ? gezahlt + erwartet : null, bestand, spar: neuJ + neuF / 2, sonder: 0, sonderEnde: soF, folge, ende };
     });
     const sum = k => TOEPFE.reduce((x, t) => x + (toepfe[t][k] || 0), 0);
-    const endeFolge = sum('ende'), k = divKorridor(plan, folge);
-    const farbe = k ? (endeFolge < k.unter ? 'rot' : endeFolge > k.ziel ? 'blau' : 'gruen') : 'start';
-    return { jahr, folge, toepfe, mitYtd, mitRest, endeFolge, korridor: k, farbe, gezahlt: mitYtd ? sum('gezahlt') : null, erwartet: sum('erwartet'), jahrGesamt: mitYtd ? sum('gezahlt') + sum('erwartet') : null,
-      bestand: sum('bestand'), spar: sum('spar'), sonder: sum('sonder'), folgeGesamt: sum('folge'), sonderOhne: ohne };
+    // Ampel (rot / grün / blau): im Kalenderjahr eingegangen gegen den Dividenden-Meilenstein des Jahres
+    const ampel = (v, k) => k && v != null ? (v < k.unter ? 'rot' : v > k.ziel ? 'blau' : 'gruen') : 'start';
+    const folgeGesamt = sum('folge'), jahrGesamt = mitYtd ? sum('gezahlt') + sum('erwartet') : null;
+    const k = divKorridor(plan, folge), kJ = divKorridor(plan, jahr);
+    return { jahr, folge, toepfe, mitYtd, mitRest, endeFolge: sum('ende'), korridor: k, farbe: ampel(folgeGesamt, k), korridorJahr: kJ, farbeJahr: ampel(jahrGesamt, kJ),
+      gezahlt: mitYtd ? sum('gezahlt') : null, erwartet: sum('erwartet'), jahrGesamt,
+      bestand: sum('bestand'), spar: sum('spar'), sonder: sum('sonderEnde'), folgeGesamt, sonderOhne: ohne };
   }
 
   // Netto ohne Freistellungsauftrag: Abgeltungsteuer 25 % plus Solidaritätszuschlag (26,375 %), ohne Kirchensteuer;
@@ -354,5 +359,5 @@
     return { farbe, datum, zeilen, anzahl: zeilen.length, grenze };
   }
 
-  return { divSchaetzung, divKorridor, nettoFaktor, kuerzungen, TOEPFE, EINKOMMEN, sparrate, sonderAufteilung, meilenstein, endJahr, uebergabeJahr, fortschreiben, planWert, stichtage, ampel, divAmpel, zweiJahreRot, divRenditen, prognose, deckungHeute, pufferCheck, crashStufe, abstandAllzeithoch, sonderzahlung, termine, einzelaktien, xirr, izfZeitraum, iso, d };
+  return { divSchaetzung, divKorridor, nettoFaktor, divJahr, kuerzungen, TOEPFE, EINKOMMEN, sparrate, sonderAufteilung, meilenstein, endJahr, uebergabeJahr, fortschreiben, planWert, stichtage, ampel, divAmpel, zweiJahreRot, divRenditen, prognose, deckungHeute, pufferCheck, crashStufe, abstandAllzeithoch, sonderzahlung, termine, einzelaktien, xirr, izfZeitraum, iso, d };
 });

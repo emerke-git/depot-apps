@@ -76,8 +76,11 @@ function ableiten() {
   const basisSt = st.filter(s => s.datum.slice(0, 7) === Kern.uebergabeJahr(plan) + '-12').pop();
   const prog = Kern.prognose(plan, letzt, { ohneSonder: ohneSonder.filter(j => j <= +letzt.datum.slice(0, 4)), entnahmeBasis: basisSt ? basisSt.wert : undefined });
   const positionen = (holdings.positionen || []).filter(p => p.datum === letzt.datum);
+  // je Stichtag die im Kalenderjahr eingegangenen Dividenden (gezahlt + noch erwartet), Grundlage der Dividenden-Ampel
+  const posJe = {}; (holdings.positionen || []).forEach(p => (posJe[p.datum] = posJe[p.datum] || []).push(p));
+  st.forEach(s => { s.divJahr = Kern.divJahr(posJe[s.datum]); });
   const divSch = Kern.divSchaetzung(plan, letzt, positionen, { ohneSonder });
-  return { divSch, st, letzt, xray, markt, prog, positionen, ampel: Kern.ampel(plan, letzt), divAmpel: Kern.divAmpel(plan, letzt, st), kuerz: Kern.kuerzungen(holdings.divCheck, 0.25), deckung: Kern.deckungHeute(plan, letzt), zweiRot: Kern.zweiJahreRot(plan, st) };
+  return { divSch, st, letzt, xray, markt, prog, positionen, ampel: Kern.ampel(plan, letzt), divAmpel: Kern.divAmpel(plan, letzt), kuerz: Kern.kuerzungen(holdings.divCheck, 0.25), deckung: Kern.deckungHeute(plan, letzt), zweiRot: Kern.zweiJahreRot(plan, st) };
 }
 
 // ---------- Diagramme (SVG) ----------
@@ -127,6 +130,7 @@ const nfT = t => divNetto ? Kern.nettoFaktor(plan, t) : 1;
 // Summe je Topf mit dem Netto-Faktor; ohne Topf-Werte bleibt der Gesamtwert
 function divSt(s) { const v = Kern.TOEPFE.map(t => (s.toepfe && s.toepfe[t] || {}).dividenden); return divNetto && v.every(x => x != null) ? Kern.TOEPFE.reduce((a, t, i) => a + v[i] * nfT(t), 0) : s.dividenden; }
 const BN = () => divNetto ? 'Netto' : 'Brutto';
+const divJ = s => !s.divJahr ? null : divNetto ? Kern.TOEPFE.reduce((a, t) => a + s.divJahr.toepfe[t] * nfT(t), 0) : s.divJahr.gesamt;
 const ZEITRAEUME = [['ytd', 'YTD'], ['1', '1 J.'], ['3', '3 J.'], ['5', '5 J.'], ['alles', 'Alles']];
 function zeitraumSeg() { return `<div class="seg" style="margin-bottom:10px">${ZEITRAEUME.map(([k, t]) => `<button data-zr="${k}" class="${zeitraum === k ? 'on' : ''}">${t}</button>`).join('')}</div>`; }
 // Anzeigebereich: „Alles“ = Plan-Start bis Ende der Planlaufzeit; sonst zurück ab dem letzten Stichtag (bzw. heute)
@@ -196,24 +200,14 @@ function pfadDiagramm(host, D) {
   });
 }
 function divDiagramm(host, D) {
-  // Plan je Datum: linear zwischen den Meilensteinen (31.12.); im ersten Jahr ab den Dividenden des ersten Stichtags (wie die Dividenden-Ampel)
-  const ms = plan.meilensteine.slice().sort((x, y) => x.jahr - y.jahr), st0 = D.st[0];
-  const stuetz = [{ d: (ms[0].jahr - 1) + '-12-31', u: st0 ? st0.dividenden : ms[0].divUntergrenze, z: st0 ? st0.dividenden : ms[0].divZiel }].concat(ms.map(m => ({ d: m.jahr + '-12-31', u: m.divUntergrenze, z: m.divZiel })));
-  const band = d => {
-    for (let i = 1; i < stuetz.length; i++) if (d <= stuetz[i].d && d >= stuetz[i - 1].d) {
-      const a = stuetz[i - 1], c = stuetz[i], f = (Kern.d(d) - Kern.d(a.d)) / (Kern.d(c.d) - Kern.d(a.d));
-      return [a.u + (c.u - a.u) * f, a.z + (c.z - a.z) * f];
-    }
-    return null;
-  };
-  // Netto: Plan mit dem Steueranteil des letzten Stichtags (Mischung der Töpfe), Ist je Stichtag je Topf
-  const q = D.letzt.dividenden ? divSt(D.letzt) / D.letzt.dividenden : 1;
-  const bandA = d => { const w = band(d); return w && [w[0] * q, w[1] * q]; };
+  // Plan je Kalenderjahr: Dividenden-Meilenstein des Jahres (Stufe), Ist je Stichtag: im Jahr eingegangen (gezahlt + noch erwartet)
+  const q = D.letzt.dividenden ? divSt(D.letzt) / D.letzt.dividenden : 1; // Netto: Steueranteil des letzten Stichtags
+  const band = d => { const m = Kern.meilenstein(plan, +d.slice(0, 4)); return m && m.divZiel != null ? [m.divUntergrenze * q, m.divZiel * q] : null; };
   zeitDiagramm(host, D, {
-    H: 240, band: bandA,
-    ist: D.st.map(s => ({ datum: s.datum, wert: divSt(s) })),
-    tip: d => { const s = D.st.find(x => x.datum === d), w = bandA(d);
-      return `<b>${datum(d)}</b>` + (s ? `<br>Ist (erwartet p.a.): <b>${eur(divSt(s))}</b>` : '') + (w ? `<br>Plan ${eur(w[0])} bis ${eur(w[1])}` : ''); }
+    H: 240, band,
+    ist: D.st.filter(s => s.divJahr).map(s => ({ datum: s.datum, wert: divJ(s) })),
+    tip: d => { const s = D.st.find(x => x.datum === d && x.divJahr), w = band(d);
+      return `<b>${datum(d)}</b>` + (s ? `<br>Im Jahr ${d.slice(0, 4)} ${d.slice(5) === '12-31' ? 'gezahlt' : 'gezahlt + erwartet'}: <b>${eur(divJ(s))}</b>` : '') + (w ? `<br>Plan ${d.slice(0, 4)}: ${eur(w[0])} bis ${eur(w[1])}` : ''); }
   });
 }
 
@@ -237,14 +231,17 @@ function cockpit(D) {
   const sub = a.farbe === 'start' ? `Erster Meilenstein 31.12.${ersterM.jahr}: Ziel ${eur(ersterM.ziel)}, Untergrenze ${eur(ersterM.untergrenze)}`
     : `Planpfad am ${datum(L.datum)}: Ziel ${eur(a.ziel)}, Untergrenze ${eur(a.unter)}`;
   const da = D.divAmpel;
-  const divTxt = da.farbe === 'start' ? `Erwartet ${eur(L.dividenden)} p.a.; Meilenstein ${ersterM.jahr}: ${eur(ersterM.divUntergrenze)} bis ${eur(ersterM.divZiel)}.` : `Erwartet ${eur(L.dividenden)} p.a.; Plan zum Stichtag ${eur(da.unter)} bis ${eur(da.ziel)}.`;
+  const jL = L.datum.slice(0, 4), divIst = L.divJahr ? `Im Jahr ${jL} ${L.datum.slice(5) === '12-31' ? 'gezahlt' : 'gezahlt und erwartet'}: ${eur(L.divJahr.gesamt)}` : `Jahresdividende ${eur(L.dividenden)}`;
+  const divTxt = da.farbe === 'start' ? `${divIst}; Meilenstein ${ersterM.jahr}: ${eur(ersterM.divUntergrenze)} bis ${eur(ersterM.divZiel)} im Jahr.`
+    : da.farbe === 'fehlt' ? `Die gezahlten Dividenden fehlen im Stichtag (Spalte „Dividenden brutto YTD“); Plan ${jL}: ${eur(da.unter)} bis ${eur(da.ziel)}.`
+    : `${divIst}; Plan ${jL}: ${eur(da.unter)} bis ${eur(da.ziel)}.`;
   const ampelTxt = a.farbe === 'start' ? 'Bewertet wird ab dem ersten Meilenstein.' : a.farbe === 'gruen' ? `${eur(a.abstandZiel)} über dem Ziel.` : a.farbe === 'gelb' ? `${eur(-a.abstandZiel)} unter dem Ziel, ${eur(a.abstandUnter)} über der Untergrenze.` : `${eur(-a.abstandUnter)} unter der Untergrenze.`;
   $('v-cockpit').innerHTML = piKarte() + `
     <div class="card hero"><div class="label">Strategie-Depot am ${datum(L.datum)}</div><div class="big">${eur(L.wert)}</div><div class="sub">${sub}</div></div>
     ${D.zweiRot ? `<div class="card"><div class="hinweis">Zwei Jahre in Folge unter der Untergrenze (bis ${D.zweiRot}). Laut Plan die Entnahmehöhe ab ${Kern.uebergabeJahr(plan) + 1} neu planen.</div></div>` : ''}
     <div class="card"><h2>Ampel</h2>
       <div class="ampel"><div class="dot ${a.farbe}">${a.farbe === 'gruen' ? '✓' : a.farbe === 'start' ? '•' : '!'}</div><div><div class="status">Depotwert: ${AMPEL_TEXT[a.farbe]}</div><div class="muted">${ampelTxt}</div></div></div>
-      <div class="ampel" style="margin-top:12px"><div class="dot ${da.farbe}">${da.farbe === 'gruen' ? '✓' : da.farbe === 'start' ? '•' : '!'}</div><div><div class="status">Dividenden: ${AMPEL_TEXT[da.farbe]}</div><div class="muted">${divTxt}</div></div></div>
+      <div class="ampel" style="margin-top:12px"><div class="dot ${da.farbe === 'fehlt' ? 'start' : da.farbe}">${da.farbe === 'gruen' ? '✓' : da.farbe === 'start' || da.farbe === 'fehlt' ? '•' : '!'}</div><div><div class="status">Dividenden: ${da.farbe === 'fehlt' ? 'Wert fehlt' : AMPEL_TEXT[da.farbe]}</div><div class="muted">${divTxt}</div></div></div>
       ${kuerzAmpel(D.kuerz)}</div>
     <div class="card"><h2>Kennzahlen</h2><div class="tiles">
       <div class="tile"><div class="v">${pct(D.deckung, 0)}</div><div class="l">Dividendendeckung heute bei ${pct(plan.entnahmeQuote)} Entnahme</div></div>
@@ -286,15 +283,15 @@ function pfad(D) {
   const status = a => `<span class="tag ${a.farbe === 'gruen' ? 'ok' : a.farbe === 'gelb' ? 'warn' : 'bad'}">${KURZTXT[a.farbe]}</span>`;
   const rows = plan.meilensteine.map(m => { const s = istJ[m.jahr]; const a = s ? Kern.ampel(plan, s) : null;
     return `<tr><td>${m.jahr}</td><td>${keur(m.untergrenze)} – ${keur(m.ziel)}</td><td>${s ? keur(s.wert) : ''}</td><td>${s ? status(a) : ''}</td></tr>`; }).join('');
-  const divRows = plan.meilensteine.map(m => { const s = istJ[m.jahr]; const a = s ? Kern.divAmpel(plan, s, D.st) : null;
-    return `<tr><td>${m.jahr}</td><td>${eur(m.divUntergrenze)} – ${eur(m.divZiel)}</td><td>${s ? eur(s.dividenden) : ''}</td><td>${s ? status(a) : ''}</td></tr>`; }).join('');
+  const divRows = plan.meilensteine.map(m => { const s = istJ[m.jahr]; const a = s ? Kern.divAmpel(plan, s) : null;
+    return `<tr><td>${m.jahr}</td><td>${eur(m.divUntergrenze)} – ${eur(m.divZiel)}</td><td>${s && s.divJahr ? eur(s.divJahr.gesamt) : ''}</td><td>${a && KURZTXT[a.farbe] ? status(a) : ''}</td></tr>`; }).join('');
   const pz = D.prog.ziel, pu = D.prog.untergrenze;
   $('v-pfad').innerHTML = `
     <div class="card"><h2>Depotwert gegen Zielpfad</h2>${zeitraumSeg()}<div class="chart" id="c-pfad"></div>
       <div class="legend"><span><i style="background:var(--band)"></i>Band Untergrenze bis Ziel</span><span><i style="background:var(--ink)"></i>Ist (Stichtage)</span>${zeitraum === 'alles' ? `<span><i style="background:var(--ink2)"></i>Fortschreibung ab ${datum(L.datum)} (gestrichelt)</span>` : ''}</div></div>
     <div class="card"><h2>Meilensteine am 31.12.</h2><div class="scroll"><h3 class="muted" style="font-size:14px;margin:4px 0">Depotwert</h3><table><tr><th>Jahr</th><th>Untergrenze – Ziel</th><th>Ist</th><th></th></tr>${rows}</table>
-      <h3 class="muted" style="font-size:14px;margin:16px 0 4px">Brutto-Dividenden pro Jahr</h3><table><tr><th>Jahr</th><th>Untergrenze – Ziel</th><th>Ist</th><th></th></tr>${divRows}</table></div>
-      <p class="muted">Ziel rechnet mit ${pct(plan.rendite.ziel)} Gesamtrendite nach Steuern, Untergrenze mit ${pct(plan.rendite.untergrenze, 0)}. Sonderzahlungen sind im Jahr ihres Eingangs enthalten.${plan.entnahme ? (plan.entnahme.nurDividenden ? ' Ab ' + plan.entnahme.abJahr + ' zieht der Pfad nur die Dividenden ab (Variante „nur Dividenden“, Lücke aus dem Cash-Puffer).' : ' Ab ' + plan.entnahme.abJahr + ' zieht der Pfad die Entnahme ab (' + pct(plan.entnahme.quote) + ' auf den Depotwert Ende ' + (plan.entnahme.abJahr - 1) + ', zuerst Dividenden, Rest aus dem Wachstum).') : ''} Dividenden-Ist ist die erwartete Jahresdividende am Dezember-Stichtag. Im April vergleicht das Cockpit mit dem anteiligen Pfad.</p></div>
+      <h3 class="muted" style="font-size:14px;margin:16px 0 4px">Brutto-Dividenden im Kalenderjahr</h3><table><tr><th>Jahr</th><th>Untergrenze – Ziel</th><th>Ist</th><th></th></tr>${divRows}</table></div>
+      <p class="muted">Ziel rechnet mit ${pct(plan.rendite.ziel)} Gesamtrendite nach Steuern, Untergrenze mit ${pct(plan.rendite.untergrenze, 0)}. Sonderzahlungen sind im Jahr ihres Eingangs enthalten.${plan.entnahme ? (plan.entnahme.nurDividenden ? ' Ab ' + plan.entnahme.abJahr + ' zieht der Pfad nur die Dividenden ab (Variante „nur Dividenden“, Lücke aus dem Cash-Puffer).' : ' Ab ' + plan.entnahme.abJahr + ' zieht der Pfad die Entnahme ab (' + pct(plan.entnahme.quote) + ' auf den Depotwert Ende ' + (plan.entnahme.abJahr - 1) + ', zuerst Dividenden, Rest aus dem Wachstum).') : ''} Dividenden-Ist sind die im Kalenderjahr gezahlten Brutto-Dividenden am Dezember-Stichtag (Spalte „Dividenden brutto YTD“). Unterjährig vergleicht das Cockpit gezahlt plus noch erwartet mit dem Meilenstein des Jahres.</p></div>
     <div class="card"><h2>${istEnde ? 'Startwerte für die Entnahme-App' : 'Prognose Ende ' + ende}</h2><dl class="kv">
       ${istEnde ? `<dt>Depotwert 31.12.${ende}</dt><dd>${eur(L.wert)}</dd><dt>Dividenden-Prognose ${ende + 1}</dt><dd>${eur(L.dividenden)}</dd>`
       : `<dt>Depotwert bei ${pct(plan.rendite.untergrenze, 0)} / ${pct(plan.rendite.ziel)}</dt><dd>${keur(pu.ende.wert)} / ${keur(pz.ende.wert)}</dd>
@@ -386,8 +383,8 @@ function dividenden(D) {
     <div class="seg" style="margin-bottom:10px"><button data-dsteuer="brutto" class="${divNetto ? '' : 'on'}">Brutto</button><button data-dsteuer="netto" class="${divNetto ? 'on' : ''}">Netto</button></div>
     ${divNetto ? `<p class="muted" style="margin:0 0 10px">Netto ohne Freistellungsauftrag: ${pct(1 - Kern.nettoFaktor(plan, 'Dividendenaktien'), 3)} Abgeltungsteuer mit Soli auf Aktien, ${pct(1 - Kern.nettoFaktor(plan, 'Dividenden-ETFs'), 2)} auf Aktien-ETFs (30 % Teilfreistellung), ohne Kirchensteuer und ohne nicht anrechenbare Quellensteuer. Dividendendeckung, Lücke und Ampeln rechnen wie der Masterplan brutto.</p>` : ''}
     ${divSchaetzKarte(D)}
-    <div class="card"><h2>Erwartete ${BN()}-Dividenden pro Jahr</h2>${zeitraumSeg()}<div class="chart" id="c-div"></div>
-      <div class="legend"><span><i style="background:var(--accent)"></i>Plan: Untergrenze bis Ziel</span><span><i style="background:var(--ink)"></i>Ist je Stichtag (erwartete Jahresdividende)</span></div></div>
+    <div class="card"><h2>${BN()}-Dividenden im Kalenderjahr</h2>${zeitraumSeg()}<div class="chart" id="c-div"></div>
+      <div class="legend"><span><i style="background:var(--accent)"></i>Plan: Untergrenze bis Ziel</span><span><i style="background:var(--ink)"></i>Ist je Stichtag (gezahlt seit 1.1. plus noch erwartet)</span></div></div>
     <div class="card"><h2>Dividendendeckung</h2><dl class="kv">
       <dt>Heute bei ${pct(plan.entnahmeQuote)} Entnahme</dt><dd>${pct(D.deckung)}</dd>
       <dt>Ende ${Kern.uebergabeJahr(plan)} bei ${pct(plan.rendite.untergrenze, 0)} / ${pct(plan.rendite.ziel)}</dt><dd>${pct(D.prog.untergrenze.deckung)} / ${pct(D.prog.ziel.deckung)}</dd>
@@ -407,23 +404,24 @@ function divTag(f) {
 }
 function divSchaetzKarte(D) {
   const S = D.divSch; if (!S) return '';
-  const sonderTxt = S.sonder ? ', Sonderzahlung ' + S.folge + ' zur Hälfte des Jahres' : S.sonderOhne ? ', ohne Sonderzahlung (abgewählt)' : '';
-  // Netto je Topf mit seinem Steuersatz; der Plan-Korridor mit der Mischung der Jahresdividende Ende Folgejahr (Ampel unverändert)
+  const sonderTxt = S.sonder ? ` Die Sonderzahlung Ende ${S.folge} zahlt erst ab ${S.folge + 1}.` : S.sonderOhne ? ' Ohne Sonderzahlung (abgewählt).' : '';
+  // Netto je Topf mit seinem Steuersatz; Plan mit dem Steueranteil der jeweiligen Summe (Ampel unverändert)
   const n = k => Kern.TOEPFE.reduce((a, t) => a + (S.toepfe[t][k] || 0) * nfT(t), 0);
-  const q = S.endeFolge ? n('ende') / S.endeFolge : 1;
+  const qF = S.folgeGesamt ? n('folge') / S.folgeGesamt : 1, qJ = S.jahrGesamt ? n('jahrGesamt') / S.jahrGesamt : 1;
   return `<div class="card"><h2>${BN()}-Dividenden ${S.jahr} und ${S.folge}</h2>
     <dl class="kv">
       <dt>${S.jahr}: gezahlt bis ${datum(D.letzt.datum)}</dt><dd>${S.mitYtd ? eur(n('gezahlt')) : '–'}</dd>
       <dt>${S.jahr}: noch erwartet</dt><dd>${eur(n('erwartet'))}</dd>
-      <dt><b>${S.jahr} gesamt</b></dt><dd><b>${S.mitYtd ? eur(n('jahrGesamt')) : '–'}</b></dd>
-      <dt><b>Schätzung ${S.folge}</b></dt><dd><b>${eur(n('folge'))}</b></dd>
-      <dt>Jahresdividende ab Ende ${S.folge} (12 Monate)</dt><dd>${S.korridor ? divTag(S.farbe) + ' ' : ''}${eur(n('ende'))}</dd>
-      ${S.korridor ? `<dt>Plan Ende ${S.folge}</dt><dd>${eur(S.korridor.unter * q)} bis ${eur(S.korridor.ziel * q)}</dd>` : ''}
+      <dt><b>${S.jahr} gesamt</b></dt><dd>${S.korridorJahr && S.mitYtd ? divTag(S.farbeJahr) + ' ' : ''}<b>${S.mitYtd ? eur(n('jahrGesamt')) : '–'}</b></dd>
+      ${S.korridorJahr ? `<dt>Plan ${S.jahr}</dt><dd>${eur(S.korridorJahr.unter * qJ)} bis ${eur(S.korridorJahr.ziel * qJ)}</dd>` : ''}
+      <dt><b>Schätzung ${S.folge}</b></dt><dd>${S.korridor ? divTag(S.farbe) + ' ' : ''}<b>${eur(n('folge'))}</b></dd>
+      ${S.korridor ? `<dt>Plan ${S.folge}</dt><dd>${eur(S.korridor.unter * qF)} bis ${eur(S.korridor.ziel * qF)}</dd>` : ''}
+      <dt>Jahresdividende ab Ende ${S.folge} (12 Monate)</dt><dd>${eur(n('ende'))}</dd>
     </dl>
     <div class="scroll"><table><tr><th>Topf</th><th>${S.jahr}</th><th>${S.folge}</th><th>davon neu</th></tr>
-      ${Kern.TOEPFE.map(t => { const z = S.toepfe[t], f = nfT(t); return `<tr><td>${t}</td><td>${z.jahrGesamt != null ? eur(z.jahrGesamt * f) : '–'}</td><td>${eur(z.folge * f)}</td><td>${eur((z.spar + z.sonder) * f)}</td></tr>`; }).join('')}
+      ${Kern.TOEPFE.map(t => { const z = S.toepfe[t], f = nfT(t); return `<tr><td>${t}</td><td>${z.jahrGesamt != null ? eur(z.jahrGesamt * f) : '–'}</td><td>${eur(z.folge * f)}</td><td>${eur(z.spar * f)}</td></tr>`; }).join('')}
     </table></div>
-    <p class="muted">${S.jahr}: ${S.mitYtd ? 'gezahlte Dividenden laut Stichtag, ' : 'die gezahlten Dividenden kommen mit dem nächsten Stichtag (Spalte „Dividenden brutto YTD“), '}der Rest ${S.mitRest ? 'je Position aus den Zahlungen im gleichen Zeitraum des Vorjahres (je Anteil mal heutige Stückzahl)' : 'anteilig aus der Jahresdividende je Topf bis 31.12.'}. ${S.folge}: heutige Jahresdividende je Topf mit dem geschätzten Dividendenwachstum, dazu die Sparpläne (im Schnitt 5,5 Monate Dividende im ersten Jahr)${sonderTxt}, neues Geld mit ${Kern.TOEPFE.map(t => KURZ[t] + ' ' + pct((plan.divRenditeNeu || {})[t], 2)).join(', ')}. „Schätzung“ ist, was im Kalenderjahr eingeht; neues Geld zahlt im ersten Jahr nur einen Teil. „Jahresdividende ab Ende“ ist, was der Bestand am 31.12. in den folgenden 12 Monaten abwirft, neues Geld mit voller Jahresrendite. So sind auch die Meilensteine gerechnet, darum vergleicht die Ampel diesen Wert mit dem Plan: rot unter der Untergrenze, grün im Korridor, blau über dem Ziel. ${divNetto ? 'Netto ohne Freistellungsauftrag, der Plan mit demselben Steueranteil' : 'Brutto, vor Steuern'}, keine Kursannahmen.</p></div>`;
+    <p class="muted">${S.jahr}: ${S.mitYtd ? 'gezahlte Dividenden laut Stichtag, ' : 'die gezahlten Dividenden kommen mit dem nächsten Stichtag (Spalte „Dividenden brutto YTD“), '}der Rest ${S.mitRest ? 'je Position aus den Zahlungen im gleichen Zeitraum des Vorjahres (je Anteil mal heutige Stückzahl)' : 'anteilig aus der Jahresdividende je Topf bis 31.12.'}. ${S.folge}: was im Kalenderjahr eingeht, als Mittel aus der Jahresdividende Ende ${S.jahr} und Ende ${S.folge}. Das enthält das geschätzte Dividendenwachstum je Topf zur Hälfte und die Sparpläne im Schnitt ein halbes Jahr, neues Geld mit ${Kern.TOEPFE.map(t => KURZ[t] + ' ' + pct((plan.divRenditeNeu || {})[t], 2)).join(', ')}.${sonderTxt} Die Ampel vergleicht die Dividenden im Kalenderjahr mit dem Meilenstein des Jahres: rot unter der Untergrenze, grün im Korridor, blau über dem Ziel. „Jahresdividende ab Ende“ ist, was der Bestand am 31.12. in den folgenden 12 Monaten abwirft. ${divNetto ? 'Netto ohne Freistellungsauftrag, der Plan mit demselben Steueranteil' : 'Brutto, vor Steuern'}, keine Kursannahmen.</p></div>`;
 }
 
 function pufferKarte(D) {
