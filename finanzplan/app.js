@@ -166,7 +166,14 @@ function renderUebersicht() {
 
 // Notiz einer Position: ⓘ neben dem Namen, Tipp klappt den Text auf (Tipp auf die Zeile öffnet weiter den Editor)
 const notizOffen = new Set();
-const regelMark = (p, jahr) => !p.regeln || (jahr && !Kern.regelFuer(d, p, jahr)) ? '' : `<button class="info" data-aktion="regel-info" data-id="${p.id}"${jahr ? ` data-jahr="${jahr}"` : ''} title="${p.regeln.some(r => r.art === 'formel') ? 'Formel' : 'Gespeicherte Fortschreibungsregel'}" aria-label="Regeln anzeigen">${p.regeln.some(r => r.art === 'formel') ? 'ƒ' : '↻'}</button>`;
+// Kennzeichen für Positionen mit Regel (↻) oder Formel (ƒ). Mit Jahr: gilt dort keine Regel, erscheint das Zeichen blass
+const regelMark = (p, jahr) => {
+  const alle = p.regeln || []; if (!alle.length) return '';
+  const r = jahr ? Kern.regelFuer(d, p, jahr) : null, l = r ? [r] : alle;
+  const ff = l.some(x => x.art === 'formel'), rr = l.some(x => x.art !== 'formel'), zeichen = (ff ? 'ƒ' : '') + (rr ? '↻' : '');
+  const titel = (ff && rr ? 'Formel und Regel' : ff ? 'Formel' : 'Gespeicherte Fortschreibungsregel') + (jahr && !r ? ', gilt nicht in ' + jahr : '');
+  return `<button class="info${jahr && !r ? ' blass' : ''}" data-aktion="regel-info" data-id="${p.id}"${jahr ? ` data-jahr="${jahr}"` : ''} title="${titel}" aria-label="Regeln anzeigen">${zeichen}</button>`;
+};
 const notizInfo = p => p.notiz ? `<button class="info" data-aktion="notiz" data-id="${p.id}" aria-label="Notiz anzeigen">ⓘ</button>${notizOffen.has(p.id) ? `<span class="q notiz">${esc(p.notiz)}</span>` : ''}` : '';
 // ---------- Jahresplan ----------
 const BEREICHE = [['cashflow', 'Cashflow'], ['vermoegen', 'Vermögen'], ['rente', 'Rentenpunkte']];
@@ -179,7 +186,7 @@ function renderPlan() {
   const y = ui.planJahr, jd = d.jahre[y] || {}, mitIst = !!(jd.ist);
   const kopf = `<div class="card">${bereichWahl()}<div class="leiste">${ui.alleJahre ? '<b>Alle Jahre</b>' : jahrWahl('plan', y, jahre)}
     ${seg('einheit', [['monat', 'Monat'], ['jahr', 'Jahr']], ui.einheit)}${seg('alleJahre', [['false', 'Ein Jahr'], ['true', 'Alle Jahre']], ui.alleJahre)}</div>
-    <p class="klein" style="margin-bottom:0">Werte ${einh()}, Ausgaben positiv. Tippe auf eine Position, um sie für alle Jahre zu bearbeiten. ${Kern.alternativVorhanden(d) ? `◆ = Wert im Szenario „${esc(Kern.alternativName(d))}“. ` : ''}${ui.alleJahre ? '' : jahrStatus(y)}</p></div>`;
+    <p class="klein" style="margin-bottom:0">Werte ${einh()}, Ausgaben positiv. Tippe auf eine Position, um sie für alle Jahre zu bearbeiten. ↻ = Regel, ƒ = Formel (blass: gilt in anderen Jahren). ${Kern.alternativVorhanden(d) ? `◆ = Wert im Szenario „${esc(Kern.alternativName(d))}“. ` : ''}${ui.alleJahre ? '' : jahrStatus(y)}</p></div>`;
   let tabelle;
   if (ui.alleJahre) {
     tabelle = `<div class="card"><div class="scroll hoch"><table class="fix1"><tr><th class="l">Position</th>${jahre.map(j => `<th>${j}</th>`).join('')}</tr>
