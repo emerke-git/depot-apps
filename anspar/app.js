@@ -128,6 +128,8 @@ let zeitraum = 'alles'; // gemerkt in der Daten-Datei (einstellungen.zeitraum), 
 let divNetto = false; // Brutto/Netto im Dividenden-Tab, gemerkt in der Daten-Datei (einstellungen.divNetto)
 const nfT = t => divNetto ? Kern.nettoFaktor(plan, t) : 1;
 // Summe je Topf mit dem Netto-Faktor; ohne Topf-Werte bleibt der Gesamtwert
+// Steuer-Umschalter (gemeinsam für Dividenden-Tab und Meilensteine)
+const steuerSeg = (stil) => `<div class="seg" style="${stil || 'margin-bottom:10px'}"><button data-dsteuer="brutto" class="${divNetto ? '' : 'on'}">Brutto</button><button data-dsteuer="netto" class="${divNetto ? 'on' : ''}">Netto</button></div>`;
 function divSt(s) { const v = Kern.TOEPFE.map(t => (s.toepfe && s.toepfe[t] || {}).dividenden); return divNetto && v.every(x => x != null) ? Kern.TOEPFE.reduce((a, t, i) => a + v[i] * nfT(t), 0) : s.dividenden; }
 const BN = () => divNetto ? 'Netto' : 'Brutto';
 const divJ = s => !s.divJahr ? null : divNetto ? Kern.TOEPFE.reduce((a, t) => a + s.divJahr.toepfe[t] * nfT(t), 0) : s.divJahr.gesamt;
@@ -283,14 +285,16 @@ function pfad(D) {
   const status = a => `<span class="tag ${a.farbe === 'gruen' ? 'ok' : a.farbe === 'gelb' ? 'warn' : 'bad'}">${KURZTXT[a.farbe]}</span>`;
   const rows = plan.meilensteine.map(m => { const s = istJ[m.jahr]; const a = s ? Kern.ampel(plan, s) : null;
     return `<tr><td>${m.jahr}</td><td>${keur(m.untergrenze)} – ${keur(m.ziel)}</td><td>${s ? keur(s.wert) : ''}</td><td>${s ? status(a) : ''}</td></tr>`; }).join('');
+  // Netto: Ist je Topf mit seinem Steuersatz, Plan mit dem Steueranteil des letzten Stichtags (wie im Dividenden-Tab); Ampel bleibt brutto
+  const qM = L.dividenden ? divSt(L) / L.dividenden : 1;
   const divRows = plan.meilensteine.map(m => { const s = istJ[m.jahr]; const a = s ? Kern.divAmpel(plan, s) : null;
-    return `<tr><td>${m.jahr}</td><td>${eur(m.divUntergrenze)} – ${eur(m.divZiel)}</td><td>${s && s.divJahr ? eur(s.divJahr.gesamt) : ''}</td><td>${a && KURZTXT[a.farbe] ? status(a) : ''}</td></tr>`; }).join('');
+    return `<tr><td>${m.jahr}</td><td>${eur(m.divUntergrenze * qM)} – ${eur(m.divZiel * qM)}</td><td>${s && s.divJahr ? eur(divJ(s)) : ''}</td><td>${a && KURZTXT[a.farbe] ? status(a) : ''}</td></tr>`; }).join('');
   const pz = D.prog.ziel, pu = D.prog.untergrenze;
   $('v-pfad').innerHTML = `
     <div class="card"><h2>Depotwert gegen Zielpfad</h2>${zeitraumSeg()}<div class="chart" id="c-pfad"></div>
       <div class="legend"><span><i style="background:var(--band)"></i>Band Untergrenze bis Ziel</span><span><i style="background:var(--ink)"></i>Ist (Stichtage)</span>${zeitraum === 'alles' ? `<span><i style="background:var(--ink2)"></i>Fortschreibung ab ${datum(L.datum)} (gestrichelt)</span>` : ''}</div></div>
     <div class="card"><h2>Meilensteine am 31.12.</h2><div class="scroll"><h3 class="muted" style="font-size:14px;margin:4px 0">Depotwert</h3><table><tr><th>Jahr</th><th>Untergrenze – Ziel</th><th>Ist</th><th></th></tr>${rows}</table>
-      <h3 class="muted" style="font-size:14px;margin:16px 0 4px">Brutto-Dividenden im Kalenderjahr</h3><table><tr><th>Jahr</th><th>Untergrenze – Ziel</th><th>Ist</th><th></th></tr>${divRows}</table></div>
+      <h3 class="muted" style="font-size:14px;margin:16px 0 4px">${BN()}-Dividenden im Kalenderjahr</h3>${steuerSeg('margin:4px 0 8px')}${divNetto ? '<p class="muted" style="margin:0 0 6px">Netto ohne Freistellungsauftrag, der Plan mit dem Steueranteil des letzten Stichtags. Die Ampel bewertet brutto.</p>' : ''}<table><tr><th>Jahr</th><th>Untergrenze – Ziel</th><th>Ist</th><th></th></tr>${divRows}</table></div>
       <p class="muted">Ziel rechnet mit ${pct(plan.rendite.ziel)} Gesamtrendite nach Steuern, Untergrenze mit ${pct(plan.rendite.untergrenze, 0)}. Sonderzahlungen sind im Jahr ihres Eingangs enthalten.${plan.entnahme ? (plan.entnahme.nurDividenden ? ' Ab ' + plan.entnahme.abJahr + ' zieht der Pfad nur die Dividenden ab (Variante „nur Dividenden“, Lücke aus dem Cash-Puffer).' : ' Ab ' + plan.entnahme.abJahr + ' zieht der Pfad die Entnahme ab (' + pct(plan.entnahme.quote) + ' auf den Depotwert Ende ' + (plan.entnahme.abJahr - 1) + ', zuerst Dividenden, Rest aus dem Wachstum).') : ''} Dividenden-Ist sind die im Kalenderjahr gezahlten Brutto-Dividenden am Dezember-Stichtag (Spalte „Dividenden brutto YTD“). Unterjährig vergleicht das Cockpit gezahlt plus noch erwartet mit dem Meilenstein des Jahres.</p></div>
     <div class="card"><h2>${istEnde ? 'Startwerte für die Entnahme-App' : 'Prognose Ende ' + ende}</h2><dl class="kv">
       ${istEnde ? `<dt>Depotwert 31.12.${ende}</dt><dd>${eur(L.wert)}</dd><dt>Dividenden-Prognose ${ende + 1}</dt><dd>${eur(L.dividenden)}</dd>`
@@ -380,7 +384,7 @@ function toepfeUeberblick(D) {
 function dividenden(D) {
   const L = D.letzt, dr = Kern.divRenditen(L);
   $('v-div').innerHTML = `
-    <div class="seg" style="margin-bottom:10px"><button data-dsteuer="brutto" class="${divNetto ? '' : 'on'}">Brutto</button><button data-dsteuer="netto" class="${divNetto ? 'on' : ''}">Netto</button></div>
+    ${steuerSeg()}
     ${divNetto ? `<p class="muted" style="margin:0 0 10px">Netto ohne Freistellungsauftrag: ${pct(1 - Kern.nettoFaktor(plan, 'Dividendenaktien'), 3)} Abgeltungsteuer mit Soli auf Aktien, ${pct(1 - Kern.nettoFaktor(plan, 'Dividenden-ETFs'), 2)} auf Aktien-ETFs (30 % Teilfreistellung), ohne Kirchensteuer und ohne nicht anrechenbare Quellensteuer. Dividendendeckung, Lücke und Ampeln rechnen wie der Masterplan brutto.</p>` : ''}
     ${divSchaetzKarte(D)}
     <div class="card"><h2>${BN()}-Dividenden im Kalenderjahr</h2>${zeitraumSeg()}<div class="chart" id="c-div"></div>
@@ -405,9 +409,10 @@ function divTag(f) {
 function divSchaetzKarte(D) {
   const S = D.divSch; if (!S) return '';
   const sonderTxt = S.sonder ? ` Die Sonderzahlung Ende ${S.folge} zahlt erst ab ${S.folge + 1}.` : S.sonderOhne ? ' Ohne Sonderzahlung (abgewählt).' : '';
-  // Netto je Topf mit seinem Steuersatz; Plan mit dem Steueranteil der jeweiligen Summe (Ampel unverändert)
+  // Netto je Topf mit seinem Steuersatz (Ampel unverändert)
   const n = k => Kern.TOEPFE.reduce((a, t) => a + (S.toepfe[t][k] || 0) * nfT(t), 0);
-  const qF = S.folgeGesamt ? n('folge') / S.folgeGesamt : 1, qJ = S.jahrGesamt ? n('jahrGesamt') / S.jahrGesamt : 1;
+  // Plan netto mit dem Steueranteil des letzten Stichtags, wie bei den Meilensteinen
+  const qF = D.letzt.dividenden ? divSt(D.letzt) / D.letzt.dividenden : 1, qJ = qF;
   return `<div class="card"><h2>${BN()}-Dividenden ${S.jahr} und ${S.folge}</h2>
     <dl class="kv">
       <dt>${S.jahr}: gezahlt bis ${datum(D.letzt.datum)}</dt><dd>${S.mitYtd ? eur(n('gezahlt')) : '–'}</dd>
@@ -772,7 +777,7 @@ document.addEventListener('click', e => {
   }
   else if (t.dataset.dsteuer) {
     divNetto = einstellungen.divNetto = t.dataset.dsteuer === 'netto'; tipWeg();
-    dividenden(ableiten());
+    const D = ableiten(); dividenden(D); pfad(D); // Dividenden-Tab und Meilensteine nutzen denselben Umschalter
     if (autoSpeichern()) speichernJetzt(false);
   }
   else if (t.dataset.topf) { topfTab = t.dataset.topf; toepfe(ableiten()); }
