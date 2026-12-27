@@ -320,6 +320,15 @@
       bestand: sum('bestand'), spar: sum('spar'), sonder: sum('sonder'), folgeGesamt: sum('folge'), sonderOhne: ohne };
   }
 
+  // Netto ohne Freistellungsauftrag: Abgeltungsteuer 25 % plus Solidaritätszuschlag (26,375 %), ohne Kirchensteuer;
+  // Aktienfonds mit 30 % Teilfreistellung. Abweichende Sätze optional in plan.steuer ({ satz, teilfreistellung: { Topf: Anteil } }).
+  const STEUER = { satz: 0.26375, teilfreistellung: { 'Wachstum': 0.3, 'Dividenden-ETFs': 0.3, 'Dividendenaktien': 0 } };
+  function nettoFaktor(plan, topf) {
+    const st = (plan && plan.steuer) || {}, satz = st.satz != null ? st.satz : STEUER.satz;
+    const tf = Object.assign({}, STEUER.teilfreistellung, st.teilfreistellung);
+    return 1 - satz * (1 - (tf[topf] || 0));
+  }
+
   // Dividenden-Korridor (Untergrenze bis Ziel) für das Jahresende eines Jahres, zwischen Meilensteinen linear; vor dem ersten Meilenstein null
   function divKorridor(plan, jahr) {
     const ms = (plan.meilensteine || []).filter(m => m.divZiel != null).sort((a, b) => a.jahr - b.jahr);
@@ -345,5 +354,5 @@
     return { farbe, datum, zeilen, anzahl: zeilen.length, grenze };
   }
 
-  return { divSchaetzung, divKorridor, kuerzungen, TOEPFE, EINKOMMEN, sparrate, sonderAufteilung, meilenstein, endJahr, uebergabeJahr, fortschreiben, planWert, stichtage, ampel, divAmpel, zweiJahreRot, divRenditen, prognose, deckungHeute, pufferCheck, crashStufe, abstandAllzeithoch, sonderzahlung, termine, einzelaktien, xirr, izfZeitraum, iso, d };
+  return { divSchaetzung, divKorridor, nettoFaktor, kuerzungen, TOEPFE, EINKOMMEN, sparrate, sonderAufteilung, meilenstein, endJahr, uebergabeJahr, fortschreiben, planWert, stichtage, ampel, divAmpel, zweiJahreRot, divRenditen, prognose, deckungHeute, pufferCheck, crashStufe, abstandAllzeithoch, sonderzahlung, termine, einzelaktien, xirr, izfZeitraum, iso, d };
 });
