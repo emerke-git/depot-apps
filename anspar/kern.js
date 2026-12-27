@@ -288,7 +288,7 @@
   }
 
   // Brutto-Dividenden für das Jahr des Stichtags (gezahlt + noch erwartet) und eine Schätzung für das Folgejahr.
-  // Laufendes Jahr: gezahlt laut Positionen (divYtd), Rest = Jahresdividende je Topf anteilig bis 31.12.
+  // Laufendes Jahr: gezahlt laut Positionen (divYtd), Rest laut Positionen (divRest) oder anteilig aus der Jahresdividende.
   // Folgejahr: Bestand × (1 + Div.-Wachstum je Topf), dazu Sparraten (restliche Monate des Jahres voll,
   // Folgejahr im Schnitt 5,5 von 12 Monaten) und eine Sonderzahlung des Folgejahres zur Hälfte,
   // neues Geld mit der Dividendenrendite für neues Geld.
@@ -297,22 +297,36 @@
     const jahr = +st.datum.slice(0, 4), folge = jahr + 1, tag = d(st.datum);
     const restTage = Math.max(0, (jahrEnde(jahr) - tag) / 864e5), restMonate = 11 - tag.getUTCMonth();
     const neu = plan.divRenditeNeu || divRenditen(st);
-    const ps = positionen || [], mitYtd = ps.some(p => p.divYtd != null);
+    const ps = positionen || [], mitYtd = ps.some(p => p.divYtd != null), mitRest = ps.some(p => p.divRest != null);
     const spJ = sparrate(plan, jahr), spF = sparrate(plan, folge);
     const ohne = (opts.ohneSonder || []).includes(folge), so = ohne ? null : sonderAufteilung(plan, folge);
     const toepfe = {};
     TOEPFE.forEach(t => {
       const z = st.toepfe[t] || {}, div = z.dividenden || 0, g = z.divWachstum || 0, n = neu[t] || 0;
       const gezahlt = mitYtd ? ps.filter(p => p.block === t).reduce((x, p) => x + (p.divYtd || 0), 0) : null;
-      const erwartet = div * restTage / 365;
+      // Rest: je Position die Zahlungen im gleichen Zeitraum des Vorjahres (je Anteil × heutige Stückzahl), sonst anteilig
+      const erwartet = mitRest ? ps.filter(p => p.block === t).reduce((x, p) => x + (p.divRest || 0), 0) : div * restTage / 365;
       const bestand = div * (1 + g);
       const spar = (spJ[t] * restMonate + spF[t] * 12 * 5.5 / 12) * n;
       const sonder = so ? (so[t] || 0) * n * 0.5 : 0;
-      toepfe[t] = { gezahlt, erwartet, jahrGesamt: gezahlt != null ? gezahlt + erwartet : null, bestand, spar, sonder, folge: bestand + spar + sonder };
+      // Jahresdividende Ende Folgejahr (wie die Meilensteine): neues Geld mit voller Jahresrendite
+      const ende = bestand + (spJ[t] * restMonate + spF[t] * 12 + (so ? so[t] || 0 : 0)) * n;
+      toepfe[t] = { gezahlt, erwartet, jahrGesamt: gezahlt != null ? gezahlt + erwartet : null, bestand, spar, sonder, folge: bestand + spar + sonder, ende };
     });
     const sum = k => TOEPFE.reduce((x, t) => x + (toepfe[t][k] || 0), 0);
-    return { jahr, folge, toepfe, mitYtd, gezahlt: mitYtd ? sum('gezahlt') : null, erwartet: sum('erwartet'), jahrGesamt: mitYtd ? sum('gezahlt') + sum('erwartet') : null,
+    const endeFolge = sum('ende'), k = divKorridor(plan, folge);
+    const farbe = k ? (endeFolge < k.unter ? 'rot' : endeFolge > k.ziel ? 'blau' : 'gruen') : 'start';
+    return { jahr, folge, toepfe, mitYtd, mitRest, endeFolge, korridor: k, farbe, gezahlt: mitYtd ? sum('gezahlt') : null, erwartet: sum('erwartet'), jahrGesamt: mitYtd ? sum('gezahlt') + sum('erwartet') : null,
       bestand: sum('bestand'), spar: sum('spar'), sonder: sum('sonder'), folgeGesamt: sum('folge'), sonderOhne: ohne };
+  }
+
+  // Dividenden-Korridor (Untergrenze bis Ziel) für das Jahresende eines Jahres, zwischen Meilensteinen linear; vor dem ersten Meilenstein null
+  function divKorridor(plan, jahr) {
+    const ms = (plan.meilensteine || []).filter(m => m.divZiel != null).sort((a, b) => a.jahr - b.jahr);
+    if (!ms.length || jahr < ms[0].jahr || jahr > ms[ms.length - 1].jahr) return null;
+    const m = ms.find(x => x.jahr === jahr); if (m) return { unter: m.divUntergrenze, ziel: m.divZiel };
+    const a = ms.filter(x => x.jahr < jahr).pop(), b = ms.find(x => x.jahr > jahr), f = (jahr - a.jahr) / (b.jahr - a.jahr);
+    return { unter: a.divUntergrenze + (b.divUntergrenze - a.divUntergrenze) * f, ziel: a.divZiel + (b.divZiel - a.divZiel) * f };
   }
 
   // 25-%-Regel: letzter Dividenden-Check, Rückgang gegen die höchste reguläre Jahresdividende der letzten 3 Jahre
@@ -331,5 +345,5 @@
     return { farbe, datum, zeilen, anzahl: zeilen.length, grenze };
   }
 
-  return { divSchaetzung, kuerzungen, TOEPFE, EINKOMMEN, sparrate, sonderAufteilung, meilenstein, endJahr, uebergabeJahr, fortschreiben, planWert, stichtage, ampel, divAmpel, zweiJahreRot, divRenditen, prognose, deckungHeute, pufferCheck, crashStufe, abstandAllzeithoch, sonderzahlung, termine, einzelaktien, xirr, izfZeitraum, iso, d };
+  return { divSchaetzung, divKorridor, kuerzungen, TOEPFE, EINKOMMEN, sparrate, sonderAufteilung, meilenstein, endJahr, uebergabeJahr, fortschreiben, planWert, stichtage, ampel, divAmpel, zweiJahreRot, divRenditen, prognose, deckungHeute, pufferCheck, crashStufe, abstandAllzeithoch, sonderzahlung, termine, einzelaktien, xirr, izfZeitraum, iso, d };
 });

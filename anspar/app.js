@@ -391,6 +391,10 @@ function dividenden(D) {
   divDiagramm($('c-div'), D);
 }
 
+function divTag(f) {
+  const T = { rot: ['bad', 'unter Plan'], gruen: ['ok', 'im Plan'], blau: ['blue', 'über Ziel'] }[f];
+  return T ? `<span class="tag ${T[0]}">${T[1]}</span>` : '';
+}
 function divSchaetzKarte(D) {
   const S = D.divSch; if (!S) return '';
   const sonderTxt = S.sonder ? ', Sonderzahlung ' + S.folge + ' zur Hälfte des Jahres' : S.sonderOhne ? ', ohne Sonderzahlung (abgewählt)' : '';
@@ -400,11 +404,13 @@ function divSchaetzKarte(D) {
       <dt>${S.jahr}: noch erwartet</dt><dd>${eur(S.erwartet)}</dd>
       <dt><b>${S.jahr} gesamt</b></dt><dd><b>${S.mitYtd ? eur(S.jahrGesamt) : '–'}</b></dd>
       <dt><b>Schätzung ${S.folge}</b></dt><dd><b>${eur(S.folgeGesamt)}</b></dd>
+      <dt>Jahresdividende Ende ${S.folge}</dt><dd>${S.korridor ? divTag(S.farbe) + ' ' : ''}${eur(S.endeFolge)}</dd>
+      ${S.korridor ? `<dt>Plan Ende ${S.folge}</dt><dd>${eur(S.korridor.unter)} bis ${eur(S.korridor.ziel)}</dd>` : ''}
     </dl>
     <div class="scroll"><table><tr><th>Topf</th><th>${S.jahr}</th><th>${S.folge}</th><th>davon neu</th></tr>
       ${Kern.TOEPFE.map(t => { const z = S.toepfe[t]; return `<tr><td>${t}</td><td>${z.jahrGesamt != null ? eur(z.jahrGesamt) : '–'}</td><td>${eur(z.folge)}</td><td>${eur(z.spar + z.sonder)}</td></tr>`; }).join('')}
     </table></div>
-    <p class="muted">${S.jahr}: ${S.mitYtd ? 'gezahlte Brutto-Dividenden laut Stichtag, ' : 'die gezahlten Dividenden kommen mit dem nächsten Stichtag (Spalte „Dividenden brutto YTD“), '}der Rest anteilig aus der Jahresdividende je Topf bis 31.12. ${S.folge}: heutige Jahresdividende je Topf mit dem geschätzten Dividendenwachstum, dazu die Sparpläne (im Schnitt 5,5 Monate Dividende im ersten Jahr)${sonderTxt}, neues Geld mit ${Kern.TOEPFE.map(t => KURZ[t] + ' ' + pct((plan.divRenditeNeu || {})[t], 2)).join(', ')}. Brutto, vor Steuern, keine Kursannahmen.</p></div>`;
+    <p class="muted">${S.jahr}: ${S.mitYtd ? 'gezahlte Brutto-Dividenden laut Stichtag, ' : 'die gezahlten Dividenden kommen mit dem nächsten Stichtag (Spalte „Dividenden brutto YTD“), '}der Rest ${S.mitRest ? 'je Position aus den Zahlungen im gleichen Zeitraum des Vorjahres (je Anteil mal heutige Stückzahl)' : 'anteilig aus der Jahresdividende je Topf bis 31.12.'}. ${S.folge}: heutige Jahresdividende je Topf mit dem geschätzten Dividendenwachstum, dazu die Sparpläne (im Schnitt 5,5 Monate Dividende im ersten Jahr)${sonderTxt}, neues Geld mit ${Kern.TOEPFE.map(t => KURZ[t] + ' ' + pct((plan.divRenditeNeu || {})[t], 2)).join(', ')}. Die Ampel vergleicht wie die Meilensteine die Jahresdividende am Jahresende (neues Geld mit voller Jahresrendite) mit dem Plan: rot unter der Untergrenze, grün im Korridor, blau über dem Ziel. Brutto, vor Steuern, keine Kursannahmen.</p></div>`;
 }
 
 function pufferKarte(D) {
@@ -540,11 +546,14 @@ function stichtagAusBestand(b) {
     if (p.depot && !String(q.depot).split(', ').includes(p.depot)) q.depot += ', ' + p.depot;
   });
   // Zahlungsströme: Kauf/Einbuchung negativ, Verkauf/Ausbuchung/Dividende positiv; Einzahlung = Käufe − Verkäufe
-  const cf = {}, einz = {}, divYtd = {}, jahrAnfang = tag.slice(0, 4) + '-01-01';
+  const cf = {}, einz = {}, divYtd = {}, divVj = {}, jahrAnfang = tag.slice(0, 4) + '-01-01';
+  // Noch erwartete Dividenden: Zahlungen im gleichen Zeitraum des Vorjahres (Stichtag bis 31.12.), je Anteil
+  const vjTag = (+tag.slice(0, 4) - 1) + tag.slice(4), vjEnde = (+tag.slice(0, 4) - 1) + '-12-31';
   (b.aktivitaeten || []).forEach(a => {
     const t = topfVon[a.isin]; if (!t || !a.datum) return;
     const v = Math.abs(a.betragEur || 0), vz = (a.typ === 'buy' || a.typ === 'transfer_in') ? -1 : 1;
     if (a.typ === 'dividend' && a.datum >= jahrAnfang && a.datum <= tag) divYtd[a.isin] = (divYtd[a.isin] || 0) + v;
+    if (a.typ === 'dividend' && a.datum > vjTag && a.datum <= vjEnde && a.stueck) (divVj[a.isin] = divVj[a.isin] || []).push(v / a.stueck);
     (cf[t] = cf[t] || []).push({ datum: a.datum, betrag: vz * v }); (cf[a.isin] = cf[a.isin] || []).push({ datum: a.datum, betrag: vz * v });
     if (a.typ !== 'dividend') einz[a.isin] = (einz[a.isin] || 0) - vz * v;
   });
@@ -555,11 +564,11 @@ function stichtagAusBestand(b) {
     const rend = l && l.divRendite != null ? l.divRendite : (jung && planR != null) ? planR : (q.wert ? q.div12 / q.wert : null);
     return { datum: tag, block: q.block, name: q.name, isin: q.isin, depot: q.depot, stueck: q.stueck, kurs: q.stueck ? q.wert / q.stueck : null, wert: q.wert,
       divRendite: rend, dividende: rend != null ? q.wert * rend : q.div12, divWachstum: l ? l.divWachstum : null, izf: izf(cf[q.isin], q.wert), seit: q.seit,
-      einzahlung: einz[q.isin] != null ? Math.round(einz[q.isin] * 100) / 100 : null, div12m: q.div12, divYtd: Math.round((divYtd[q.isin] || 0) * 100) / 100 };
+      einzahlung: einz[q.isin] != null ? Math.round(einz[q.isin] * 100) / 100 : null, div12m: q.div12, divYtd: Math.round((divYtd[q.isin] || 0) * 100) / 100, divRest: Math.round((divVj[q.isin] || []).reduce((x, j) => x + j * q.stueck, 0) * 100) / 100 };
   });
   const summe = positionen.reduce((x, p) => x + p.wert, 0);
   // YTD: Basis ist der letzte Stichtag bis zum 31.12. des Vorjahres (Excel oder früherer Abruf)
-  const vjEnde = (+tag.slice(0, 4) - 1) + '-12-31', basisV = {};
+  const basisV = {};
   frueherV.filter(z => z.datum <= vjEnde).forEach(z => basisV[z.block] = z);
   const verlauf = Kern.TOEPFE.map(t => {
     const ps = positionen.filter(p => p.block === t), wert = ps.reduce((x, p) => x + p.wert, 0), div = ps.reduce((x, p) => x + (p.dividende || 0), 0), lv = letztV[t] || {};
