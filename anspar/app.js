@@ -406,9 +406,9 @@ function dividenden(D) {
       <p class="muted">Bestand mit den heutigen Dividendenrenditen je Topf, neues Geld mit ${Kern.TOEPFE.map(t => KURZ[t] + ' ' + pct((plan.divRenditeNeu || {})[t], 2)).join(', ')}. Fällt die Deckung beim Meilenstein-Check unter ${pct(plan.deckungMin, 0)}, fließt laut Plan mehr neues Geld in den Einkommens-Block.</p></div>
     ${kuerzKarte(D.kuerz)}
     ${pufferKarte(D)}
-    <div class="card"><h2>Jahresdividende je Topf am ${datum(L.datum)}</h2><p class="muted" style="margin-top:0">Was der heutige Bestand in 12 Monaten abwirft: Wert je Position mal Dividendenrendite. Titel, die erst im Lauf des Jahres gekauft wurden, zählen hier voll, bei den im Jahr gezahlten Dividenden nur ab Kauf.</p><div class="scroll"><table><tr><th>Topf</th><th>Jahres&shy;dividende</th><th>Rendite</th><th>Wachstum p.a.</th></tr>
-      ${Kern.TOEPFE.map(t => { const z = L.toepfe[t] || {}; return `<tr><td>${t}</td><td>${eur(z.dividenden != null ? z.dividenden * nfT(t) : null)}</td><td>${pct(dr[t] != null ? dr[t] * nfT(t) : null, 2)}</td><td>${pct(z.divWachstum)}</td></tr>`; }).join('')}
-      <tr><td><b>Summe</b></td><td><b>${eur(divSt(L))}</b></td><td>${pct(divSt(L) / L.wert, 2)}</td><td></td></tr></table></div></div>`;
+    <div class="card"><h2>Dividendenrendite je Topf am ${datum(L.datum)}</h2><div class="scroll"><table><tr><th>Topf</th><th>Rendite</th><th>Wachstum p.a.</th></tr>
+      ${Kern.TOEPFE.map(t => { const z = L.toepfe[t] || {}; return `<tr><td>${t}</td><td>${pct(dr[t] != null ? dr[t] * nfT(t) : null, 2)}</td><td>${pct(z.divWachstum)}</td></tr>`; }).join('')}
+      <tr><td><b>Depot</b></td><td><b>${pct(divSt(L) / L.wert, 2)}</b></td><td></td></tr></table></div></div>`;
   divDiagramm($('c-div'), D);
 }
 
