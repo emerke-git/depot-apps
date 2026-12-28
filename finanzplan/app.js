@@ -582,9 +582,17 @@ function regelInfo(id, jahr, imEditor) {
   dialog(`${kopf}
     ${passend.length ? zeilen(passend) : `<p class="klein">Für ${jahr} gilt keine Regel.</p>`}
     ${rest.length ? `<details class="mehr"><summary>Alle Regeln anzeigen (${alle.length})</summary>${zeilen(alle)}</details>` : ''}
+    ${!imAbschluss && ui.eingabe === 'alt' ? szenarioHerkunftHtml(p) : ''}
     ${imAbschluss ? '<p class="klein">„nach Regel“ nimmt das Ist als Ausgangswert und rechnet die Folgejahre mit diesen Regeln neu. Beginnt eine Regel im Folgejahr, bleibt ihr Startwert stehen.</p>' : ''}
     <p class="klein">✎ öffnet die Position mit der Regel in den Feldern „Ab einem Jahr“. Dort änderst du sie und tippst auf „Anwenden“.</p>
     <div class="btns"><button class="b" data-aktion="regel-bearbeiten" data-id="${p.id}">Position öffnen</button><button class="b sec" data-aktion="dialog-zu">Schließen</button></div>`);
+}
+// Im Szenario-Modus: woher die Szenario-Werte der Position kommen (es gibt keine eigenen Szenario-Regeln)
+function szenarioHerkunftHtml(p) {
+  const an = esc(Kern.alternativName(d)), l = Kern.alternativHerkunft(p), j = b => b.von === b.bis ? b.von : `${b.von}–${b.bis}`;
+  const zeilen = l.map(b => `<li>${j(b)}: ${b.art === 'formel' ? 'ƒ von der Formel berechnet, mit den Szenario-Werten der Quellen' : 'eigene Szenario-Werte (von Hand eingetragen oder fortgeschrieben). Regeln und Formeln ändern sie nicht.'}</li>`).join('');
+  return `<div class="szband" style="font-weight:400">◆ <b>Im Szenario „${an}“</b>${l.length ? `<ul style="margin:6px 0 0 18px;padding:0">${zeilen}<li>Übrige Jahre: wie im Plan.</li></ul>` : ': keine eigenen Werte, die Position folgt dem Plan.'}
+    <div class="klein" style="margin-top:6px">Das Szenario hat keine eigenen Regeln. „Ab einem Jahr“ im Szenario schreibt die Werte einmal fort; danach stehen sie als eigene Werte da.</div></div>`;
 }
 // Kleines Fenster über einem offenen Dialog (der Dialog bleibt erhalten)
 function popup(html) { popupZu(); const o = document.createElement('div'); o.id = 'popup'; o.innerHTML = `<div class="popup-karte">${html}</div>`; o.addEventListener('click', ev => { if (ev.target === o) popupZu(); }); document.body.appendChild(o); }

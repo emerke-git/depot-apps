@@ -10,6 +10,7 @@
   const EUR2 = '#,##0.00 "€";[Red]-#,##0.00 "€"';
   const PROZ = '0.0 %;[Red]-0.0 %';
   const KOPF = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF257DE0' } };
+  const GRAU = { argb: 'FF888888' };
   const GRUPPE = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE8F0FB' } };
   const SUMME = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF1F0EC' } };
   const AMPEL = { rot: 'FFF4B6B6', gelb: 'FFF9DCA4', gruen: 'FFCAECC8', grau: 'FFE0E0E0' };
@@ -154,6 +155,7 @@
     vermoegenBlatt(wb, d, jahr);
     regelnBlatt(wb, d);
     ereignisseBlatt(wb, d);
+    szenarioBlatt(wb, d);
     return wb;
   }
 
@@ -333,6 +335,42 @@
       r.getCell(6).numFmt = EUR; if (e.erledigt) r.font = { color: { argb: 'FF888888' } };
     });
     ws.autoFilter = { from: 'A1', to: 'H' + ws.rowCount };
+  }
+
+  // Alternativszenario: Werte pro Monat je Position und Jahr, die Herkunft an der Farbe erkennbar
+  const SZ_EIGEN = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFCCE3FD' } };
+  const SZ_FORMEL = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE4DEFF' } };
+  const AMPEL_FARBE = { rot: 'FFF9BEBE', gelb: 'FFF9DCA4', gruen: 'FFCAECC8' };
+  function szenarioBlatt(wb, d) {
+    const S = Kern.szenarioBericht(d); if (!S || !S.jahre.length) return;
+    const n = S.jahre.length;
+    const ws = wb.addWorksheet('Szenario', { views: [{ state: 'frozen', ySplit: 6, xSplit: 1 }], pageSetup: { paperSize: 9, orientation: 'landscape', printTitlesRow: '6:6', printTitlesColumn: 'A:A' } });
+    ws.columns = [{ width: 34 }].concat(S.jahre.map(() => ({ width: 12 })));
+    ws.addRow(['Szenario „' + S.name + '“ (Werte pro Monat, offene Jahre)']).font = { bold: true, size: 14 };
+    const leg = (text, fill, font) => { const r = ws.addRow([text]); if (fill) r.getCell(1).fill = fill; if (font) r.getCell(1).font = font; };
+    leg('eigener Szenario-Wert (von Hand eingetragen oder fortgeschrieben)', SZ_EIGEN, { bold: true, color: { argb: 'FF1D5FB0' } });
+    leg('von einer Formel mit Szenario-Werten berechnet (ƒ)', SZ_FORMEL, { italic: true });
+    leg('grau: kein Szenario-Wert, folgt dem Plan', null, { color: GRAU });
+    ws.addRow([]);
+    kopfzeile(ws, ['Position'].concat(S.jahre.map(String)));
+    S.gruppen.forEach(g => {
+      if (!g.positionen.length) return;
+      const gr = ws.addRow([g.name]); gr.font = { bold: true }; for (let c = 1; c <= n + 1; c++) gr.getCell(c).fill = GRUPPE;
+      g.positionen.forEach(p => {
+        const r = ws.addRow([p.position].concat(p.werte.map(w => nz(w.wert))));
+        p.werte.forEach((w, i) => {
+          const c = r.getCell(i + 2); c.numFmt = EUR;
+          if (w.art === 'eigen') { c.fill = SZ_EIGEN; c.font = { bold: true, color: { argb: 'FF1D5FB0' } }; c.note = 'Plan: ' + (w.plan == null ? '–' : Kern.r2(w.plan) + ' €'); }
+          else if (w.art === 'formel') { c.fill = SZ_FORMEL; c.font = { italic: true }; c.note = 'ƒ berechnet. Plan: ' + (w.plan == null ? '–' : Kern.r2(w.plan) + ' €'); }
+          else c.font = { color: GRAU };
+        });
+      });
+    });
+    ws.addRow([]);
+    const u = ws.addRow(['Überschuss pro Monat im Szenario'].concat(S.summen.map(x => x.uebrigMonat))); u.font = { bold: true };
+    S.summen.forEach((x, i) => { const c = u.getCell(i + 2); c.numFmt = EUR; if (AMPEL_FARBE[x.ampel]) c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: AMPEL_FARBE[x.ampel] } }; });
+    const pl = ws.addRow(['Überschuss pro Monat im Plan'].concat(S.summen.map(x => x.planUebrigMonat))); format(pl, 2, n + 1, EUR); pl.font = { color: GRAU };
+    const df = ws.addRow(['Differenz'].concat(S.summen.map(x => Kern.r2(x.uebrigMonat - x.planUebrigMonat)))); format(df, 2, n + 1, EUR);
   }
 
   async function puffer(ExcelJS, d, jahr) { return erzeugen(ExcelJS, d, jahr).xlsx.writeBuffer(); }
