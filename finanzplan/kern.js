@@ -100,6 +100,8 @@
   function alternativVorhanden(d) { return d.positionen.some(hatAlternativ); }
   function alternativAktiv(d) { return !!alternativ(d).aktiv && alternativVorhanden(d); }
   function alternativWert(d, p, jahr) { return p.alt && istZahl(p.alt[jahr]) ? p.alt[jahr] : wert(p, jahr); }
+  // Hat die Position im Jahr einen eigenen Szenario-Wert (sonst gilt der Plan)?
+  function alternativEigen(p, jahr) { return !!(p.alt && istZahl(p.alt[jahr])); }
   // Szenario-Werte fortschreiben wie den Plan, mit Monat am Anfang und Ende: Randjahre anteilig mit dem Plan gemischt
   function alternativFortschreiben(d, p, abJahr, abMonat, startWert, art, prozent, bisJahr, bisMonat) {
     const bis = bisJahr || jahreBereich(d).bis || abJahr; let v = startWert;
@@ -1581,7 +1583,7 @@
   function protokollSumme(d, art, jahr) { return eintraegeJahr(d, art, jahr).reduce((s, e) => s + (e.betrag || 0), 0); }
 
   return { formelnRechnen, formelNutzer, formelKreis, formelWert, grundWert, regelEnde, regelFuer, regelSetzen, regelLoeschen, regelText, regelRechnen, regelnNeuRechnen, regelNachWert, regelTeilen, regelnErweitern, inflationsRegeln, inflationsRegelnNeu,
-    jahrGesperrt, alternativ, alternativName, alternativRentenpunkte, alternativVorhanden, alternativAktiv, alternativWert, hatAlternativ, alternativFortschreiben, alternativLoeschen, alternativUmstellen, quelleFuer,
+    jahrGesperrt, alternativ, alternativName, alternativRentenpunkte, alternativVorhanden, alternativAktiv, alternativWert, alternativEigen, hatAlternativ, alternativFortschreiben, alternativLoeschen, alternativUmstellen, quelleFuer,
     alternativUebernahmeVorschau, alternativUebernehmen, alternativUebernahmeRueckgaengig, alternativUebernahmeVerwerfen, regelnBericht, ereignisseBericht, AUSFUEHRUNG, restjahrRechner, restjahrErgebnis, vermoegenPrognose, vermoegenPrognoseSetzen, VERSION, PROTOKOLLE, leer, normalisieren, neueId, r2, istZahl, norm, klein, jahreBereich, jahresListe, gruppe, position, positionenVon, positionVerschieben, wert, wertAus,
     jahresSumme, ampel, ampelBand, ampelSchwelle, ampelBezugsjahr, inflation, fortschreiben, erweitern, schluessel, eintraegeJahr, zielPosition, protokollSchluessel, protokollIst,
     protokollGruppen, autoKennzahlen, protokollJahre, protokollStatistik, abschlussVorschlag, folgejahreAnpassen, jahrAbschliessen, letztesAbgeschlossen, jahrOeffnen, momentaufnahme,

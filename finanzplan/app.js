@@ -3,7 +3,7 @@
 'use strict';
 const $ = id => document.getElementById(id);
 let d = null, meta = {}, ungespeichert = false, speicherFehler = false, modus = 'datei', letzterBericht = null, bereit = null;
-const ui = { view: 'uebersicht', erfArt: 'auto', progJahr: null, planJahr: null, einheit: 'monat', alleJahre: false, abschlussJahr: null, planungJahr: null, nurMarkiert: false, protArt: 'auto', protJahr: null, verborgen: false, planBereich: 'cashflow', alteEreignisse: false };
+const ui = { view: 'uebersicht', erfArt: 'auto', progJahr: null, planJahr: null, einheit: 'monat', alleJahre: false, abschlussJahr: null, planungJahr: null, nurMarkiert: false, protArt: 'auto', protJahr: null, verborgen: false, planBereich: 'cashflow', alteEreignisse: false, eingabe: 'plan' };
 const heute = () => new Date().toISOString().slice(0, 10);
 const aktJahr = () => new Date().getFullYear();
 
@@ -184,11 +184,14 @@ function renderPlan() {
   const jahre = Kern.jahresListe(d);
   if (!jahre.includes(ui.planJahr)) ui.planJahr = jahre[0];
   const y = ui.planJahr, jd = d.jahre[y] || {}, mitIst = !!(jd.ist);
-  const kopf = `<div class="card">${bereichWahl()}<div class="leiste">${ui.alleJahre ? '<b>Alle Jahre</b>' : jahrWahl('plan', y, jahre)}
+  const an = esc(Kern.alternativName(d)), sz = ui.eingabe === 'alt';
+  const szBand = sz ? `<div class="szband">◆ Du bearbeitest das Szenario „${an}“. Blasse Werte folgen dem Plan; ein Tipp auf eine Position öffnet sie im Szenario.</div>` : '';
+  const kopf = `<div class="card${sz ? ' sz' : ''}">${bereichWahl()}<div class="leiste"><span class="klein">Eingabe</span>${seg('eingabe', [['plan', 'Plan'], ['alt', an]], ui.eingabe)}</div>${szBand}<div class="leiste">${ui.alleJahre ? '<b>Alle Jahre</b>' : jahrWahl('plan', y, jahre)}
     ${seg('einheit', [['monat', 'Monat'], ['jahr', 'Jahr']], ui.einheit)}${seg('alleJahre', [['false', 'Ein Jahr'], ['true', 'Alle Jahre']], ui.alleJahre)}</div>
     <p class="klein" style="margin-bottom:0">Werte ${einh()}, Ausgaben positiv. Tippe auf eine Position, um sie für alle Jahre zu bearbeiten. ↻ = Regel, ƒ = Formel (blass: gilt in anderen Jahren). ${Kern.alternativVorhanden(d) ? `◆ = Wert im Szenario „${esc(Kern.alternativName(d))}“. ` : ''}${ui.alleJahre ? '' : jahrStatus(y)}</p></div>`;
   let tabelle;
-  if (ui.alleJahre) {
+  if (sz) tabelle = szenarioTabelle(jahre, y, mitIst);
+  else if (ui.alleJahre) {
     tabelle = `<div class="card"><div class="scroll hoch"><table class="fix1"><tr><th class="l">Position</th>${jahre.map(j => `<th>${j}</th>`).join('')}</tr>
       ${d.gruppen.map(g => `<tr class="gr"><td class="l">${esc(g.name)}</td><td colspan="${jahre.length}"></td></tr>` +
         Kern.positionenVon(d, g.id).filter(p => jahre.some(j => Kern.positionSichtbar(p, j))).map(p => `<tr class="klick" data-aktion="editor" data-id="${p.id}"><td class="l">${esc(p.name)}${regelMark(p)}${notizInfo(p)}</td>${jahre.map(j => `<td>${eur(anz(Kern.wert(p, j)))}${p.alt && Kern.istZahl(p.alt[j]) ? `<span class="q alt">◆ ${eur(anz(p.alt[j]))}</span>` : ''}</td>`).join('')}</tr>`).join('') +
@@ -216,6 +219,30 @@ function renderPlan() {
   const versteckt = d.positionen.filter(p => Kern.istZahl(p.ausgeblendetAb));
   const verstecktHtml = versteckt.length ? `<div class="card"><details><summary>Ausgeblendete Positionen (${versteckt.length})</summary><table>${versteckt.map(p => `<tr class="klick" data-aktion="editor" data-id="${p.id}"><td class="l">${esc(p.name)}</td><td class="l klein">ab ${p.ausgeblendetAb} ausgeblendet</td></tr>`).join('')}</table></details></div>` : '';
   $('v-plan').innerHTML = kopf + tabelle + verstecktHtml;
+}
+
+// Szenario-Modus: Szenario-Werte (blass, wo der Plan gilt), daneben Plan und Differenz; abgeschlossene Jahre ohne Szenario
+function szenarioTabelle(jahre, y, mitIst) {
+  const offen = jahre.filter(j => !Kern.jahrGesperrt(d, j)), zelle = (p, j) => `<td${Kern.alternativEigen(p, j) ? '' : ' class="blass"'}>${eur(anz(Kern.alternativWert(d, p, j)))}</td>`;
+  const sichtbar = (p, l) => l.some(j => Kern.positionSichtbar(p, j));
+  const neu = '<div class="btns" style="margin-top:12px"><button class="b sec" data-aktion="neue-position">+ Position</button></div>';
+  if (ui.alleJahre) {
+    if (!offen.length) return '<div class="card"><p class="muted">Alle Jahre sind abgeschlossen. Das Szenario gilt nur für offene Jahre.</p></div>';
+    return `<div class="card sz"><div class="scroll hoch"><table class="fix1"><tr><th class="l">Position</th>${offen.map(j => `<th>◆ ${j}</th>`).join('')}</tr>
+      ${d.gruppen.map(g => `<tr class="gr"><td class="l">${esc(g.name)}</td><td colspan="${offen.length}"></td></tr>` +
+        Kern.positionenVon(d, g.id).filter(p => sichtbar(p, offen)).map(p => `<tr class="klick" data-aktion="editor" data-ziel="alt" data-id="${p.id}"><td class="l">${esc(p.name)}${regelMark(p)}</td>${offen.map(j => zelle(p, j)).join('')}</tr>`).join('') +
+        `<tr class="sum"><td class="l">Summe</td>${offen.map(j => `<td>${eur(anz(Kern.jahresSumme(d, j, 'plan', true).gruppen[g.id]))}</td>`).join('')}</tr>`).join('')}
+      <tr class="sum"><td class="l">Überschuss pro Monat</td>${offen.map(j => { const s = Kern.jahresSumme(d, j, 'plan', true); return `<td><span class="tag ${{ rot: 'bad', gelb: 'warn', gruen: 'ok' }[Kern.ampel(d, s.uebrigMonat, j)] || ''}">${eur(s.uebrigMonat)}</span></td>`; }).join('')}</tr>
+    </table></div>${neu}</div>`;
+  }
+  if (mitIst || Kern.jahrGesperrt(d, y)) return `<div class="card"><p class="muted">${y} ist abgeschlossen. Das Szenario gilt nur für offene Jahre; wähle ein späteres Jahr.</p></div>`;
+  const a = Kern.jahresSumme(d, y, 'plan', true), b = Kern.jahresSumme(d, y, 'plan'), diff = (x, z) => x == null || z == null ? null : x - z;
+  return `<div class="card sz"><div class="scroll"><table><tr><th class="l">Position</th><th>◆ ${y}</th><th>Plan ${y}</th><th>Differenz</th></tr>
+    ${d.gruppen.map(g => `<tr class="gr"><td class="l" colspan="4">${esc(g.name)}</td></tr>` +
+      Kern.positionenVon(d, g.id).filter(p => Kern.positionSichtbar(p, y)).map(p => { const x = Kern.alternativWert(d, p, y), z = Kern.wert(p, y); return `<tr class="klick" data-aktion="editor" data-ziel="alt" data-id="${p.id}"><td class="l">${esc(p.name)}${regelMark(p, y)}</td>${zelle(p, y)}<td class="neben">${eur(anz(z))}</td><td class="neben">${Kern.alternativEigen(p, y) ? eur(anz(diff(x, z))) : ''}</td></tr>`; }).join('') +
+      `<tr class="sum"><td class="l">Summe ${esc(g.name)}</td><td>${eur(anz(a.gruppen[g.id]))}</td><td class="neben">${eur(anz(b.gruppen[g.id]))}</td><td class="neben">${eur(anz(diff(a.gruppen[g.id], b.gruppen[g.id])))}</td></tr>`).join('')}
+    <tr class="sum"><td class="l">Überschuss ${einh()}</td><td>${eur(anz(Kern.ueberschussJahr(a)))}</td><td class="neben">${eur(anz(Kern.ueberschussJahr(b)))}</td><td class="neben">${eur(anz(diff(Kern.ueberschussJahr(a), Kern.ueberschussJahr(b))))}</td></tr>
+  </table></div>${neu}</div>`;
 }
 
 // ---------- Zeilen-Editor ----------
@@ -255,7 +282,7 @@ function editor(id) {
   const quelleAb = p.quelleAb || {};
   dialog(`<h2>Position bearbeiten</h2>
     <div class="leiste" style="margin-bottom:6px"><span class="klein">Werte für</span><div class="seg"><button data-aktion="ed-ziel" data-wert="plan"${alt ? '' : ' class="on"'}>Plan</button><button data-aktion="ed-ziel" data-wert="alt"${alt ? ' class="on"' : ''}>${an}${Kern.hatAlternativ(p) ? ' ✓' : ''}</button></div></div>
-    ${alt ? `<p class="hinweis">Du bearbeitest die Werte im Szenario „${an}“. Leere Jahre folgen dem Plan (grau). Ab- und Bis-Monat mischen die Randjahre anteilig mit dem Plan.</p>` : ''}
+    ${alt ? `<p class="szband">◆ Du bearbeitest die Werte im Szenario „${an}“. Leere Jahre folgen dem Plan (grau). Ab- und Bis-Monat mischen die Randjahre anteilig mit dem Plan.</p>` : ''}
     ${ausgeblendet ? `<p class="hinweis">Ab ${p.ausgeblendetAb} ausgeblendet. In abgeschlossenen Jahren zählt sie weiter. <a class="lnk" data-aktion="ed-einblenden">Wieder einblenden</a></p>` : ''}
     <div class="leiste" style="margin-bottom:6px"><span class="klein">Eingabe</span><div class="seg"><button data-aktion="ed-einheit" data-wert="monat"${edEinheit === 'monat' ? ' class="on"' : ''}>pro Monat</button><button data-aktion="ed-einheit" data-wert="jahr"${edEinheit === 'jahr' ? ' class="on"' : ''}>pro Jahr</button></div></div>
     <label class="f"><span>Name</span><input data-ed="name" value="${esc(p.name)}"></label>
@@ -1055,7 +1082,7 @@ document.addEventListener('click', ev => {
     'prot-export': protExportDialog, 'prot-export-los': protExport,
     'pflege-export': pflegeExport, 'pflege-import': pflegeImport,
     'pflege-uebernehmen': () => { d = Kern.normalisieren(bereit); bereit = null; dialogZu(); geaendert(); toast('Änderungen übernommen'); },
-    'editor': () => editorStart(t.dataset.id), 'ed-fortschreiben': editorFortschreiben,
+    'editor': () => editorStart(t.dataset.id, null, t.dataset.ziel), 'ed-fortschreiben': editorFortschreiben,
     'regel-info': () => regelInfo(t.dataset.id, t.dataset.jahr ? +t.dataset.jahr : null),
     'ed-regel-info': () => regelInfo(editorId, +t.dataset.jahr, true),
     'popup-zu': popupZu,
