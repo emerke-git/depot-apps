@@ -740,6 +740,21 @@
     });
     return { positionen, entnahmen, konten, global: { rendite: V.rendite, zinssatz: V.zinssatz, steuer: V.steuer, renditeStufen: stufenListe(V.renditeAb), zinssatzStufen: stufenListe(V.zinssatzAb), ueberschussKonto: (konto(d, V.ueberschussKonto) || {}).name || null, giroReserve: d.einstellungen.giroReserve } };
   }
+  // Alternativszenario für den Report: Jahre mit Szenario-Werten, je Position und Jahr der Wert pro Monat
+  // mit Herkunft art = 'eigen' (von Hand/fortgeschrieben), 'formel' (berechnet) oder 'plan' (folgt dem Plan).
+  // Abgeschlossene Jahre fehlen, weil dort das Szenario nicht gilt. null = kein Szenario vorhanden
+  function szenarioBericht(d) {
+    if (!alternativVorhanden(d)) return null;
+    const alle = []; d.positionen.forEach(p => alternativHerkunft(p).forEach(b => alle.push(b.von, b.bis)));
+    const jahre = []; for (let y = Math.min(...alle); y <= Math.max(...alle); y++) if (!jahrGesperrt(d, y)) jahre.push(y);
+    const monat = v => istZahl(v) ? r2(v / 12) : null;
+    const gruppen = d.gruppen.map(g => ({ id: g.id, name: g.name, positionen: positionenVon(d, g.id).filter(p => jahre.some(y => positionSichtbar(p, y) || alternativEigen(p, y))).map(p => ({
+      id: p.id, position: p.name,
+      werte: jahre.map(y => ({ jahr: y, wert: monat(alternativWert(d, p, y)), plan: monat(wert(p, y)), art: !alternativEigen(p, y) ? 'plan' : p.altFormel && p.altFormel[y] ? 'formel' : 'eigen' }))
+    })) }));
+    const summen = jahre.map(y => { const a = jahresSumme(d, y, 'plan', true), b = jahresSumme(d, y, 'plan'); return { jahr: y, uebrigMonat: a.uebrigMonat, planUebrigMonat: b.uebrigMonat, ampel: ampel(d, a.uebrigMonat, y) }; });
+    return { name: alternativName(d), jahre, gruppen, summen };
+  }
   // Ereignisse der Vermögensrechnung nach Jahr und Monat, mit Kontonamen (null = extern).
   // erledigt: liegt bis zum Startjahr der Rechnung (letztes Ist) und wirkt nicht mehr
   function ereignisseBericht(d) {
@@ -1594,7 +1609,7 @@
 
   return { formelnRechnen, formelNutzer, formelKreis, formelWert, grundWert, regelEnde, regelFuer, regelSetzen, regelLoeschen, regelText, regelRechnen, regelnNeuRechnen, regelNachWert, regelTeilen, regelnErweitern, inflationsRegeln, inflationsRegelnNeu,
     jahrGesperrt, alternativ, alternativName, alternativRentenpunkte, alternativVorhanden, alternativAktiv, alternativWert, alternativEigen, alternativHerkunft, hatAlternativ, alternativFortschreiben, alternativLoeschen, alternativUmstellen, quelleFuer,
-    alternativUebernahmeVorschau, alternativUebernehmen, alternativUebernahmeRueckgaengig, alternativUebernahmeVerwerfen, regelnBericht, ereignisseBericht, AUSFUEHRUNG, restjahrRechner, restjahrErgebnis, vermoegenPrognose, vermoegenPrognoseSetzen, VERSION, PROTOKOLLE, leer, normalisieren, neueId, r2, istZahl, norm, klein, jahreBereich, jahresListe, gruppe, position, positionenVon, positionVerschieben, wert, wertAus,
+    alternativUebernahmeVorschau, alternativUebernehmen, alternativUebernahmeRueckgaengig, alternativUebernahmeVerwerfen, regelnBericht, ereignisseBericht, szenarioBericht, AUSFUEHRUNG, restjahrRechner, restjahrErgebnis, vermoegenPrognose, vermoegenPrognoseSetzen, VERSION, PROTOKOLLE, leer, normalisieren, neueId, r2, istZahl, norm, klein, jahreBereich, jahresListe, gruppe, position, positionenVon, positionVerschieben, wert, wertAus,
     jahresSumme, ampel, ampelBand, ampelSchwelle, ampelBezugsjahr, inflation, fortschreiben, erweitern, schluessel, eintraegeJahr, zielPosition, protokollSchluessel, protokollIst,
     protokollGruppen, autoKennzahlen, protokollJahre, protokollStatistik, abschlussVorschlag, folgejahreAnpassen, jahrAbschliessen, letztesAbgeschlossen, jahrOeffnen, momentaufnahme,
     KATEGORIEN, UNTERARTEN, STATUS, kategorienFuer, vorschlaege, eintragSpeichern, eintragLoeschen,
