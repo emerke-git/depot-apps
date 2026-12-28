@@ -102,6 +102,16 @@
   function alternativWert(d, p, jahr) { return p.alt && istZahl(p.alt[jahr]) ? p.alt[jahr] : wert(p, jahr); }
   // Hat die Position im Jahr einen eigenen Szenario-Wert (sonst gilt der Plan)?
   function alternativEigen(p, jahr) { return !!(p.alt && istZahl(p.alt[jahr])); }
+  // Herkunft der Szenario-Werte einer Position als zusammenhängende Bereiche:
+  // 'eigen' = von Hand eingetragen oder fortgeschrieben, 'formel' = von einer Formel mit Szenario-Werten der Quellen berechnet
+  function alternativHerkunft(p) {
+    const erg = [];
+    Object.keys(p.alt || {}).map(Number).filter(y => istZahl(p.alt[y])).sort((a, b) => a - b).forEach(y => {
+      const art = p.altFormel && p.altFormel[y] ? 'formel' : 'eigen', l = erg[erg.length - 1];
+      if (l && l.art === art && l.bis === y - 1) l.bis = y; else erg.push({ von: y, bis: y, art });
+    });
+    return erg;
+  }
   // Szenario-Werte fortschreiben wie den Plan, mit Monat am Anfang und Ende: Randjahre anteilig mit dem Plan gemischt
   function alternativFortschreiben(d, p, abJahr, abMonat, startWert, art, prozent, bisJahr, bisMonat) {
     const bis = bisJahr || jahreBereich(d).bis || abJahr; let v = startWert;
@@ -1583,7 +1593,7 @@
   function protokollSumme(d, art, jahr) { return eintraegeJahr(d, art, jahr).reduce((s, e) => s + (e.betrag || 0), 0); }
 
   return { formelnRechnen, formelNutzer, formelKreis, formelWert, grundWert, regelEnde, regelFuer, regelSetzen, regelLoeschen, regelText, regelRechnen, regelnNeuRechnen, regelNachWert, regelTeilen, regelnErweitern, inflationsRegeln, inflationsRegelnNeu,
-    jahrGesperrt, alternativ, alternativName, alternativRentenpunkte, alternativVorhanden, alternativAktiv, alternativWert, alternativEigen, hatAlternativ, alternativFortschreiben, alternativLoeschen, alternativUmstellen, quelleFuer,
+    jahrGesperrt, alternativ, alternativName, alternativRentenpunkte, alternativVorhanden, alternativAktiv, alternativWert, alternativEigen, alternativHerkunft, hatAlternativ, alternativFortschreiben, alternativLoeschen, alternativUmstellen, quelleFuer,
     alternativUebernahmeVorschau, alternativUebernehmen, alternativUebernahmeRueckgaengig, alternativUebernahmeVerwerfen, regelnBericht, ereignisseBericht, AUSFUEHRUNG, restjahrRechner, restjahrErgebnis, vermoegenPrognose, vermoegenPrognoseSetzen, VERSION, PROTOKOLLE, leer, normalisieren, neueId, r2, istZahl, norm, klein, jahreBereich, jahresListe, gruppe, position, positionenVon, positionVerschieben, wert, wertAus,
     jahresSumme, ampel, ampelBand, ampelSchwelle, ampelBezugsjahr, inflation, fortschreiben, erweitern, schluessel, eintraegeJahr, zielPosition, protokollSchluessel, protokollIst,
     protokollGruppen, autoKennzahlen, protokollJahre, protokollStatistik, abschlussVorschlag, folgejahreAnpassen, jahrAbschliessen, letztesAbgeschlossen, jahrOeffnen, momentaufnahme,
