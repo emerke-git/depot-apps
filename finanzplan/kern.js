@@ -119,6 +119,65 @@
     erweitern(d, abJahr, bis);
   }
   function alternativLoeschen(p) { delete p.alt; delete p.altFormel; }
+  // ---------- Szenario als Plan übernehmen (mit Sicherung zum Rückgängigmachen) ----------
+  // Von Hand eingetragene Szenario-Werte offener Jahre (Formelwerte des Szenarios rechnet die Formel nach der Übernahme selbst)
+  const altHand = (d, p) => Object.keys(p.alt || {}).map(Number).filter(y => istZahl(p.alt[y]) && !(p.altFormel && p.altFormel[y]) && !jahrGesperrt(d, y)).sort((a, b) => a - b);
+  // Vorschau: { positionen: [{ id, name, jahre, regeln }], rente } oder { sperre }
+  function alternativUebernahmeVorschau(d) {
+    const positionen = d.positionen.map(p => { const jahre = altHand(d, p); return { id: p.id, name: p.name, jahre, regeln: jahre.filter(y => regelFuer(d, p, y)).length }; }).filter(x => x.jahre.length);
+    const ar = alternativ(d).rente || {}, rente = istZahl(ar.zieljahr) || istZahl(ar.abschlagMonate) || (d.vermoegen.rentenpunkte.prognose.weitere || []).some(x => x.alternativ);
+    if (!positionen.length && !rente) return { sperre: 'Das Szenario hat in offenen Jahren keine eigenen Werte.' };
+    return { positionen, rente };
+  }
+  // Jahre [a, b] aus den Regeln einer Position herausnehmen: Teile davor und danach bleiben
+  function regelnAussparen(d, p, a, b) {
+    const liste = [];
+    (p.regeln || []).forEach(r => {
+      const e = regelEnde(d, r); if (e < a || r.ab > b) { liste.push(r); return; }
+      if (r.ab < a) liste.push(Object.assign({}, r, { bis: a - 1 }));
+      if (e > b) liste.push(regelAb(d, r, b + 1));
+    });
+    p.regeln = liste; regelnSortieren(p);
+  }
+  function alternativUebernehmen(d, heute) {
+    const v = alternativUebernahmeVorschau(d); if (v.sperre) return { fehler: v.sperre };
+    const A = d.alternativ || (d.alternativ = { aktiv: false }), pr = d.vermoegen.rentenpunkte.prognose, kopie = x => x === undefined ? null : JSON.parse(JSON.stringify(x));
+    const sicherung = {
+      datum: heute || new Date().toISOString().slice(0, 10),
+      positionen: d.positionen.filter(p => p.alt || p.altFormel).map(p => ({ id: p.id, werte: kopie(p.werte), regeln: kopie(p.regeln), alt: kopie(p.alt), altFormel: kopie(p.altFormel) })),
+      alternativ: kopie(Object.assign({}, A, { uebernahme: undefined })), weitere: kopie(pr.weitere || []), renteVorher: { zieljahr: pr.zieljahr, abschlagMonate: pr.abschlagMonate }
+    };
+    v.positionen.forEach(x => {
+      const p = position(d, x.id); let start = null;
+      x.jahre.forEach((y, i) => {
+        p.werte[y] = p.alt[y];
+        if (start == null) start = y;
+        if (x.jahre[i + 1] !== y + 1) { regelnAussparen(d, p, start, y); start = null; }
+      });
+    });
+    d.positionen.forEach(p => { delete p.alt; delete p.altFormel; });
+    const ar = A.rente || {}, rp = pr;   // eigener Rentenbeginn und Abschlag des Szenarios gelten nun im Plan
+    if (istZahl(ar.zieljahr)) rp.zieljahr = ar.zieljahr;
+    if (istZahl(ar.abschlagMonate)) rp.abschlagMonate = ar.abschlagMonate;
+    (rp.weitere || []).forEach(x => { delete x.alternativ; });
+    delete A.rente; A.aktiv = false; A.uebernahme = sicherung;
+    const formeln = formelnRechnen(d);
+    return { meldung: `${v.positionen.length} ${v.positionen.length === 1 ? 'Position' : 'Positionen'} aus dem Szenario übernommen`, formeln, neuZeichnen: true };
+  }
+  function alternativUebernahmeVerwerfen(d) { if (d.alternativ) delete d.alternativ.uebernahme; }
+  // Rückgängig: Werte, Regeln und Szenario der gesicherten Positionen, Szenario-Einstellungen und Beitragspunkte wie vor der Übernahme
+  function alternativUebernahmeRueckgaengig(d) {
+    const A = d.alternativ || {}, s = A.uebernahme; if (!s) return { fehler: 'Keine Übernahme zum Rückgängigmachen.' };
+    const pr = d.vermoegen.rentenpunkte.prognose, alt = s.alternativ || {};
+    s.positionen.forEach(x => {
+      const p = position(d, x.id); if (!p) return;
+      p.werte = x.werte || {}; ['regeln', 'alt', 'altFormel'].forEach(f => { if (x[f]) p[f] = x[f]; else delete p[f]; });
+    });
+    pr.weitere = s.weitere || [];
+    d.alternativ = Object.assign({}, alt); delete d.alternativ.uebernahme;
+    if (s.renteVorher) { pr.zieljahr = s.renteVorher.zieljahr; pr.abschlagMonate = s.renteVorher.abschlagMonate; }
+    return { meldung: 'Übernahme rückgängig gemacht', formeln: formelnRechnen(d), neuZeichnen: true };
+  }
   // Ältere Dateien: Anpassungen (Zeitraum je Position) in Jahreswerte p.alt umrechnen
   function alternativUmstellen(d) {
     const a = d.alternativ; if (!a || !Array.isArray(a.anpassungen)) return;
@@ -1523,7 +1582,7 @@
 
   return { formelnRechnen, formelNutzer, formelKreis, formelWert, grundWert, regelEnde, regelFuer, regelSetzen, regelLoeschen, regelText, regelRechnen, regelnNeuRechnen, regelNachWert, regelTeilen, regelnErweitern, inflationsRegeln, inflationsRegelnNeu,
     jahrGesperrt, alternativ, alternativName, alternativRentenpunkte, alternativVorhanden, alternativAktiv, alternativWert, hatAlternativ, alternativFortschreiben, alternativLoeschen, alternativUmstellen, quelleFuer,
-    regelnBericht, ereignisseBericht, AUSFUEHRUNG, restjahrRechner, restjahrErgebnis, vermoegenPrognose, vermoegenPrognoseSetzen, VERSION, PROTOKOLLE, leer, normalisieren, neueId, r2, istZahl, norm, klein, jahreBereich, jahresListe, gruppe, position, positionenVon, positionVerschieben, wert, wertAus,
+    alternativUebernahmeVorschau, alternativUebernehmen, alternativUebernahmeRueckgaengig, alternativUebernahmeVerwerfen, regelnBericht, ereignisseBericht, AUSFUEHRUNG, restjahrRechner, restjahrErgebnis, vermoegenPrognose, vermoegenPrognoseSetzen, VERSION, PROTOKOLLE, leer, normalisieren, neueId, r2, istZahl, norm, klein, jahreBereich, jahresListe, gruppe, position, positionenVon, positionVerschieben, wert, wertAus,
     jahresSumme, ampel, ampelBand, ampelSchwelle, ampelBezugsjahr, inflation, fortschreiben, erweitern, schluessel, eintraegeJahr, zielPosition, protokollSchluessel, protokollIst,
     protokollGruppen, autoKennzahlen, protokollJahre, protokollStatistik, abschlussVorschlag, folgejahreAnpassen, jahrAbschliessen, letztesAbgeschlossen, jahrOeffnen, momentaufnahme,
     KATEGORIEN, UNTERARTEN, STATUS, kategorienFuer, vorschlaege, eintragSpeichern, eintragLoeschen,

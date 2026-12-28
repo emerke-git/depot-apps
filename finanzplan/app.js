@@ -693,7 +693,21 @@ function alternativHtml() {
     <label class="f"><span>Name des Szenarios</span><input data-alt="name" placeholder="Alternativszenario" value="${esc(A.name || '')}"></label>
     <label class="f" style="display:flex;gap:8px;align-items:center"><input type="checkbox" style="width:auto;flex:none" data-alt="aktiv"${A.aktiv ? ' checked' : ''}><span>Vermögensrechnung mit dem Szenario</span></label>
     ${mit.length ? `<h3 style="margin:14px 0 4px;font-size:15px">Positionen mit Szenario-Werten</h3><div class="scroll"><table>${mit.map(p => { const j = Object.keys(p.alt).filter(y => Kern.istZahl(p.alt[y])).map(Number).sort((a, b) => a - b); return `<tr class="klick" data-aktion="alt-pos" data-id="${p.id}"><td class="l">${esc(p.name)}</td><td class="l klein">${j[0]}${j.length > 1 ? '–' + j[j.length - 1] : ''}</td></tr>`; }).join('')}</table></div>` : '<p class="muted">Noch keine Position mit Szenario-Werten.</p>'}
-    ${wirkung}</div>`;
+    ${wirkung}${alternativUebernahmeHtml(A)}</div>`;
+}
+// Szenario als Plan übernehmen bzw. die letzte Übernahme rückgängig machen
+function alternativUebernahmeHtml(A) {
+  if (A.uebernahme) return `<h3 style="margin:14px 0 4px;font-size:15px">Übernahme vom ${datum(A.uebernahme.datum)}</h3><p class="klein" style="margin-top:0">Das Szenario wurde als Plan übernommen. Rückgängig stellt Werte, Regeln und Szenario der betroffenen Positionen sowie Rentenbeginn, Abschlag und Beitragspunkte wie vor der Übernahme wieder her. Spätere Änderungen an diesen Positionen gehen dabei verloren.</p><div class="btns"><button class="b sec" data-aktion="alt-rueck">Übernahme rückgängig machen</button><button class="b sec" data-aktion="alt-rueck-weg">Sicherung verwerfen</button></div>`;
+  return Kern.alternativUebernahmeVorschau(d).sperre ? '' : `<div class="btns" style="margin-top:12px"><button class="b sec" data-aktion="alt-uebernehmen">Als Plan übernehmen …</button></div>`;
+}
+function alternativUebernahmeDialog() {
+  const v = Kern.alternativUebernahmeVorschau(d); if (v.sperre) return toast(v.sperre);
+  const jt = l => l.length > 1 ? l[0] + '–' + l[l.length - 1] : String(l[0]);
+  dialog(`<h2>${esc(Kern.alternativName(d))} als Plan übernehmen</h2><p class="muted">Für offene Jahre werden die Szenario-Werte zu Planwerten. Regeln und Formeln gelten in diesen Jahren nicht mehr, davor und danach bleiben sie. Formelwerte des Szenarios rechnet die Formel aus den neuen Planwerten selbst. Danach ist das Szenario leer.</p>
+    ${v.positionen.length ? `<div class="scroll"><table>${v.positionen.map(x => `<tr><td class="l">${esc(x.name)}</td><td class="l klein">${jt(x.jahre)}${x.regeln ? ' · Regel ausgesetzt' : ''}</td></tr>`).join('')}</table></div>` : ''}
+    ${v.rente ? '<p class="klein">Rentenbeginn, Abschlag und zusätzliche Beitragspunkte des Szenarios gelten danach im Plan.</p>' : ''}
+    <p class="klein">Rückgängig machen kannst du die Übernahme in den Einstellungen beim Szenario.</p>
+    <div class="btns"><button class="b" data-aktion="alt-uebernehmen-los">Übernehmen</button><button class="b sec" data-aktion="dialog-zu">Abbrechen</button></div>`);
 }
 function renderEinst() {
   const e = d.einstellungen, imp = d.importe[d.importe.length - 1];
@@ -1072,6 +1086,10 @@ document.addEventListener('click', ev => {
       const g = Kern.regelnNeuRechnen(d, p, y); editor(editorId);
       toast(g.length ? `${g.length} Jahre neu gerechnet (noch nicht gespeichert)` : 'Keine Änderung');
     },
+    'alt-uebernehmen': alternativUebernahmeDialog,
+    'alt-uebernehmen-los': () => { const r = Kern.alternativUebernehmen(d, heute()); if (r.fehler) return toast(r.fehler); dialogZu(); geaendert(); toast(r.meldung); },
+    'alt-rueck': () => { if (!confirm('Übernahme rückgängig machen? Bei den betroffenen Positionen kommen Werte, Regeln und das alte Szenario zurück; spätere Änderungen und neue Szenario-Werte dieser Positionen gehen verloren.')) return; const r = Kern.alternativUebernahmeRueckgaengig(d); if (r.fehler) return toast(r.fehler); geaendert(); toast(r.meldung); },
+    'alt-rueck-weg': () => { if (!confirm('Sicherung verwerfen? Danach lässt sich die Übernahme nicht mehr rückgängig machen.')) return; Kern.alternativUebernahmeVerwerfen(d); geaendert(); },
     'ed-alt-weg': () => { const p = Kern.position(d, editorId); if (p && confirm('Szenario-Werte dieser Position löschen?')) { Kern.alternativLoeschen(p); editor(editorId); } },
     'ed-quelle-neu': () => { const y = $('ed-quelle-jahr') && $('ed-quelle-jahr').value; if (!Kern.position(d, editorId) || !y) return; Kern.quelleNeu(d, editorId, y); editor(editorId); },
     'ed-quelle-weg': () => { Kern.quelleWeg(d, editorId, t.dataset.jahr); editor(editorId); },
