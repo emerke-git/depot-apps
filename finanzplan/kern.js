@@ -1382,7 +1382,13 @@
     if (monat < 11 && jahre.includes(vj) && !jahrGesperrt(d, vj)) schritte.push(`Jahr ${vj} ist noch nicht abgeschlossen.`);
     if (!(d.jahre[y] && d.jahre[y].planStand) && !istJahr) schritte.push(`Der Plan ${y} ist noch nicht festgeschrieben.`);
     if (monat === 11 && !(d.jahre[y + 1] && d.jahre[y + 1].planStand)) schritte.push(`Im Januar: Jahr ${y} abschließen und ${y + 1} planen.`);
-    return { jahr: y, istJahr, summe, ampel: ampel(d, summe.uebrigMonat, y), schwelle: ampelSchwelle(d, y), bezugsjahr: ampelBezugsjahr(d), band, altDa, bandAlt, summeAlt, schritte };
+    // Jahresliste: Überschuss pro Monat (Ist, sonst Plan) und für offene Jahre der Überschuss im Szenario (null ohne Abweichung)
+    const liste = jahre.map(j => {
+      const ist = !!(d.jahre[j] && d.jahre[j].ist), x = jahresSumme(d, j, ist ? 'ist' : 'plan');
+      const xa = altDa && !ist && !jahrGesperrt(d, j) ? jahresSumme(d, j, 'plan', true) : null;
+      return { jahr: j, ist, uebrigMonat: x.uebrigMonat, ampel: ampel(d, x.vollstaendig ? x.uebrigMonat : null, j), alt: xa && Math.abs(xa.uebrigMonat - x.uebrigMonat) >= 0.5 ? xa.uebrigMonat : null, altAmpel: xa ? ampel(d, xa.vollstaendig ? xa.uebrigMonat : null, j) : null };
+    });
+    return { jahr: y, istJahr, summe, ampel: ampel(d, summe.uebrigMonat, y), schwelle: ampelSchwelle(d, y), bezugsjahr: ampelBezugsjahr(d), band, altDa, bandAlt, summeAlt, schritte, jahre: liste };
   }
   // Planung: Abweichung über beiden Schwellen (Betrag und Prozent), wie bei „Folgejahr vorbereiten“
   function abweichungAuffaellig(d, a, b, mitIst) {

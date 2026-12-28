@@ -159,8 +159,8 @@ function renderUebersicht() {
     <p class="klein">Überschuss pro Monat nach Plan. Rot: Verlust, gelb: unter ${eur(d.einstellungen.ampelGelb)} mit der Kaufkraft von ${u.bezugsjahr || y}, grün: darüber. Die Schwelle steigt mit der Inflation der Planung (${y}: ${eur(u.schwelle)}). Tippe auf ein Jahr für seine Schwelle. Grau: keine Planwerte. Ein negativer Überschuss ist nur eine Warnung: eine Tagesgeld-Entnahme planst du selbst als Einnahme.</p></div>
   ${schritte.length ? `<div class="card"><h2>Nächste Schritte</h2><ul class="liste">${schritte.map(t => '<li>' + esc(t) + '</li>').join('')}</ul><div class="btns" style="margin-top:10px"><button class="b" data-aktion="view" data-v="wechsel">Zum Jahresabschluss</button></div></div>` : ''}
   <div class="card"><h2>Jahre</h2><div class="scroll"><table><tr><th class="l">Jahr</th><th>Überschuss/Monat</th><th class="l">Stand</th></tr>
-    ${jahre.map(j => { const x = Kern.jahresSumme(d, j, d.jahre[j] && d.jahre[j].ist ? 'ist' : 'plan'); return `<tr class="klick" data-aktion="plan-jahr" data-jahr="${j}"><td class="l">${j}</td><td>${eur(x.uebrigMonat)}</td><td class="l">${jahrStatus(j)}${d.jahre[j] && d.jahre[j].ist ? ' <span class="klein">Ist</span>' : ''}</td></tr>`; }).join('')}
-  </table></div>${la ? `<p class="klein">Zuletzt abgeschlossen: ${la}</p>` : ''}</div>
+    ${u.jahre.map(x => `<tr class="klick" data-aktion="plan-jahr" data-jahr="${x.jahr}"><td class="l">${x.jahr}</td><td>${eur(x.uebrigMonat)}${x.alt != null ? `<span class="q alt">◆ ${eur(x.alt)}</span>` : ''}</td><td class="l">${jahrStatus(x.jahr)}${x.ist ? ' <span class="klein">Ist</span>' : ''}</td></tr>`).join('')}
+  </table></div>${altDa ? `<p class="klein">◆ = Überschuss im Szenario „${esc(Kern.alternativName(d))}“, wo er vom Plan abweicht.</p>` : ''}${la ? `<p class="klein">Zuletzt abgeschlossen: ${la}</p>` : ''}</div>
   ${imp ? `<p class="klein" style="padding:0 6px">Letzter Excel-Import: ${datum(imp.datum)}${imp.warnungen && imp.warnungen.length ? ', ' + imp.warnungen.length + ' Punkte zu prüfen (Einstellungen)' : ''}.</p>` : ''}`;
 }
 
