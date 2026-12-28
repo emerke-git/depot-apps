@@ -610,8 +610,8 @@ function renderWechsel() {
   let abschluss, knoepfe = '';
   if (!y) abschluss = '<p class="muted">Kein Jahr zum Abschließen.</p>';
   else if (zu) {
-    const pl = Kern.jahresSumme(d, y, 'planStand'), is = Kern.jahresSumme(d, y, 'ist');
-    abschluss = `<p>Jahr ${y} ist abgeschlossen am ${datum(jd.abgeschlossenAm)}. Überschuss pro Monat: Plan ${eur(pl.uebrigMonat)}, Ist ${eur(is.uebrigMonat)}.</p>
+    const pl = Kern.jahresSumme(d, y, 'planStand'), is = Kern.jahresSumme(d, y, 'ist'), sz = Kern.szenarioJahrUeberschuss(d, y);
+    abschluss = `<p>Jahr ${y} ist abgeschlossen am ${datum(jd.abgeschlossenAm)}. Überschuss pro Monat: Plan ${eur(pl.uebrigMonat)}, Ist ${eur(is.uebrigMonat)}${sz ? `, ◆ Szenario „${esc(sz.name)}“ ${eur(sz.uebrigMonat)}` : ''}.</p>
       <div class="btns"><button class="b" data-aktion="report" data-jahr="${y}">Report erzeugen</button>${Kern.letztesAbgeschlossen(d) === y ? `<button class="b sec" data-aktion="jahr-oeffnen">Wieder öffnen (späte Korrektur)</button>` : ''}<button class="b sec" data-aktion="view-plan-jahr" data-jahr="${y}">Plan und Ist ansehen</button></div>`;
   } else {
     const an = Kern.abschlussAnsicht(d, y);
@@ -621,14 +621,14 @@ function renderWechsel() {
       const sp = an.gruppen[g.id].plan, si = an.gruppen[g.id].ist;
       return `<tr class="gr"><td class="l">${esc(g.name)}</td><td colspan="3"></td></tr>` + an.zeilen.filter(x => x.gruppe === g.id).map(x => {
         const v = x.ist, abw = x.abweichung, fort = x.fort;
-        return `<tr${x.quelle === 'plan-ohne-eintrag' ? ' class="mark"' : ''}><td class="l">${esc(x.name)}<span class="q">${qText[x.quelle]}${x.quelle === 'protokoll' && x.plan != null ? ' · Plan ' + eur(anz(x.plan)) : ''}</span></td><td>${eur(anz(x.plan))}</td>
+        return `<tr${x.quelle === 'plan-ohne-eintrag' ? ' class="mark"' : ''}><td class="l">${esc(x.name)}<span class="q">${qText[x.quelle]}${x.quelle === 'protokoll' && x.plan != null ? ' · Plan ' + eur(anz(x.plan)) : ''}</span>${x.szenario != null ? `<span class="q alt">◆ Szenario: ${eur(anz(x.szenario))}</span>` : ''}</td><td>${eur(anz(x.plan))}</td>
           <td><input data-ab="ist" data-id="${x.id}" inputmode="decimal" value="${eingabeWert(v)}"></td>
           <td>${abw ? `<select data-ab="fort" data-id="${x.id}"><option value="nein"${fort === 'nein' ? ' selected' : ''}>Folgejahre unverändert</option><option value="differenz"${fort === 'differenz' ? ' selected' : ''}>Differenz übernehmen</option><option value="inflation"${fort === 'inflation' ? ' selected' : ''}>ab Ist mit Inflation</option>${x.regel ? `<option value="regel"${fort === 'regel' ? ' selected' : ''}>nach Regel</option>` : ''}</select>${x.regel ? `<button class="info" data-aktion="regel-info" data-id="${x.id}" data-jahr="${y}" aria-label="Regeln anzeigen">ⓘ</button>` : ''}` : ''}</td></tr>`;
       }).join('') + `<tr class="sum"><td class="l">Summe</td><td>${eur(anz(sp))}</td><td>${eur(anz(si))}</td><td></td></tr>`;
     }).join('');
     abschluss = `<div class="leiste">${seg('einheit', [['monat', 'pro Monat'], ['jahr', 'pro Jahr']], ui.einheit)}</div><p class="klein">Werte ${einh()}. Gespeichert werden Jahreswerte. Ist ist vorbelegt: Protokollsummen, sonst der Plan. Ändere nur, was abweicht. Bei einer Abweichung wählst du, ob die Folgejahre angepasst werden: „Differenz übernehmen“ verschiebt die geplanten Werte um dieselbe Differenz (geplante Sprünge bleiben), „ab Ist mit Inflation“ schreibt sie neu fort, „nach Regel“ rechnet ab Ist mit der gespeicherten Regel der Position (ⓘ zeigt sie). Der Entwurf wird mit der Daten-Datei gespeichert.</p>
       <div class="scroll"><table class="fix1"><tr><th class="l">Position</th><th>Plan</th><th>Ist</th><th class="l">Folgejahre</th></tr>${zeilen}
-      <tr class="sum"><td class="l">Überschuss pro Monat</td><td>${eur(Kern.anzeigeWert(einP - ausP, 'monat'))}</td><td>${eur(Kern.anzeigeWert(ein - aus, 'monat'))}</td><td></td></tr></table></div>
+      <tr class="sum"><td class="l">Überschuss pro Monat</td><td>${eur(Kern.anzeigeWert(einP - ausP, 'monat'))}</td><td>${eur(Kern.anzeigeWert(ein - aus, 'monat'))}</td><td></td></tr>${an.szenario ? `<tr><td class="l" style="color:var(--accent)">◆ Überschuss im Szenario „${esc(an.szenario.name)}“</td><td style="color:var(--accent)">${eur(an.szenario.uebrigMonat)}</td><td></td><td></td></tr>` : ''}</table></div>
 `;
     knoepfe = `<div class="card"><h2>Abschließen</h2><p class="klein">Speichert die Ist-Werte von Cashflow${d.vermoegen.konten.length ? ', Vermögen und Rentenpunkten' : ''} für ${y}.</p><div class="btns"><button class="b" data-aktion="abschliessen">Jahr ${y} abschließen</button><button class="b sec" data-aktion="report" data-jahr="${y}">Report (Zwischenstand)</button><button class="b sec" data-aktion="entwurf-zurueck">Vorschläge neu laden</button></div></div>`;
   }

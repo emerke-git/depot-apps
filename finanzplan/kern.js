@@ -104,6 +104,25 @@
   function alternativEigen(p, jahr) { return !!(p.alt && istZahl(p.alt[jahr])); }
   // Herkunft der Szenario-Werte einer Position als zusammenhängende Bereiche:
   // 'eigen' = von Hand eingetragen oder fortgeschrieben, 'formel' = von einer Formel mit Szenario-Werten der Quellen berechnet
+  // Szenario-Wert einer Position in einem Jahr für Abschluss und Plan-Ist: im abgeschlossenen Jahr aus der
+  // Momentaufnahme beim Abschluss (jahre[y].szenario), sonst der eigene oder berechnete Szenario-Wert. null = keiner
+  function szenarioJahrWert(d, p, jahr) {
+    const s = d.jahre[jahr] && d.jahre[jahr].szenario;
+    if (jahrGesperrt(d, jahr)) return s && istZahl(s.werte[p.id]) ? s.werte[p.id] : null;
+    return !jahrGesperrt(d, jahr) && alternativEigen(p, jahr) ? p.alt[jahr] : null;
+  }
+  // Überschuss pro Monat eines Jahres im Szenario gegenüber dem Plan-Stand (Basis 1.1.). null = keine Szenario-Werte
+  function szenarioJahrUeberschuss(d, jahr) {
+    let mit = false, ein = 0, aus = 0;
+    d.gruppen.forEach(g => positionenVon(d, g.id).forEach(p => {
+      const s = szenarioJahrWert(d, p, jahr), v = s != null ? s : wertAus(d, p, jahr, 'planStand');
+      if (s != null) mit = true;
+      if (istZahl(v)) { if (g.richtung === 'ein') ein += v; else aus += v; }
+    }));
+    if (!mit) return null;
+    const s = jahrGesperrt(d, jahr) && d.jahre[jahr].szenario;
+    return { name: s && s.name ? s.name : alternativName(d), uebrigMonat: r2((ein - aus) / 12), ein: r2(ein), aus: r2(aus) };
+  }
   function alternativHerkunft(p) {
     const erg = [];
     Object.keys(p.alt || {}).map(Number).filter(y => istZahl(p.alt[y])).sort((a, b) => a - b).forEach(y => {
@@ -682,6 +701,9 @@
       if (e.fortschreiben && e.fortschreiben !== 'nein' && plan !== e.ist) folge[e.id] = folgejahreAnpassen(d, p, jahr, plan, e.ist, e.fortschreiben);
     });
     j.ist = { datum, werte };
+    // Szenario-Werte des Jahres festhalten, damit der Vergleich nach dem Abschluss erhalten bleibt
+    const sw = {}; d.positionen.forEach(p => { if (alternativEigen(p, jahr)) sw[p.id] = p.alt[jahr]; });
+    if (Object.keys(sw).length) j.szenario = { name: alternativName(d), datum, werte: sw }; else delete j.szenario;
     if (!j.planStand) j.planStand = { datum: null, werte: momentaufnahme(d, jahr), nachtraeglich: true };
     j.status = 'abgeschlossen'; j.abgeschlossenAm = datum;
     formelnRechnen(d).forEach(x => { folge[x.id] = [...new Set([...(folge[x.id] || []), ...x.jahre])]; });
@@ -1430,8 +1452,8 @@
       if (g.richtung === 'ein') { summe.ein += si; summe.einPlan += sp; } else { summe.aus += si; summe.ausPlan += sp; }
       gruppen[g.id] = { plan: sp, ist: si };
     });
-    const zeilen = vs.map(x => { const v = ist(x); return Object.assign({}, x, { ist: v, abweichung: x.plan != null && v != null && Math.abs(v - x.plan) > 0.005, fort: (ent[x.id] && ent[x.id].fort) || 'nein', regel: regelNachJahr(d, x.id, y) }); });
-    return { zeilen, gruppen, summe };
+    const zeilen = vs.map(x => { const v = ist(x); return Object.assign({}, x, { ist: v, abweichung: x.plan != null && v != null && Math.abs(v - x.plan) > 0.005, fort: (ent[x.id] && ent[x.id].fort) || 'nein', regel: regelNachJahr(d, x.id, y), szenario: szenarioJahrWert(d, position(d, x.id), y) }); });
+    return { zeilen, gruppen, summe, szenario: szenarioJahrUeberschuss(d, y) };
   }
   // Prüft den Abschluss und stellt die Eingaben zusammen; die Oberfläche fragt danach und ruft abschlussAusfuehren
   function abschlussVorbereiten(d, y, aktJahr) {
@@ -1608,7 +1630,7 @@
   function protokollSumme(d, art, jahr) { return eintraegeJahr(d, art, jahr).reduce((s, e) => s + (e.betrag || 0), 0); }
 
   return { formelnRechnen, formelNutzer, formelKreis, formelWert, grundWert, regelEnde, regelFuer, regelSetzen, regelLoeschen, regelText, regelRechnen, regelnNeuRechnen, regelNachWert, regelTeilen, regelnErweitern, inflationsRegeln, inflationsRegelnNeu,
-    jahrGesperrt, alternativ, alternativName, alternativRentenpunkte, alternativVorhanden, alternativAktiv, alternativWert, alternativEigen, alternativHerkunft, hatAlternativ, alternativFortschreiben, alternativLoeschen, alternativUmstellen, quelleFuer,
+    jahrGesperrt, alternativ, alternativName, alternativRentenpunkte, alternativVorhanden, alternativAktiv, alternativWert, alternativEigen, alternativHerkunft, szenarioJahrWert, szenarioJahrUeberschuss, hatAlternativ, alternativFortschreiben, alternativLoeschen, alternativUmstellen, quelleFuer,
     alternativUebernahmeVorschau, alternativUebernehmen, alternativUebernahmeRueckgaengig, alternativUebernahmeVerwerfen, regelnBericht, ereignisseBericht, szenarioBericht, AUSFUEHRUNG, restjahrRechner, restjahrErgebnis, vermoegenPrognose, vermoegenPrognoseSetzen, VERSION, PROTOKOLLE, leer, normalisieren, neueId, r2, istZahl, norm, klein, jahreBereich, jahresListe, gruppe, position, positionenVon, positionVerschieben, wert, wertAus,
     jahresSumme, ampel, ampelBand, ampelSchwelle, ampelBezugsjahr, inflation, fortschreiben, erweitern, schluessel, eintraegeJahr, zielPosition, protokollSchluessel, protokollIst,
     protokollGruppen, autoKennzahlen, protokollJahre, protokollStatistik, abschlussVorschlag, folgejahreAnpassen, jahrAbschliessen, letztesAbgeschlossen, jahrOeffnen, momentaufnahme,

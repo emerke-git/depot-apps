@@ -44,9 +44,12 @@
     pi.addRow(['Jahreswerte in Euro. Ausgaben positiv, Erstattungen negativ.']).font = { italic: true, color: { argb: 'FF666666' } };
     kopfzeile(pi, ['Position', 'Plan 1.1.', lp ? 'Prognose ' + lp.datum.slice(8, 10) + '.' + lp.datum.slice(5, 7) + '.' : 'Prognose', 'Ist', 'Abweichung €', 'Abw. %', 'Ist pro Monat', 'Vorjahr Ist', 'Plan ' + (jahr + 1), 'Notiz']);
     const gruppenZeilen = {};
+    // Szenario-Spalte nur, wenn das Jahr Szenario-Werte hat: Szenario-Wert, sonst Plan (grau)
+    const mitSz = d.positionen.some(p => Kern.szenarioJahrWert(d, p, jahr) != null), sp = mitSz ? 11 : 10;
+    if (mitSz) { pi.getColumn(11).width = 14; const k = pi.getRow(3).getCell(11); k.value = '◆ ' + (Kern.szenarioJahrUeberschuss(d, jahr) || {}).name; k.fill = KOPF; k.font = { bold: true, color: { argb: 'FFFFFFFF' } }; k.alignment = { vertical: 'middle', wrapText: true }; }
     d.gruppen.forEach(g => {
       const gr = pi.addRow([g.name + (g.richtung === 'ein' && !/einnahm/i.test(g.name) ? ' (Einnahmen)' : '')]);
-      gr.font = { bold: true }; gr.eachCell(c => c.fill = GRUPPE); for (let c = 1; c <= 10; c++) gr.getCell(c).fill = GRUPPE;
+      gr.font = { bold: true }; gr.eachCell(c => c.fill = GRUPPE); for (let c = 1; c <= sp; c++) gr.getCell(c).fill = GRUPPE;
       const von = pi.rowCount + 1;
       Kern.positionenVon(d, g.id).forEach(p => {
         const plan = Kern.wertAus(d, p, jahr, 'planStand'), ist = istVon(p);
@@ -58,13 +61,14 @@
         r.getCell(6).value = { formula: `IF(AND(ISNUMBER(B${n}),ISNUMBER(D${n}),B${n}<>0),(D${n}-B${n})/ABS(B${n}),"")` };
         r.getCell(7).value = { formula: `IF(ISNUMBER(D${n}),D${n}/12,"")` };
         format(r, 2, 5, EUR); r.getCell(6).numFmt = PROZ; r.getCell(7).numFmt = EUR2; format(r, 8, 9, EUR);
+        if (mitSz) { const sv = Kern.szenarioJahrWert(d, p, jahr), c = r.getCell(11); c.value = nz(sv != null ? sv : plan); c.numFmt = EUR; c.font = sv != null ? { bold: true, color: { argb: 'FF1D5FB0' } } : { color: GRAU }; if (sv != null) c.fill = SZ_EIGEN; }
       });
       const bis = pi.rowCount;
       const s = pi.addRow(['Summe ' + g.name]); const n = s.number;
-      ['B', 'C', 'D', 'E', 'G', 'H', 'I'].forEach((L, i) => { s.getCell(L).value = { formula: bis >= von ? `SUM(${L}${von}:${L}${bis})` : '0' }; });
+      (mitSz ? ['B', 'C', 'D', 'E', 'G', 'H', 'I', 'K'] : ['B', 'C', 'D', 'E', 'G', 'H', 'I']).forEach((L, i) => { s.getCell(L).value = { formula: bis >= von ? `SUM(${L}${von}:${L}${bis})` : '0' }; });
       s.getCell(6).value = { formula: `IF(B${n}<>0,(D${n}-B${n})/ABS(B${n}),"")` };
-      s.font = { bold: true }; for (let c = 1; c <= 10; c++) s.getCell(c).fill = SUMME;
-      format(s, 2, 5, EUR); s.getCell(6).numFmt = PROZ; s.getCell(7).numFmt = EUR2; format(s, 8, 9, EUR);
+      s.font = { bold: true }; for (let c = 1; c <= sp; c++) s.getCell(c).fill = SUMME;
+      format(s, 2, 5, EUR); s.getCell(6).numFmt = PROZ; s.getCell(7).numFmt = EUR2; format(s, 8, 9, EUR); if (mitSz) s.getCell(11).numFmt = EUR;
       gruppenZeilen[g.id] = n;
     });
     pi.addRow([]);
@@ -72,10 +76,10 @@
     const aus = d.gruppen.filter(g => g.richtung === 'aus').map(g => gruppenZeilen[g.id]);
     const sum = (L, l) => l.length ? l.map(n => L + n).join('+') : '0';
     const ue = pi.addRow(['Überschuss pro Monat']); const un = ue.number;
-    ['B', 'C', 'D', 'H', 'I'].forEach(L => { ue.getCell(L).value = { formula: `((${sum(L, ein)})-(${sum(L, aus)}))/12` }; });
+    (mitSz ? ['B', 'C', 'D', 'H', 'I', 'K'] : ['B', 'C', 'D', 'H', 'I']).forEach(L => { ue.getCell(L).value = { formula: `((${sum(L, ein)})-(${sum(L, aus)}))/12` }; });
     ue.getCell('E').value = { formula: `D${un}-B${un}` };
-    ue.font = { bold: true }; format(ue, 2, 9, EUR2); ue.getCell(6).value = null;
-    for (let c = 1; c <= 10; c++) ue.getCell(c).fill = SUMME;
+    ue.font = { bold: true }; format(ue, 2, 9, EUR2); ue.getCell(6).value = null; if (mitSz) ue.getCell(11).numFmt = EUR2;
+    for (let c = 1; c <= sp; c++) ue.getCell(c).fill = SUMME;
 
     // ---------- Übersicht ----------
     ue2.columns = [{ width: 34 }, { width: 16 }, { width: 16 }, { width: 16 }];
