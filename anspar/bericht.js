@@ -21,6 +21,14 @@
   const TEXTE = { ms: { gruen: 'Ziel erreicht', gelb: 'im Band', rot: 'unter Untergrenze', start: 'noch kein Meilenstein', fehlt: 'Wert fehlt' },
     plan: { rot: 'unter Plan', gruen: 'im Plan', blau: 'über Plan', start: 'kein Plan' } };
   const marke = (f, art) => `<span class="marke" style="background:${FARBEN[f] || FARBEN.start}">${(TEXTE[art] || TEXTE.ms)[f] || ''}</span>`;
+  // Vergleich mit dem Vorjahr (Variante A, Evas Wahl): Pfeil, Abstand und Vorjahreswert. gut: true = steigend gut, false = fallend gut, null = neutral
+  const pfeil = (d, gut) => { const c = gut == null || Math.abs(d) < 1e-9 ? '#7a6f66' : (d > 0) === gut ? '#5d7a3a' : '#a4493d'; return [c, Math.abs(d) < 1e-9 ? '=' : d > 0 ? '▲' : '▼']; };
+  // Kacheln: Pfeil und Vorjahreswert (ohne Abstand, Evas Wunsch); Tabellen: nur der Pfeil
+  const trendPp = (cur, prev, gut, n = 1) => { if (cur == null || prev == null || isNaN(cur) || isNaN(prev)) return ''; const [c, a] = pfeil(Math.round((cur - prev) * 1e4) / 1e4, gut);
+    return `<div class="tr"><span style="color:${c}">${a}</span> <span class="klein">Vorjahr ${pct(prev, n)}</span></div>`; };
+  const trendEur = (cur, prev, gut) => { if (cur == null || !prev) return ''; const [c, a] = pfeil(Math.round((cur / prev - 1) * 1000) / 1000, gut);
+    return `<div class="tr"><span style="color:${c}">${a}</span> <span class="klein">Vorjahr ${eur(prev)}</span></div>`; };
+  const zeichen = (cur, prev, gut) => { if (cur == null || prev == null) return ''; const [c, a] = pfeil(Math.round((cur - prev) * 1e4) / 1e4, gut); return `<span class="tz" style="color:${c}">${a}</span>`; };
   // Sitzland der Einzelaktien aus der ISIN, Handelswährung daraus abgeleitet
   const REGION = { US: 'USA', CA: 'Kanada', GB: 'Europa', NL: 'Europa', DE: 'Europa', FR: 'Europa', DK: 'Europa', IT: 'Europa', CH: 'Europa', IE: 'Europa', ES: 'Europa', BE: 'Europa', FI: 'Europa', SE: 'Europa', NO: 'Europa', JP: 'Japan', AU: 'Australien' };
   const WAEHRUNG = { US: 'US-Dollar', CA: 'Kanada-$', GB: 'Pfund', DK: 'Dän. Krone', CH: 'Franken', SE: 'Schw. Krone', NO: 'Norw. Krone', JP: 'Yen', AU: 'Austral.-$', NL: 'Euro', DE: 'Euro', FR: 'Euro', IT: 'Euro', IE: 'Euro', ES: 'Euro', BE: 'Euro', FI: 'Euro' };
@@ -45,6 +53,7 @@
 .rep .akt .an { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .rep .akt .aw { white-space:nowrap; text-align:right; font-weight:600; } .rep .akt .ak { grid-column:1 / 3; color:var(--ink2); font-size:11px; white-space:nowrap; }
 .rep .akt b { font-weight:500; } .rep .akt .ar { display:inline-block; min-width:44px; text-align:right; color:var(--ink2); font-weight:400; font-size:11.5px; margin-left:6px; } .rep .akt .p { color:#5d7a3a; } .rep .akt .n { color:#a4493d; }
 .rep .tw { overflow-x:auto; } .rep .hinweis2 { background:#f3ead9; border-radius:8px; padding:7px 10px; color:var(--ink2); font-size:12px; }
+.rep .tr { margin-top:3px; font-size:12px; white-space:nowrap; } .rep .tz { font-size:10px; margin-left:3px; } .rep .djb text { font-family:inherit; }
 .rep .rf { border-top:2px solid var(--rule); margin-top:14px; padding-top:8px; color:var(--ink2); font-size:11.5px; }
 @media (max-width: 640px) { .rep .tiles { grid-template-columns:repeat(2, minmax(0,1fr)); } .rep .zwei { grid-template-columns:minmax(0,1fr); } .rep .akt { grid-template-columns:repeat(2, minmax(0,1fr)); } }
 @media print { .rep { border-radius:0; } .rep .tiles { grid-template-columns:repeat(4, minmax(0,1fr)); } .rep .zwei { grid-template-columns:1fr 1fr; } .rep .akt { grid-template-columns:repeat(3, minmax(0,1fr)); } }`;
@@ -86,6 +95,11 @@
     const rueck = mitFlows ? flows.filter(z => z.betrag > 0).reduce((a, z) => a + z.betrag, 0) : null;
     const ertrag = mitFlows ? zuwachs - kaeufe + rueck : null;
     const rendite = mitFlows ? Kern.izfZeitraum(basis, flows, L) : null;
+    // Vorjahr für die Trend-Zeilen: nur ein Stichtag aus dem Vorjahr zählt
+    const vj = amJahresanfang ? basis : null;
+    const vjPos = {}; if (vj) (posJe[vj.datum] || []).forEach(p => { vjPos[p.isin] = p; });
+    const divTrend = p => vj && p.divRendite > 0 && vjPos[p.isin] && vjPos[p.isin].divRendite > 0 ? zeichen(p.divRendite, vjPos[p.isin].divRendite, true) : '';
+    const dj = (holdings.divJahre || []), djVor = dj.find(z => z.jahr === jahr - 1);
     const gruppe = f => { const g = {}; aktien.forEach(p => { const k = f[p.isin.slice(0, 2)] || 'Übrige'; g[k] = (g[k] || 0) + p.wert; }); return Object.entries(g).sort((a, b) => b[1] - a[1]).map(([k, v]) => [k, aktWert ? v / aktWert : 0]); };
     const regionen = gruppe(REGION), waehrungen = gruppe(WAEHRUNG);
 
@@ -94,11 +108,23 @@
     const zeile = (k, v, max, farbe) => `<tr><td>${esc(k)}</td><td class="bar"><span style="width:${Math.max(2, v / (max || 1) * 100)}%;background:${farbe}"></span></td><td class="r">${pct(v, 0)}</td></tr>`;
     const tile = (v, l, x) => `<div class="tile"><div class="v">${v}</div><div class="l">${l}</div>${x ? `<div class="x">${x}</div>` : ''}</div>`;
     const topfBox = (t) => { const ps = pos.filter(p => p.block === t && p.wert > 0).sort((a, b) => b.wert - a.wert);
-      return `<div><div class="boxkopf" style="background:${FARBE[t]}22"><b>${t}</b><b>${eur(werte[t])}</b></div><table class="pos">${ps.map(p => `<tr><td>${esc(kurz(p.name))}</td><td class="r">${eur(p.wert)}</td><td class="r klein">${p.divRendite ? pct(p.divRendite, 1) : '–'}</td></tr>`).join('')}</table></div>`; };
+      return `<div><div class="boxkopf" style="background:${FARBE[t]}22"><b>${t}</b><b>${eur(werte[t])}</b></div><table class="pos">${ps.map(p => `<tr><td>${esc(kurz(p.name))}</td><td class="r">${eur(p.wert)}</td><td class="r klein">${p.divRendite ? pct(p.divRendite, 1) : '–'}${divTrend(p)}</td></tr>`).join('')}</table></div>`; };
     const kor = plan.xray.korridore;
     const titel = art === 'jahr' ? 'Jahresreport ' + jahr : 'Zwischenreport ' + jahr;
 
     // Ergebnis des Jahres gegen die Meilensteine (nur Jahresreport)
+    // Brutto-Dividenden je Kalenderjahr: abgeschlossene Jahre aus der Excel, das Stichtagsjahr aus den Positionen (am 31.12. eingegangen, sonst gezahlt plus erwartet)
+    const balken2 = dj.filter(z => z.jahr < jahr && z.summe >= 100).map(z => ({ jahr: z.jahr, v: z.summe, ist: true }));
+    const djJahr = dj.find(z => z.jahr === jahr), aktuell = djJahr ? djJahr.summe : L.divJahr ? L.divJahr.gesamt : null;
+    if (aktuell != null) balken2.push({ jahr, v: aktuell, ist: jahresEnde || !!djJahr });
+    const korJ = Kern.divKorridor(plan, jahr);
+    const divHistorie = balken2.length < 2 ? '' : (() => {
+      const W = 760, H = 200, n = balken2.length, slot = Math.min(110, (W - 40) / n), bw = Math.min(64, slot * 0.6), mx = Math.max(...balken2.map(b => b.v), korJ ? korJ.ziel : 0) * 1.12, y = v => 170 - v / mx * 145;
+      const bars = balken2.map((b, i) => { const x = 30 + i * slot + (slot - bw) / 2; return `<rect x="${x}" y="${y(b.v)}" width="${bw}" height="${170 - y(b.v)}" rx="4" fill="${b.ist ? '#6b4a32' : '#c0905a'}"/><text x="${x + bw / 2}" y="${y(b.v) - 6}" text-anchor="middle" font-size="12" fill="#2b2420">${nf0.format(Math.round(b.v))} €</text><text x="${x + bw / 2}" y="188" text-anchor="middle" font-size="12" fill="#7a6f66">${b.jahr}</text>`; }).join('');
+      const xa = 30 + (n - 1) * slot + (slot - bw) / 2;
+      const ms = korJ && aktuell != null ? `<line x1="${xa - 6}" x2="${xa + bw + 6}" y1="${y(korJ.unter)}" y2="${y(korJ.unter)}" stroke="#3d6e9e" stroke-width="2" stroke-dasharray="4 3"/><text x="${xa + bw + 10}" y="${y(korJ.unter) + 4}" font-size="11" fill="#3d6e9e">Meilenstein ${nf0.format(Math.round(korJ.unter))} €</text>` : '';
+      return `<h2>Brutto-Dividenden je Kalenderjahr</h2><svg class="djb" viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Brutto-Dividenden je Kalenderjahr">${bars}${ms}<line x1="20" x2="${W - 20}" y1="170" y2="170" stroke="#e4dccd"/></svg>
+<p class="klein" style="margin:2px 0 0">Titel des heutigen Strategie-Depots, laut Parqet.${balken2[n - 1].ist ? '' : ' ' + jahr + ' heller: gezahlt plus noch erwartet.'}${korJ ? ' Gestrichelt: Untergrenze des Dividenden-Meilensteins ' + jahr + '.' : ''}</p>`; })();
     const seitText = basis ? (amJahresanfang ? 'seit Jahresanfang' : 'seit ' + datum(basis.datum)) : '';
     const entwicklung = !zuwachs ? '' : `<h2>Entwicklung ${seitText}</h2><div class="tiles">
       ${tile((zuwachs >= 0 ? '+' : '−') + eur(Math.abs(zuwachs)), 'Zuwachs Depotwert', sgn(zuwachs / basis.wert) + ' gegen ' + eur(basis.wert) + ' am ' + datum(basis.datum) + ', mit Einzahlungen')}
@@ -120,21 +146,22 @@ ${entwicklung}
 <h2>Aufteilung der Töpfe</h2>
 ${balken(T.map(t => [t, werte[t]]), T.map(t => FARBE[t]))}
 <div class="leg">${T.map((t, i) => { const m = msJahr || msFolge; return `<span><i style="background:${FARBE[t]}"></i>${t} <b>${pct(werte[t] / wert, 1)}</b><small>${eur(werte[t])}${m ? ' · Plan ' + m.jahr + ': ' + pct(m.anteile[i], 0) : ''}</small></span>`; }).join('')}
-<span><i style="background:#c9b48a"></i>Einkommens-Block <b>${pct(einkommen, 1)}</b><small>Ziel Ende ${Kern.uebergabeJahr(plan)}: ${pct(plan.einkommenKorridor[0], 0)}–${pct(plan.einkommenKorridor[1], 0)}</small></span></div>
+<span><i style="background:#c9b48a"></i>Einkommens-Block <b>${pct(einkommen, 1)}</b><small>Ziel Ende ${Kern.uebergabeJahr(plan)}: ${pct(plan.einkommenKorridor[0], 0)}–${pct(plan.einkommenKorridor[1], 0)}${vj ? ' · Vorjahr ' + pct(vj.anteile.Einkommen, 1) : ''}</small></span></div>
 
 <h2>Kennzahlen</h2>
 <div class="tiles">
 ${art === 'jahr' ? tile(msFolge ? keur(msFolge.untergrenze) + ' – ' + keur(msFolge.ziel) : '–', 'Meilenstein Depotwert ' + (jahr + 1), msFolge ? 'noch ' + keur(msFolge.untergrenze - wert) + ' bis zur Untergrenze' : '')
   : tile(msJahr ? keur(msJahr.untergrenze) + ' – ' + keur(msJahr.ziel) : msFolge ? keur(msFolge.untergrenze) + ' – ' + keur(msFolge.ziel) : '–', 'Meilenstein Depotwert ' + (msJahr || msFolge || {}).jahr, (msJahr || msFolge) ? 'noch ' + keur((msJahr || msFolge).untergrenze - wert) + ' bis zur Untergrenze' : '')}
-${tile(S.jahrGesamt != null ? eur(S.jahrGesamt) : '–', 'Brutto-Dividenden ' + jahr, S.mitYtd ? (jahresEnde ? 'im Jahr gezahlt' : 'gezahlt ' + eur(S.gezahlt) + ', erwartet ' + eur(S.erwartet)) + (S.korridorJahr ? ' ' + marke(S.farbeJahr, 'plan') : '') : 'gezahlte Dividenden fehlen im Stichtag')}
+${tile(S.jahrGesamt != null ? eur(S.jahrGesamt) : '–', 'Brutto-Dividenden ' + jahr, (S.mitYtd ? (jahresEnde ? 'im Jahr gezahlt' : 'gezahlt ' + eur(S.gezahlt) + ', erwartet ' + eur(S.erwartet)) + (S.korridorJahr ? ' ' + marke(S.farbeJahr, 'plan') : '') : 'gezahlte Dividenden fehlen im Stichtag') + trendEur(S.jahrGesamt, djVor && djVor.summe, true))}
 ${tile(eur(S.folgeGesamt), 'Schätzung Dividenden ' + S.folge, S.korridor ? marke(S.farbe, 'plan') + ' Plan ' + eur(S.korridor.unter) + '–' + eur(S.korridor.ziel) : '')}
-${tile(eur(L.dividenden), 'Jahresdividende des Bestands', 'Rendite ' + pct(L.dividenden / wert, 2) + ', Wachstum ' + pct(divWachstum, 1) + ' p.a.')}
-${tile(pct(deckung, 0), 'Dividendendeckung', 'bei ' + pct(plan.entnahmeQuote, 1) + ' Entnahme; Prognose Ende ' + Kern.uebergabeJahr(plan) + ': ' + pct(Math.min(prog.ziel.deckung, prog.untergrenze.deckung), 0) + ', Ziel ab ' + pct(plan.deckungMin, 0))}
-${tile(pct(werte.Dividendenaktien / wert, 1), 'Einzelaktien-Anteil', plan.einzelaktienSchwelle ? 'Schwelle ' + pct(plan.einzelaktienSchwelle.wert, 0) + ' für ' + plan.einzelaktienSchwelle.jahr : '')}
+${tile(eur(L.dividenden), 'Jahresdividende des Bestands', 'Rendite ' + pct(L.dividenden / wert, 2) + ', Wachstum ' + pct(divWachstum, 1) + ' p.a.' + trendPp(L.dividenden / wert, vj && vj.dividenden / vj.wert, true, 2))}
+${tile(pct(deckung, 0), 'Dividendendeckung', 'bei ' + pct(plan.entnahmeQuote, 1) + ' Entnahme; Prognose Ende ' + Kern.uebergabeJahr(plan) + ': ' + pct(Math.min(prog.ziel.deckung, prog.untergrenze.deckung), 0) + ', Ziel ab ' + pct(plan.deckungMin, 0) + trendPp(deckung, vj && Kern.deckungHeute(plan, vj), true))}
+${tile(pct(werte.Dividendenaktien / wert, 1), 'Einzelaktien-Anteil', (plan.einzelaktienSchwelle ? 'Schwelle ' + pct(plan.einzelaktienSchwelle.wert, 0) + ' für ' + plan.einzelaktienSchwelle.jahr : '') + trendPp(werte.Dividendenaktien / wert, vj && vj.werte.Dividendenaktien / vj.wert, null))}
 ${aktien.length ? tile(aktien.length + ' Titel', 'Einzelaktien', 'größter: ' + esc(kurz(aktien[0].name)) + ' ' + pct(aktien[0].wert / wert, 1) + ' (max. ' + pct(plan.xray.einzelwertMax, 1) + ')') : ''}
 ${aktien.length ? tile(mitEinstand ? sgn(aktWert / einstand - 1) : '–', 'Kursgewinn Einzelaktien', (mitEinstand ? 'Wert ' + eur(aktWert) + ' zu Einstand ' + eur(einstand) + '; ' : 'Einstand kommt mit dem nächsten Parqet-Abruf; ') + 'IZF seit Kauf ' + pct(izfAkt) + ' p.a.') : ''}
 </div>
 
+${divHistorie}
 <h2>Rendite je Topf</h2>
 <div class="tw"><table><tr><th>Topf</th><th class="r">Wert</th><th class="r">seit Kauf</th><th class="r">YTD</th><th class="r">3 J.</th><th class="r">Div.-Rendite</th><th class="r">Div.-Wachstum</th></tr>
 ${T.map(t => { const z = L.toepfe[t] || {}; return `<tr><td><i style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${FARBE[t]};margin-right:6px"></i>${t}</td><td class="r">${eur(z.wert)}</td><td class="r">${pct(z.izf)}</td><td class="r">${pct(z.izfYtd)}</td><td class="r">${pct(z.izf3)}</td><td class="r">${pct(z.divRendite, 2)}</td><td class="r">${pct(z.divWachstum)}</td></tr>`; }).join('')}
@@ -160,8 +187,8 @@ ${aktien.length ? `<h2 style="display:flex;justify-content:space-between"><span>
 <div class="akt">${aktien.map(p => { const k = p.einstand > 0 ? p.wert / p.einstand - 1 : null, tage = p.seit ? (Kern.d(L.datum) - Kern.d(p.seit)) / 864e5 : 999,
     // unter einem Jahr gehalten: Rendite über die Haltedauer statt hochgerechnet (sonst Ausreißer)
     izf = p.izf == null ? null : tage < 365 ? Math.pow(1 + p.izf, tage / 365) - 1 : p.izf, f = v => v == null ? '–' : `<b class="${v >= 0 ? 'p' : 'n'}">${sgn(v, 0)}</b>`;
-  return `<div><span class="an">${esc(kurz(p.name))}</span><span class="aw">${eur(p.wert)}<small class="ar">${p.divRendite ? pct(p.divRendite, 1) : '–'}</small></span><span class="ak">Kurs ${f(k)} · IZF ${f(izf)}${tage < 365 ? '*' : ''}</span></div>`; }).join('')}</div>
-<p class="klein" style="margin:4px 0 0">Grau neben dem Wert: Dividendenrendite p.a.; Kurs: Kursgewinn auf den heutigen Bestand gegen den Einstand, wie in Parqet. IZF: Rendite p.a. seit dem ersten Kauf, mit Verkäufen und Dividenden; * unter einem Jahr gehalten, Rendite über die Haltedauer.</p>` : ''}
+  return `<div><span class="an">${esc(kurz(p.name))}</span><span class="aw">${eur(p.wert)}<small class="ar">${p.divRendite ? pct(p.divRendite, 1) : '–'}${divTrend(p)}</small></span><span class="ak">Kurs ${f(k)} · IZF ${f(izf)}${tage < 365 ? '*' : ''}</span></div>`; }).join('')}</div>
+<p class="klein" style="margin:4px 0 0">Grau neben dem Wert: Dividendenrendite p.a., Pfeil gegen das Vorjahr; Kurs: Kursgewinn auf den heutigen Bestand gegen den Einstand, wie in Parqet. IZF: Rendite p.a. seit dem ersten Kauf, mit Verkäufen und Dividenden; * unter einem Jahr gehalten, Rendite über die Haltedauer.</p>` : ''}
 
 <h2>Ausblick ${art === 'jahr' || L.datum.slice(5, 7) === '12' ? jahr + 1 : 'bis Jahresende'}</h2>
 <div class="tiles" style="grid-template-columns:repeat(2, minmax(0,1fr))">

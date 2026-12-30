@@ -564,7 +564,7 @@ function zusammenfuehren() {
   const exD = new Set(ex.verlauf.map(z => z.datum));
   const app = stichtageApp.filter(x => !exD.has(x.datum));
   const verlauf = [].concat(ex.verlauf, ...app.map(x => x.verlauf));
-  holdings = verlauf.length ? { verlauf, positionen: [].concat(ex.positionen || [], ...app.map(x => x.positionen)), divCheck: ex.divCheck || [], cashflows: ex.cashflows || {} } : null;
+  holdings = verlauf.length ? { verlauf, positionen: [].concat(ex.positionen || [], ...app.map(x => x.positionen)), divCheck: ex.divCheck || [], cashflows: ex.cashflows || {}, divJahre: ex.divJahre || [] } : null;
 }
 // Rohdaten vom Pi → Stichtag im Format der Excel-Blätter Verlauf und Positionen-Historie
 function stichtagAusBestand(b) {

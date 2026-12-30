@@ -59,7 +59,11 @@
         rows.slice(kopf + 2).forEach(r => { const dt = isoDatum(r[c], XLSX), b = zahl(r[c + 1]); if (dt && b != null) liste.push({ datum: dt, betrag: b }); });
       });
     }
-    return { verlauf, positionen, divCheck, cashflows };
+    // Brutto-Dividenden je abgeschlossenem Kalenderjahr (Titel des Strategie-Depots), geschrieben vom Jahres-Check
+    const divJahre = tabelle(wb.Sheets['Dividenden je Jahr'], XLSX, 'Jahr').map(o => ({ jahr: Number(o['Jahr']), summe: zahl(spalte(o, 'Summe')),
+      toepfe: { 'Wachstum': zahl(spalte(o, 'Wachstum')), 'Dividenden-ETFs': zahl(spalte(o, 'Dividenden-ETFs')), 'Dividendenaktien': zahl(spalte(o, 'Dividendenaktien')) } }))
+      .filter(z => z.jahr > 1900 && z.summe != null).sort((a, b) => a.jahr - b.jahr);
+    return { verlauf, positionen, divCheck, cashflows, divJahre };
   }
 
   return { lesen, isoDatum, zahl };
