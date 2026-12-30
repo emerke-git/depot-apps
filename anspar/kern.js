@@ -362,7 +362,7 @@
     if (veroeff(p) && p.renditeVj > 0 && p.renditeAkt > 0) {
       const dps = p.aus12 / p.aus12Vj - 1, vorher = p.renditeVj;
       return { richtung: pfeilR(rund4(p.renditeAkt - vorher)), farbe: farbeD(dps), vorher, jetzt: p.renditeAkt, dps, dpsVorher: p.aus12Vj, dpsJetzt: p.aus12,
-        waehrung: p.ausWaehrung || null, quelle: p.ausQuelle || null, veroeffentlicht: true, seit: null };
+        waehrung: p.ausWaehrung || null, quelle: p.ausQuelle || null, angekuendigt: p.ausAng > 0 ? p.ausAng : null, prognose: p.divRendite > 0 ? p.divRendite : null, veroeffentlicht: true, seit: null };
     }
     if (!p || !q || !vjDatum || !(p.divRendite > 0) || !(q.divRendite > 0)) return null;
     const grenze = iso(new Date(d(vjDatum).getTime() - 365 * 864e5)); if (q.seit && q.seit > grenze) return null;

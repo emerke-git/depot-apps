@@ -37,6 +37,7 @@
     const w = t.veroeffentlicht ? ' ' + (t.waehrung || '') : ' €';
     if (t.dps != null) z.push(t.topf ? `${t.veroeffentlicht ? 'Ausschüttung' : 'Dividende'} je Anteil der gehaltenen Titel ${sgn(t.dps, 0)}${t.veroeffentlicht ? ' (veröffentlicht, Originalwährung)' : ''}`
       : `${t.veroeffentlicht ? 'Ausschüttung je Anteil, 12 Monate gegen die 12 Monate davor' : 'Dividende je Anteil (12 Monate)'}: ${t.dpsVorher != null ? zahl2(t.dpsVorher) + w + ' → ' + zahl2(t.dpsJetzt) + w + ', ' : ''}${sgn(t.dps, 0)}`);
+    if (t.angekuendigt != null) z.push(`Zuletzt angekündigt: ${zahl2(t.angekuendigt)}${w} pro Jahr${t.prognose ? '; damit rechnet die Prognose mit ' + pct(t.prognose, 2) : ''}`);
     if (t.quelle) z.push('Quelle: ' + t.quelle);
     else z.push('Dividende je Anteil noch unbekannt (kommt mit dem nächsten Parqet-Abruf).');
     if (t.farbe) z.push(DEUTUNG[t.richtung + '-' + t.farbe] || ''); return z; };
