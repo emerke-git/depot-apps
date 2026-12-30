@@ -1020,7 +1020,8 @@
         if (Math.abs(diff) > ein.schwelleBetrag && Math.abs(diff) > Math.abs(basis) * ein.schwelleProzent) { markiert = true; grund = diff > 0 ? 'höher als Vorjahr' : 'niedriger als Vorjahr'; }
       } else if (basis != null && basis !== 0 && plan == null) { markiert = true; grund = 'Vorjahr mit Wert, kein Plan'; }
       else if (basis == null && plan != null && plan !== 0) { grund = 'neu'; }
-      return { id: p.id, gruppe: p.gruppe, name: p.name, basis, basisArt: vjIst ? 'ist' : 'plan', plan, vorschlag, markiert, grund };
+      const rg = regelFuer(d, p, jahr);
+      return { id: p.id, gruppe: p.gruppe, name: p.name, basis, basisArt: vjIst ? 'ist' : 'plan', plan, vorschlag, markiert, grund, formel: !!(rg && rg.art === 'formel') };
     });
   }
   // Abweichungen des aktuellen Plans vom festgeschriebenen Plan-Stand eines offenen Jahres (z. B. nach einer Korrektur)
@@ -1192,7 +1193,12 @@
   // Planwert eines Jahres direkt setzen (Folgejahr vorbereiten)
   function planWertSetzen(d, id, jahr, eingabe, einheit) {
     const p = position(d, id); if (!p) return {}; const v = typeof eingabe === 'number' ? eingabe : jahresBetrag(eingabe, einheit);
-    if (ungueltig(v)) return { fehler: FEHLER_ZAHL }; if (v == null) delete p.werte[jahr]; else p.werte[jahr] = v; return {};
+    const rg = regelFuer(d, p, jahr);
+    if (rg && rg.art === 'formel') return { fehler: `„${p.name}“ wird ${jahr} per Formel berechnet. Ändern in der Planung an der Position.` };
+    if (ungueltig(v)) return { fehler: FEHLER_ZAHL }; if (v == null) delete p.werte[jahr]; else p.werte[jahr] = v;
+    // Abhängige Formeln sofort nachrechnen, damit die Seite stimmige Werte zeigt
+    const formeln = formelnNach(d, p.id);
+    return formeln.length ? { meldung: 'Neu berechnet: ' + formeln.join(', '), formeln } : {};
   }
   // Formeln anderer Positionen nach einer Änderung nachrechnen; liefert deren Namen
   function formelnNach(d, ohneId) { return formelnRechnen(d).filter(x => x.id !== ohneId).map(x => x.name); }
