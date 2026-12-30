@@ -1023,6 +1023,23 @@
       return { id: p.id, gruppe: p.gruppe, name: p.name, basis, basisArt: vjIst ? 'ist' : 'plan', plan, vorschlag, markiert, grund };
     });
   }
+  // Abweichungen des aktuellen Plans vom festgeschriebenen Plan-Stand eines offenen Jahres (z. B. nach einer Korrektur)
+  function planStandAbweichungen(d, jahr) {
+    const j = d.jahre[jahr];
+    if (!j || !j.planStand || j.status === 'abgeschlossen') return [];
+    return d.positionen.filter(p => positionSichtbar(p, jahr) || istZahl(j.planStand.werte[p.id])).map(p => {
+      const st = istZahl(j.planStand.werte[p.id]) ? j.planStand.werte[p.id] : null, pl = wert(p, jahr);
+      return { id: p.id, gruppe: p.gruppe, name: p.name, stand: st, plan: istZahl(pl) ? pl : null };
+    }).filter(x => (x.stand == null) !== (x.plan == null) || (x.stand != null && Math.abs(x.stand - x.plan) > 0.005));
+  }
+  // Übernimmt den aktuellen Plan in den Plan-Stand, nur für die abweichenden Positionen; das Datum der Festschreibung bleibt
+  function planStandAbgleichen(d, jahr, datum) {
+    const l = planStandAbweichungen(d, jahr); if (!l.length) return [];
+    const st = d.jahre[jahr].planStand;
+    l.forEach(x => { if (x.plan == null) delete st.werte[x.id]; else st.werte[x.id] = x.plan; });
+    st.korrigiert = datum;
+    return l;
+  }
   function planFestschreiben(d, jahr, datum) {
     const j = d.jahre[jahr] || (d.jahre[jahr] = {});
     if (j.status === 'abgeschlossen') throw new Error('Das Jahr ist abgeschlossen.');
@@ -1638,7 +1655,7 @@
     monateVergangen, prognose, prognoseSumme, prognoseStandSpeichern, letztePrognose,
     konto, kontoIst, kontoStand, kontoPlan, kontoSatz, stufe, regelKonto, vermoegenRechnung, letztesVermoegenIst, vermoegenJahre, vermoegenSumme, kontoRendite, kontoFolgejahre, kaeufeJahr, rentenpunkteSumme, rentenpunktePrognose,
     vermoegenAbschlussVorschlag, vermoegenUebernehmen, kontoAnlegen, kontoLoeschen, kaufSpeichern, kaufLoeschen,
-    planungsVergleich, planFestschreiben, positionAnlegen, positionLoeschen, positionSichtbar, positionAusblenden, positionEinblenden, positionIstJahre, erstesOffenesJahr, idsAngleichen, planErsetzen, unterschiede,
+    planungsVergleich, planStandAbweichungen, planStandAbgleichen, planFestschreiben, positionAnlegen, positionLoeschen, positionSichtbar, positionAusblenden, positionEinblenden, positionIstJahre, erstesOffenesJahr, idsAngleichen, planErsetzen, unterschiede,
     zahl, jahresBetrag, positionSetzen, quelleNeu, quelleWeg, planWertSetzen, wertNachRegel, regelAnwenden, regelnFuerJahr, regelNachJahr,
     rechnungAnschalten, kontoSetzen, kontoIstJahre, stufen, stufeNeu, stufeWeg, stufeSetzen, ereignisNeu, ereignisLoeschen, ereignisSetzen,
     kaufSetzen, kaufNeu, preisJePunkt, weitereNeu, weitereLoeschen, weitereSetzen, renteSetzen, alternativRenteSetzen, alternativSetzen,
