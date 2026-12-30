@@ -452,6 +452,7 @@ function kontoEditor(id) {
   dialog(`<h2>Konto bearbeiten</h2>
     <label class="f"><span>Name</span><input data-ko="name" value="${esc(k.name)}"></label>
     <label class="f"><span>Notiz</span><input data-ko="notiz" list="dl-ko-notiz" autocomplete="off" value="${esc(k.notiz || '')}">${vorschlagListe('dl-ko-notiz', d.vermoegen.konten.map(x => x.notiz))}</label>
+    <label class="check"><input type="checkbox" data-ko="negativ"${k.negativ ? ' checked' : ''}> Negativposten (Kredit, Schulden): Stände ohne Vorzeichen werden als Minus gespeichert</label>
     <div class="row2"><label class="check"><input type="checkbox" data-ko="depotwert"${k.depotwert ? ' checked' : ''}> zählt zum Depotwert</label>
     <label class="f"><span>Entwicklung</span><select data-ko="art"><option value="plan"${r.art === 'plan' ? ' selected' : ''}>feste Werte (wie eingetragen)</option><option value="rendite"${r.art === 'rendite' ? ' selected' : ''}>mit Rendite rechnen (Depot)</option><option value="zins"${r.art === 'zins' ? ' selected' : ''}>mit Zins nach Steuer rechnen (Tagesgeld)</option></select></label></div>
     ${r.art === 'rendite' ? `<div class="row2"><label class="f"><span>Eigene Rendite, % (leer = ${pct(d.vermoegen.rendite)} %)</span><input data-ko="rendite" inputmode="decimal" value="${pct(k.rendite)}"></label><label class="f"><span>Faktor auf die Rendite (z. B. 2 für Krypto)</span><input data-ko="faktor" inputmode="decimal" value="${dez(r.faktor == null ? 1 : r.faktor)}"></label>${stufenHtml('konto', 'Rendite ab einem Jahr', 'Ersetzt ab dem Jahr die Rendite dieses Kontos, z. B. niedrigere Rendite in einigen Jahren. Der Faktor gilt weiter.')}</div>` : ''}
@@ -463,8 +464,8 @@ function kontoEditor(id) {
     <div class="btns" style="margin-top:12px"><button class="b" data-aktion="ed-speichern">Speichern</button><button class="b sec" data-aktion="dialog-zu">Abbrechen</button></div><details class="mehr"><summary>Mehr</summary><div class="btns"><button class="b sec gefahr" data-aktion="konto-loeschen">Konto löschen</button></div></details>`);
 }
 function kontoFeld(el) {
-  const f = el.dataset.ko, r = Kern.kontoSetzen(d, editorId, f, f === 'depotwert' ? el.checked : el.value, { jahr: el.dataset.jahr, aktJahr: aktJahr() });
-  if (r.fehler) return toast(r.fehler); if (r.neuZeichnen) kontoEditor(editorId);
+  const f = el.dataset.ko, r = Kern.kontoSetzen(d, editorId, f, f === 'depotwert' || f === 'negativ' ? el.checked : el.value, { jahr: el.dataset.jahr, aktJahr: aktJahr() });
+  if (r.fehler) return toast(r.fehler); if (r.meldung) toast(r.meldung); if (r.neuZeichnen) kontoEditor(editorId);
 }
 // Jahr, für das der eingetragene Rentenwert gilt (ohne Angabe: aktuelles Jahr)
 function rwJahr() { const j = d.vermoegen.rentenpunkte.rentenwertJahr; return Kern.istZahl(j) ? j : aktJahr(); }

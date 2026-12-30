@@ -1285,18 +1285,29 @@
     V.rechnung = { aktiv: true, ab: la != null ? la : Math.min(aktJahr - 1, jahre[jahre.length - 1] || aktJahr - 1) };
   }
   // Ergebnis: {} | { fehler } | { neuZeichnen }
+  // Negativposten (Kredit, Schulden): ein ohne Vorzeichen eingetragener Stand wird negativ gespeichert,
+  // weil die iPhone-Zahlentastatur kein Minus hat
+  function negativStand(k, v) { return k && k.negativ && istZahl(v) && v > 0 ? -v : v; }
   function kontoSetzen(d, id, feld, eingabe, o) {
     o = o || {}; const k = konto(d, id); if (!k) return {};
     if (feld === 'name') k.name = norm(eingabe) || k.name;
     else if (feld === 'notiz') k.notiz = String(eingabe || '').trim();
     else if (feld === 'textwert') { const t = String(eingabe || '').trim(); k.textwerte = k.textwerte || {}; if (t) k.textwerte[o.jahr] = t; else delete k.textwerte[o.jahr]; }
     else if (feld === 'depotwert') k.depotwert = !!eingabe;
+    else if (feld === 'negativ') {
+      if (!eingabe) { delete k.negativ; return {}; }
+      k.negativ = true;
+      // Bisher positiv eingetragene Planstände offener Jahre auf Minus setzen; abgeschlossene Jahre bleiben
+      const n = Object.keys(k.werte || {}).filter(y => istZahl(k.werte[y]) && k.werte[y] > 0 && !jahrGesperrt(d, +y));
+      n.forEach(y => { k.werte[y] = -k.werte[y]; });
+      return n.length ? { meldung: `${n.length} Planstände auf Minus gesetzt`, neuZeichnen: true } : { neuZeichnen: true };
+    }
     else if (feld === 'kurzreport') { if (eingabe === 'weitere' || eingabe === 'aus') k.kurzreport = eingabe; else delete k.kurzreport; }
     else if (feld === 'rendite') { const v = zahl(eingabe); if (ungueltig(v)) return { fehler: FEHLER_ZAHL }; if (v == null) delete k.rendite; else k.rendite = v / 100; }
     else if (feld === 'art') { k.regel = Object.assign({}, k.regel, { art: eingabe }); k.sparrate = k.sparrate || {}; if (eingabe !== 'plan' && !(d.vermoegen.rechnung && d.vermoegen.rechnung.aktiv)) rechnungAnschalten(d, o.aktJahr); return { neuZeichnen: true }; }
     else if (feld === 'faktor' || feld === 'satz' || feld === 'abzug' || feld === 'netto') { const v = zahl(eingabe); if (ungueltig(v)) return { fehler: FEHLER_ZAHL }; const r = k.regel || (k.regel = { art: 'plan' }); if (v == null) delete r[feld]; else r[feld] = feld === 'faktor' ? v : v / 100; return { neuZeichnen: true }; }
     else if (feld === 'sparrate') { const v = zahl(eingabe); if (ungueltig(v)) return { fehler: FEHLER_ZAHL }; k.sparrate = k.sparrate || {}; if (v == null) delete k.sparrate[o.jahr]; else k.sparrate[o.jahr] = r2(v); }
-    else if (feld === 'wert') { const v = zahl(eingabe); if (ungueltig(v)) return { fehler: FEHLER_ZAHL }; if (v == null) delete k.werte[o.jahr]; else k.werte[o.jahr] = r2(v); }
+    else if (feld === 'wert') { const v = negativStand(k, zahl(eingabe)); if (ungueltig(v)) return { fehler: FEHLER_ZAHL }; if (v == null) delete k.werte[o.jahr]; else k.werte[o.jahr] = r2(v); }
     return {};
   }
   function kontoIstJahre(d, id) { const k = konto(d, id); return k ? Object.keys(d.jahre).filter(y => kontoIst(d, k, +y) != null) : []; }
@@ -1436,7 +1447,7 @@
     if (v == null) delete m[id]; else { const x = prognose(d, jahr, heute).find(z => z.id === id); if (x && x.manuell == null && Math.abs(x.rechnerisch - v) < 0.6) return { unveraendert: true }; m[id] = v; }
     return {};
   }
-  function vermoegenPrognoseEingeben(d, jahr, kontoId, eingabe, heute) { const v = zahl(eingabe); if (ungueltig(v)) return { fehler: FEHLER_ZAHL }; vermoegenPrognoseSetzen(d, jahr, kontoId, v, heute); return {}; }
+  function vermoegenPrognoseEingeben(d, jahr, kontoId, eingabe, heute) { const v = negativStand(konto(d, kontoId), zahl(eingabe)); if (ungueltig(v)) return { fehler: FEHLER_ZAHL }; vermoegenPrognoseSetzen(d, jahr, kontoId, v, heute); return {}; }
 
   // ---------- Abschluss ----------
   function abschlussJahre(d, aktJahr) { return jahresListe(d).filter(y => y <= aktJahr); }
@@ -1461,7 +1472,7 @@
   function entwurfVermoegenSetzen(d, y, id, feld, eingabe) {
     const ent = entwurfV(d, y), x = ent[id] || (ent[id] = {});
     if (feld === 'fort') x.fort = eingabe;
-    else { const v = zahl(eingabe); if (ungueltig(v)) return { fehler: FEHLER_ZAHL }; x[feld] = v == null ? (feld === 'ist' ? null : 0) : feld === 'punkte' ? Math.round(v * 1e4) / 1e4 : r2(v); }
+    else { const v = feld === 'ist' ? negativStand(konto(d, id), zahl(eingabe)) : zahl(eingabe); if (ungueltig(v)) return { fehler: FEHLER_ZAHL }; x[feld] = v == null ? (feld === 'ist' ? null : 0) : feld === 'punkte' ? Math.round(v * 1e4) / 1e4 : r2(v); }
     return {};
   }
   function entwurfVerwerfen(d, y) { const j = d.jahre[y] || {}; delete j.entwurf; delete j.entwurfVermoegen; }
@@ -1653,7 +1664,7 @@
   function protokollSumme(d, art, jahr) { return eintraegeJahr(d, art, jahr).reduce((s, e) => s + (e.betrag || 0), 0); }
 
   return { formelnRechnen, formelNutzer, formelKreis, formelWert, grundWert, regelEnde, regelFuer, regelSetzen, regelLoeschen, regelText, regelRechnen, regelnNeuRechnen, regelNachWert, regelTeilen, regelnErweitern, inflationsRegeln, inflationsRegelnNeu,
-    jahrGesperrt, alternativ, alternativName, alternativRentenpunkte, alternativVorhanden, alternativAktiv, alternativWert, alternativEigen, alternativHerkunft, szenarioJahrWert, szenarioJahrUeberschuss, hatAlternativ, alternativFortschreiben, alternativLoeschen, alternativUmstellen, quelleFuer,
+    negativStand, jahrGesperrt, alternativ, alternativName, alternativRentenpunkte, alternativVorhanden, alternativAktiv, alternativWert, alternativEigen, alternativHerkunft, szenarioJahrWert, szenarioJahrUeberschuss, hatAlternativ, alternativFortschreiben, alternativLoeschen, alternativUmstellen, quelleFuer,
     alternativUebernahmeVorschau, alternativUebernehmen, alternativUebernahmeRueckgaengig, alternativUebernahmeVerwerfen, regelnBericht, ereignisseBericht, szenarioBericht, AUSFUEHRUNG, restjahrRechner, restjahrErgebnis, vermoegenPrognose, vermoegenPrognoseSetzen, VERSION, PROTOKOLLE, leer, normalisieren, neueId, r2, istZahl, norm, klein, jahreBereich, jahresListe, gruppe, position, positionenVon, positionVerschieben, wert, wertAus,
     jahresSumme, ampel, ampelBand, ampelSchwelle, ampelBezugsjahr, inflation, fortschreiben, erweitern, schluessel, eintraegeJahr, zielPosition, protokollSchluessel, protokollIst,
     protokollGruppen, autoKennzahlen, protokollJahre, protokollStatistik, abschlussVorschlag, folgejahreAnpassen, jahrAbschliessen, letztesAbgeschlossen, jahrOeffnen, momentaufnahme,
