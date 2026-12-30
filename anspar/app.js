@@ -80,7 +80,10 @@ function ableiten() {
   const posJe = {}; (holdings.positionen || []).forEach(p => (posJe[p.datum] = posJe[p.datum] || []).push(p));
   st.forEach(s => { s.divJahr = Kern.divJahr(posJe[s.datum]); });
   const divSch = Kern.divSchaetzung(plan, letzt, positionen, { ohneSonder });
-  return { divSch, st, letzt, xray, xrayListe, ohneSonder, markt, prog, positionen, ampel: Kern.ampel(plan, letzt), divAmpel: Kern.divAmpel(plan, letzt), kuerz: Kern.kuerzungen(holdings.divCheck, 0.25), deckung: Kern.deckungHeute(plan, letzt), zweiRot: Kern.zweiJahreRot(plan, st) };
+  // Vorjahr für die Dividenden-Trendpfeile: letzter Stichtag des Vorjahres und seine Positionen
+  const vj = st.filter(s => +s.datum.slice(0, 4) === +letzt.datum.slice(0, 4) - 1).pop() || null;
+  const posVj = vj ? (posJe[vj.datum] || []) : [], vjPos = {}; posVj.forEach(p => { vjPos[p.isin] = p; });
+  return { vj, posVj, vjPos, divSch, st, letzt, xray, xrayListe, ohneSonder, markt, prog, positionen, ampel: Kern.ampel(plan, letzt), divAmpel: Kern.divAmpel(plan, letzt), kuerz: Kern.kuerzungen(holdings.divCheck, 0.25), deckung: Kern.deckungHeute(plan, letzt), zweiRot: Kern.zweiJahreRot(plan, st) };
 }
 
 // ---------- Diagramme (SVG) ----------
@@ -336,6 +339,11 @@ function toepfe(D) {
   $('v-toepfe').innerHTML = seg + (topfTab === 'ueberblick' ? toepfeUeberblick(D) : topfDetail(D, topfTab));
 }
 
+// Dividenden-Trendpfeil (wie im Report): Richtung = Dividendenrendite gegen Vorjahr, Farbe = Dividende je Anteil
+const posTrend = (D, p) => D.vj ? Bericht.trendZeichen(Kern.divTrend(p, D.vjPos[p.isin], D.vj.datum), true) : '';
+const topfTrend = (D, topf) => D.vj ? Bericht.trendZeichen(Kern.topfDivTrend(D.letzt, D.vj, D.positionen, D.posVj, topf), true) : '';
+const trendLegende = D => D.vj ? `<p class="muted">Pfeil an der Dividendenrendite: Richtung gegen den Stichtag ${datum(D.vj.datum)}; Farbe = Dividende je Anteil (grün gestiegen, grau etwa gleich, rot gesunken, schwarz unbekannt). Titel unter einem Jahr Haltedauer ohne Pfeil. Pfeil antippen für Details.</p>` : '';
+
 // Kennzahlen eines Topfs (Töpfe-Tabs und Aktien-Tab)
 function topfStatistik(D, topf, zusatz) {
   const L = D.letzt, jahr = +L.datum.slice(0, 4), z = L.toepfe[topf] || {};
@@ -346,7 +354,7 @@ function topfStatistik(D, topf, zusatz) {
   return `<div class="card"><h2>${esc(topf)} am ${datum(L.datum)}</h2><dl class="kv">${zusatz || ''}
       <dt>Wert</dt><dd>${eur(L.werte[topf])}</dd>
       <dt>Anteil am Depot</dt><dd>${pct(L.anteile[topf])} <span class="muted">(Plan ${m.jahr}: ${pct(planAnteil, 0)})</span></dd>
-      <dt>Dividenden p.a.</dt><dd>${eur(z.dividenden)} <span class="muted">(${pct(z.dividenden / L.werte[topf], 2)})</span></dd>
+      <dt>Dividenden p.a.</dt><dd>${eur(z.dividenden)} <span class="muted">(${pct(z.dividenden / L.werte[topf], 2)})</span>${topfTrend(D, topf)}</dd>
       <dt>Gesamtrendite seit Kauf (IZF p.a.)</dt><dd>${pct(z.izf)}</dd>
       <dt>IZF seit Jahresbeginn (YTD p.a.)</dt><dd>${pct(z.izfYtd)}</dd>
       <dt>IZF 3 Jahre p.a.</dt><dd>${pct(z.izf3)}</dd>
@@ -376,8 +384,8 @@ function topfDetail(D, topf) {
         return `<div class="arow"><div class="akopf"><div><b>${esc(p.name)}</b></div><div class="aw">${eur(p.wert)}</div></div>
         <div class="bar" style="height:6px;margin:6px 0;background:var(--grid)"><span style="width:${(p.wert || 0) / max * 100}%;background:${FARBE[topf]}"></span></div>
         <div class="muted">${pct((p.wert || 0) / summe)} des Topfs · ${pct((p.wert || 0) / L.wert)} des Depots${diff != null ? ' · seit ' + datum(vorDatum) + ' ' + (diff >= 0 ? '+' : '−') + eur(Math.abs(diff)) : ''}</div>
-        <div class="muted">Div.-Rendite ${pct(p.divRendite, 2)} · Dividende p.a. ${eur(p.dividende)}${p.divWachstum != null ? ' · Div.-Wachstum ' + pct(p.divWachstum) : ''}${p.izf != null ? ' · IZF ' + pct(p.izf) : ''}${p.seit ? ' · seit ' + datum(p.seit) : ''}</div></div>`; }).join('')}
-    </div><p class="muted">Balken: Positionswert im Verhältnis zur größten Position des Topfs. Werte aus dem Stichtag der Holdings-Excel.</p></div>
+        <div class="muted">Div.-Rendite ${pct(p.divRendite, 2)}${posTrend(D, p)} · Dividende p.a. ${eur(p.dividende)}${p.divWachstum != null ? ' · Div.-Wachstum ' + pct(p.divWachstum) : ''}${p.izf != null ? ' · IZF ' + pct(p.izf) : ''}${p.seit ? ' · seit ' + datum(p.seit) : ''}</div></div>`; }).join('')}
+    </div><p class="muted">Balken: Positionswert im Verhältnis zur größten Position des Topfs. Werte aus dem Stichtag der Holdings-Excel.</p>${trendLegende(D)}</div>
     ${geplant.length ? `<div class="card"><h2>Im Plan, noch nicht im Depot</h2><ul class="termine">${geplant.map(i => `<li><span class="txt">${namen[i] ? esc(namen[i]) + ' · ' : ''}<span class="muted">${esc(i)}</span></span></li>`).join('')}</ul></div>` : ''}`;
 }
 
@@ -475,9 +483,9 @@ function aktien(D) {
     <div class="card"><div class="aliste">
       ${rows.map(r => `<div class="arow"><div class="akopf"><div><b>${esc(r.name)}</b> <span class="tag">${esc(r.rolle)}</span></div><div class="aw">${r.wert ? eur(r.wert) : '–'}</div></div>
         <div class="bar" style="height:6px;margin:6px 0;background:var(--grid)"><span style="width:${Math.min(100, r.wert / e.reinvestGrenze * 100)}%;background:var(--s3)"></span></div>
-        <div class="muted">${mitEinz ? 'Einzahlung ' + eur(r.einzahlung) + ' · ' : ''}Deckel ${eur(r.deckel)} · im Depot ${r.anteilDepot > plan.xray.einzelwertMax ? tag(false, pct(r.anteilDepot)) : pct(r.anteilDepot)}</div>
+        <div class="muted">${(p => p && p.divRendite ? 'Div.-Rendite ' + pct(p.divRendite, 2) + posTrend(D, p) + ' · ' : '')(D.positionen.find(q => q.isin === r.isin))}${mitEinz ? 'Einzahlung ' + eur(r.einzahlung) + ' · ' : ''}Deckel ${eur(r.deckel)} · im Depot ${r.anteilDepot > plan.xray.einzelwertMax ? tag(false, pct(r.anteilDepot)) : pct(r.anteilDepot)}</div>
         <div style="font-size:14px;margin-top:2px">${esc(r.status)}${r.hinweis ? ' <span class="muted">· ' + esc(r.hinweis) + '</span>' : ''}</div></div>`).join('')}
-    </div><p class="muted">Balken: Positionswert gegen die Reinvest-Grenze von ${eur(e.reinvestGrenze)}. Einzelwert im Depot höchstens ${pct(plan.xray.einzelwertMax)}.</p></div>`;
+    </div><p class="muted">Balken: Positionswert gegen die Reinvest-Grenze von ${eur(e.reinvestGrenze)}. Einzelwert im Depot höchstens ${pct(plan.xray.einzelwertMax)}.</p>${trendLegende(D)}</div>`;
 }
 
 // Offene Termine der letzten 45 Tage bleiben sichtbar, bis sie abgehakt sind
@@ -564,7 +572,7 @@ function zusammenfuehren() {
   const exD = new Set(ex.verlauf.map(z => z.datum));
   const app = stichtageApp.filter(x => !exD.has(x.datum));
   const verlauf = [].concat(ex.verlauf, ...app.map(x => x.verlauf));
-  holdings = verlauf.length ? { verlauf, positionen: [].concat(ex.positionen || [], ...app.map(x => x.positionen)), divCheck: ex.divCheck || [], cashflows: ex.cashflows || {} } : null;
+  holdings = verlauf.length ? { verlauf, positionen: [].concat(ex.positionen || [], ...app.map(x => x.positionen)), divCheck: ex.divCheck || [], cashflows: ex.cashflows || {}, divJahre: ex.divJahre || [] } : null;
 }
 // Rohdaten vom Pi → Stichtag im Format der Excel-Blätter Verlauf und Positionen-Historie
 function stichtagAusBestand(b) {
@@ -585,13 +593,15 @@ function stichtagAusBestand(b) {
     if (p.depot && !String(q.depot).split(', ').includes(p.depot)) q.depot += ', ' + p.depot;
   });
   // Zahlungsströme: Kauf/Einbuchung negativ, Verkauf/Ausbuchung/Dividende positiv; Einzahlung = Käufe − Verkäufe
-  const cf = {}, einz = {}, divYtd = {}, divVj = {}, jahrAnfang = tag.slice(0, 4) + '-01-01';
+  const cf = {}, einz = {}, divYtd = {}, divVj = {}, dps = {}, jahrAnfang = tag.slice(0, 4) + '-01-01';
   // Noch erwartete Dividenden: Zahlungen im gleichen Zeitraum des Vorjahres (Stichtag bis 31.12.), je Anteil
   const vjTag = (+tag.slice(0, 4) - 1) + tag.slice(4), vjEnde = (+tag.slice(0, 4) - 1) + '-12-31';
   (b.aktivitaeten || []).forEach(a => {
     const t = topfVon[a.isin]; if (!t || !a.datum) return;
     const v = Math.abs(a.betragEur || 0), vz = (a.typ === 'buy' || a.typ === 'transfer_in') ? -1 : 1;
     if (a.typ === 'dividend' && a.datum >= jahrAnfang && a.datum <= tag) divYtd[a.isin] = (divYtd[a.isin] || 0) + v;
+    // Dividende je Anteil der letzten 12 Monate: Summe Betrag / Stück je Zahlung (unverzerrt durch Zukäufe)
+    if (a.typ === 'dividend' && a.datum > vor1J && a.datum <= tag && a.stueck) dps[a.isin] = (dps[a.isin] || 0) + v / a.stueck;
     if (a.typ === 'dividend' && a.datum > vjTag && a.datum <= vjEnde && a.stueck) (divVj[a.isin] = divVj[a.isin] || []).push(v / a.stueck);
     (cf[t] = cf[t] || []).push({ datum: a.datum, betrag: vz * v }); (cf[a.isin] = cf[a.isin] || []).push({ datum: a.datum, betrag: vz * v });
     if (a.typ !== 'dividend') einz[a.isin] = (einz[a.isin] || 0) - vz * v;
@@ -603,7 +613,7 @@ function stichtagAusBestand(b) {
     const rend = l && l.divRendite != null ? l.divRendite : (jung && planR != null) ? planR : (q.wert ? q.div12 / q.wert : null);
     return { datum: tag, block: q.block, name: q.name, isin: q.isin, depot: q.depot, stueck: q.stueck, kurs: q.stueck ? q.wert / q.stueck : null, wert: q.wert,
       divRendite: rend, dividende: rend != null ? q.wert * rend : q.div12, divWachstum: l ? l.divWachstum : null, izf: izf(cf[q.isin], q.wert), seit: q.seit,
-      einzahlung: einz[q.isin] != null ? Math.round(einz[q.isin] * 100) / 100 : null, einstand: q.ohneEinstand ? null : Math.round(q.einstand * 100) / 100, div12m: q.div12, divYtd: Math.round((divYtd[q.isin] || 0) * 100) / 100, divRest: Math.round((divVj[q.isin] || []).reduce((x, j) => x + j * q.stueck, 0) * 100) / 100 };
+      einzahlung: einz[q.isin] != null ? Math.round(einz[q.isin] * 100) / 100 : null, einstand: q.ohneEinstand ? null : Math.round(q.einstand * 100) / 100, dps12: dps[q.isin] != null ? Math.round(dps[q.isin] * 10000) / 10000 : (q.seit && q.seit <= vor1J ? 0 : null), div12m: q.div12, divYtd: Math.round((divYtd[q.isin] || 0) * 100) / 100, divRest: Math.round((divVj[q.isin] || []).reduce((x, j) => x + j * q.stueck, 0) * 100) / 100 };
   });
   const summe = positionen.reduce((x, p) => x + p.wert, 0);
   // YTD: Basis ist der letzte Stichtag bis zum 31.12. des Vorjahres (Excel oder früherer Abruf)
@@ -643,7 +653,7 @@ function abrufExportieren() {
   const x = stichtageApp[stichtageApp.length - 1]; if (!x) return;
   const wb = XLSX.utils.book_new();
   const v = x.verlauf.map(z => ({ 'Stichtag': z.datum, 'Block': z.block, 'Wert (€)': z.wert, 'Anteil': z.anteil, 'Div.-Rendite p.a.': z.divRendite, 'Dividenden p.a. (€)': z.dividenden, 'Div.-Wachstum p.a.': z.divWachstum, 'Gesamtrendite p.a. seit Kauf (IZF)': z.izf, 'IZF YTD': z.izfYtd, 'IZF 3 Jahre p.a.': z.izf3, 'IZF 5 Jahre p.a.': z.izf5, 'Bemerkung': z.bemerkung }));
-  const p = x.positionen.slice().sort((a, b) => Kern.TOEPFE.indexOf(a.block) - Kern.TOEPFE.indexOf(b.block) || b.wert - a.wert).map(q => ({ 'Stichtag': q.datum, 'Block': q.block, 'Name': q.name, 'ISIN': q.isin, 'Depot': q.depot, 'Stück': q.stueck, 'Kurs (€)': q.kurs, 'Wert (€)': q.wert, 'Anteil Depot': q.wert / (x.verlauf.reduce((s, z) => s + z.wert, 0) || 1), 'Div.-Rendite p.a.': q.divRendite, 'Dividende p.a. erwartet (€)': q.dividende, 'Div.-Wachstum p.a.': q.divWachstum, 'Gesamtrendite p.a. (IZF seit Kauf)': q.izf, 'Im Depot seit': q.seit, 'Einzahlung (€)': q.einzahlung, 'Einstand (€)': q.einstand, 'Dividenden brutto letzte 12 M. (€)': q.div12m }));
+  const p = x.positionen.slice().sort((a, b) => Kern.TOEPFE.indexOf(a.block) - Kern.TOEPFE.indexOf(b.block) || b.wert - a.wert).map(q => ({ 'Stichtag': q.datum, 'Block': q.block, 'Name': q.name, 'ISIN': q.isin, 'Depot': q.depot, 'Stück': q.stueck, 'Kurs (€)': q.kurs, 'Wert (€)': q.wert, 'Anteil Depot': q.wert / (x.verlauf.reduce((s, z) => s + z.wert, 0) || 1), 'Div.-Rendite p.a.': q.divRendite, 'Dividende p.a. erwartet (€)': q.dividende, 'Div.-Wachstum p.a.': q.divWachstum, 'Gesamtrendite p.a. (IZF seit Kauf)': q.izf, 'Im Depot seit': q.seit, 'Einzahlung (€)': q.einzahlung, 'Einstand (€)': q.einstand, 'Dividende je Anteil 12 M. (€)': q.dps12, 'Dividenden brutto letzte 12 M. (€)': q.div12m }));
   XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(v), 'Verlauf');
   XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(p), 'Positionen');
   const blob = new Blob([XLSX.write(wb, { type: 'array', bookType: 'xlsx' })], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
@@ -810,8 +820,20 @@ async function zuletzt() {
   } catch (e) { toast('Dateien konnten nicht geöffnet werden'); }
 }
 
+// Popup mit den Details zum Dividenden-Trendpfeil
+function trendPopup(btn) {
+  const pop = $('trendpop'); if (!pop) return;
+  if (pop.dataset.offen === btn.dataset.trend && pop.style.display === 'block') { pop.style.display = 'none'; return; }
+  pop.innerHTML = btn.dataset.trend.split('\n').map(z => `<div>${esc(z)}</div>`).join('');
+  pop.dataset.offen = btn.dataset.trend; pop.style.display = 'block';
+  const r = btn.getBoundingClientRect(), w = pop.offsetWidth;
+  pop.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, r.left + window.scrollX - w / 2 + r.width / 2)) + 'px';
+  pop.style.top = (r.bottom + window.scrollY + 6) + 'px';
+}
+document.addEventListener('click', e => { if (!e.target.closest('.tzb') && !e.target.closest('#trendpop')) { const pop = $('trendpop'); if (pop) pop.style.display = 'none'; } });
 document.addEventListener('click', e => {
   const t = e.target.closest('button'); if (!t) return;
+  if (t.classList.contains('tzb')) { trendPopup(t); return; }
   if (t.dataset.v) zeige(t.dataset.v);
   else if (t.dataset.tansicht) { terminAnsicht = t.dataset.tansicht; termine(ableiten()); }
   else if (t.dataset.zr) {

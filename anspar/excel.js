@@ -37,7 +37,7 @@
       datum: isoDatum(o['Stichtag'], XLSX), block: o['Block'], name: o['Name'], isin: o['ISIN'], depot: o['Depot'],
       stueck: zahl(spalte(o, 'Stück')), kurs: zahl(spalte(o, 'Kurs')), wert: zahl(spalte(o, 'Wert')), divRendite: zahl(spalte(o, 'Div.-Rendite')),
       dividende: zahl(spalte(o, 'Dividende p.a')), izf: zahl(spalte(o, 'Gesamtrendite')), seit: isoDatum(spalte(o, 'Im Depot seit'), XLSX),
-      einzahlung: zahl(spalte(o, 'Einzahlung')), einstand: zahl(spalte(o, 'Einstand')), divYtd: zahl(spalte(o, 'Dividenden brutto YTD')), divRest: zahl(spalte(o, 'Dividenden brutto noch'))
+      einzahlung: zahl(spalte(o, 'Einzahlung')), einstand: zahl(spalte(o, 'Einstand')), dps12: zahl(spalte(o, 'Dividende je Anteil')), divYtd: zahl(spalte(o, 'Dividenden brutto YTD')), divRest: zahl(spalte(o, 'Dividenden brutto noch'))
     })).filter(z => z.datum && z.isin);
     // X-Ray kommt nur aus der Eingabe in der App (Daten-Datei), nicht aus der Excel.
     // Crash-Abstand kommt nur aus der Eingabe in der App (Daten-Datei), nicht aus der Excel.
@@ -59,7 +59,11 @@
         rows.slice(kopf + 2).forEach(r => { const dt = isoDatum(r[c], XLSX), b = zahl(r[c + 1]); if (dt && b != null) liste.push({ datum: dt, betrag: b }); });
       });
     }
-    return { verlauf, positionen, divCheck, cashflows };
+    // Brutto-Dividenden je abgeschlossenem Kalenderjahr (Titel des Strategie-Depots), geschrieben vom Jahres-Check
+    const divJahre = tabelle(wb.Sheets['Dividenden je Jahr'], XLSX, 'Jahr').map(o => ({ jahr: Number(o['Jahr']), summe: zahl(spalte(o, 'Summe')),
+      toepfe: { 'Wachstum': zahl(spalte(o, 'Wachstum')), 'Dividenden-ETFs': zahl(spalte(o, 'Dividenden-ETFs')), 'Dividendenaktien': zahl(spalte(o, 'Dividendenaktien')) } }))
+      .filter(z => z.jahr > 1900 && z.summe != null).sort((a, b) => a.jahr - b.jahr);
+    return { verlauf, positionen, divCheck, cashflows, divJahre };
   }
 
   return { lesen, isoDatum, zahl };

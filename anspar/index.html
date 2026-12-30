@@ -110,6 +110,9 @@ ul.termine li.done .txt { color: var(--ink2); text-decoration: line-through; }
 td.l, th.l { text-align: left; white-space: normal; }
 .wrap td { white-space: normal; }
 header span { display: flex; gap: 2px; }
+.tzb { border: 0; background: none; padding: 2px 4px; margin-left: 2px; font-size: 12px; cursor: pointer; line-height: 1; }
+.trendpop { position: absolute; display: none; z-index: 5; max-width: 270px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 8px 11px; font-size: 13px; box-shadow: 0 4px 14px rgba(0,0,0,.16); }
+.trendpop div + div { margin-top: 4px; }
 .berichtflaeche { margin: 0 0 16px; }
 @media print {
   header, #tabs, .nodruck, #ungespeichert, #toast { display: none !important; }
@@ -175,6 +178,7 @@ header span { display: flex; gap: 2px; }
 <input type="file" id="f-beide" multiple accept=".json,.xlsx,.xlsm,application/json,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
 <input type="file" id="f-xlsx" accept=".xlsx,.xlsm,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
 <div class="tip" id="tip"></div>
+<div class="trendpop" id="trendpop" role="dialog"></div>
 <div class="toast" id="toast"></div>
 <script src="vendor/xlsx.full.min.js"></script>
 <script src="kern.js"></script>
