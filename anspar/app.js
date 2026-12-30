@@ -340,9 +340,9 @@ function toepfe(D) {
 }
 
 // Dividenden-Trendpfeil (wie im Report): Richtung = Dividendenrendite gegen Vorjahr, Farbe = Dividende je Anteil
-const posTrend = (D, p) => D.vj ? Bericht.trendZeichen(Kern.divTrend(p, D.vjPos[p.isin], D.vj.datum), true) : '';
-const topfTrend = (D, topf) => D.vj ? Bericht.trendZeichen(Kern.topfDivTrend(D.letzt, D.vj, D.positionen, D.posVj, topf), true) : '';
-const trendLegende = D => D.vj ? `<p class="muted">Pfeil an der Dividendenrendite: Richtung gegen den Stichtag ${datum(D.vj.datum)}; Farbe = Dividende je Anteil (grün gestiegen, grau etwa gleich, rot gesunken, schwarz unbekannt). Titel unter einem Jahr Haltedauer ohne Pfeil. Pfeil antippen für Details.</p>` : '';
+const posTrend = (D, p) => Bericht.trendZeichen(Kern.divTrend(p, D.vj ? D.vjPos[p.isin] : null, D.vj ? D.vj.datum : null), true);
+const topfTrend = (D, topf) => Bericht.trendZeichen(Kern.topfDivTrend(D.letzt, D.vj, D.positionen, D.posVj, topf), true);
+const trendLegende = D => (D.vj || D.positionen.some(p => p.aus12Vj > 0)) ? `<p class="muted">Pfeil an der Dividendenrendite: Richtung = Rendite gegen das Vorjahr; Farbe = Ausschüttung je Anteil der letzten 12 Monate gegen die 12 Monate davor (grün gestiegen, grau etwa gleich, rot gesunken, schwarz unbekannt). Grundlage sind die veröffentlichten Ausschüttungen in Originalwährung, sonst deine Parqet-Zahlungen gegen den Stichtag des Vorjahres. Pfeil antippen für Details.</p>` : '';
 
 // Kennzahlen eines Topfs (Töpfe-Tabs und Aktien-Tab)
 function topfStatistik(D, topf, zusatz) {
@@ -613,7 +613,7 @@ function stichtagAusBestand(b) {
     const rend = l && l.divRendite != null ? l.divRendite : (jung && planR != null) ? planR : (q.wert ? q.div12 / q.wert : null);
     return { datum: tag, block: q.block, name: q.name, isin: q.isin, depot: q.depot, stueck: q.stueck, kurs: q.stueck ? q.wert / q.stueck : null, wert: q.wert,
       divRendite: rend, dividende: rend != null ? q.wert * rend : q.div12, divWachstum: l ? l.divWachstum : null, izf: izf(cf[q.isin], q.wert), seit: q.seit,
-      einzahlung: einz[q.isin] != null ? Math.round(einz[q.isin] * 100) / 100 : null, einstand: q.ohneEinstand ? null : Math.round(q.einstand * 100) / 100, dps12: dps[q.isin] != null ? Math.round(dps[q.isin] * 10000) / 10000 : (q.seit && q.seit <= vor1J ? 0 : null), div12m: q.div12, divYtd: Math.round((divYtd[q.isin] || 0) * 100) / 100, divRest: Math.round((divVj[q.isin] || []).reduce((x, j) => x + j * q.stueck, 0) * 100) / 100 };
+      einzahlung: einz[q.isin] != null ? Math.round(einz[q.isin] * 100) / 100 : null, einstand: q.ohneEinstand ? null : Math.round(q.einstand * 100) / 100, dps12: dps[q.isin] != null ? Math.round(dps[q.isin] * 10000) / 10000 : (q.seit && q.seit <= vor1J ? 0 : null), div12m: q.div12, aus12: l ? l.aus12 : null, aus12Vj: l ? l.aus12Vj : null, ausWaehrung: l ? l.ausWaehrung : null, renditeAkt: l ? l.renditeAkt : null, renditeVj: l ? l.renditeVj : null, ausQuelle: l ? l.ausQuelle : null, divYtd: Math.round((divYtd[q.isin] || 0) * 100) / 100, divRest: Math.round((divVj[q.isin] || []).reduce((x, j) => x + j * q.stueck, 0) * 100) / 100 };
   });
   const summe = positionen.reduce((x, p) => x + p.wert, 0);
   // YTD: Basis ist der letzte Stichtag bis zum 31.12. des Vorjahres (Excel oder früherer Abruf)
@@ -653,7 +653,7 @@ function abrufExportieren() {
   const x = stichtageApp[stichtageApp.length - 1]; if (!x) return;
   const wb = XLSX.utils.book_new();
   const v = x.verlauf.map(z => ({ 'Stichtag': z.datum, 'Block': z.block, 'Wert (€)': z.wert, 'Anteil': z.anteil, 'Div.-Rendite p.a.': z.divRendite, 'Dividenden p.a. (€)': z.dividenden, 'Div.-Wachstum p.a.': z.divWachstum, 'Gesamtrendite p.a. seit Kauf (IZF)': z.izf, 'IZF YTD': z.izfYtd, 'IZF 3 Jahre p.a.': z.izf3, 'IZF 5 Jahre p.a.': z.izf5, 'Bemerkung': z.bemerkung }));
-  const p = x.positionen.slice().sort((a, b) => Kern.TOEPFE.indexOf(a.block) - Kern.TOEPFE.indexOf(b.block) || b.wert - a.wert).map(q => ({ 'Stichtag': q.datum, 'Block': q.block, 'Name': q.name, 'ISIN': q.isin, 'Depot': q.depot, 'Stück': q.stueck, 'Kurs (€)': q.kurs, 'Wert (€)': q.wert, 'Anteil Depot': q.wert / (x.verlauf.reduce((s, z) => s + z.wert, 0) || 1), 'Div.-Rendite p.a.': q.divRendite, 'Dividende p.a. erwartet (€)': q.dividende, 'Div.-Wachstum p.a.': q.divWachstum, 'Gesamtrendite p.a. (IZF seit Kauf)': q.izf, 'Im Depot seit': q.seit, 'Einzahlung (€)': q.einzahlung, 'Einstand (€)': q.einstand, 'Dividende je Anteil 12 M. (€)': q.dps12, 'Dividenden brutto letzte 12 M. (€)': q.div12m }));
+  const p = x.positionen.slice().sort((a, b) => Kern.TOEPFE.indexOf(a.block) - Kern.TOEPFE.indexOf(b.block) || b.wert - a.wert).map(q => ({ 'Stichtag': q.datum, 'Block': q.block, 'Name': q.name, 'ISIN': q.isin, 'Depot': q.depot, 'Stück': q.stueck, 'Kurs (€)': q.kurs, 'Wert (€)': q.wert, 'Anteil Depot': q.wert / (x.verlauf.reduce((s, z) => s + z.wert, 0) || 1), 'Div.-Rendite p.a.': q.divRendite, 'Dividende p.a. erwartet (€)': q.dividende, 'Div.-Wachstum p.a.': q.divWachstum, 'Gesamtrendite p.a. (IZF seit Kauf)': q.izf, 'Im Depot seit': q.seit, 'Einzahlung (€)': q.einzahlung, 'Einstand (€)': q.einstand, 'Dividende je Anteil 12 M. (€)': q.dps12, 'Ausschüttung je Anteil 12 M. (Originalwährung)': q.aus12, 'Ausschüttung Vorjahr je Anteil (Originalwährung)': q.aus12Vj, 'Währung Ausschüttung': q.ausWaehrung, 'Rendite aktuell (veröffentlicht)': q.renditeAkt, 'Rendite Vorjahr (veröffentlicht)': q.renditeVj, 'Quelle Ausschüttung': q.ausQuelle, 'Dividenden brutto letzte 12 M. (€)': q.div12m }));
   XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(v), 'Verlauf');
   XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(p), 'Positionen');
   const blob = new Blob([XLSX.write(wb, { type: 'array', bookType: 'xlsx' })], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });

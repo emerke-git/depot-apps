@@ -37,7 +37,7 @@
       datum: isoDatum(o['Stichtag'], XLSX), block: o['Block'], name: o['Name'], isin: o['ISIN'], depot: o['Depot'],
       stueck: zahl(spalte(o, 'Stück')), kurs: zahl(spalte(o, 'Kurs')), wert: zahl(spalte(o, 'Wert')), divRendite: zahl(spalte(o, 'Div.-Rendite')),
       dividende: zahl(spalte(o, 'Dividende p.a')), izf: zahl(spalte(o, 'Gesamtrendite')), seit: isoDatum(spalte(o, 'Im Depot seit'), XLSX),
-      einzahlung: zahl(spalte(o, 'Einzahlung')), einstand: zahl(spalte(o, 'Einstand')), dps12: zahl(spalte(o, 'Dividende je Anteil')), divYtd: zahl(spalte(o, 'Dividenden brutto YTD')), divRest: zahl(spalte(o, 'Dividenden brutto noch'))
+      einzahlung: zahl(spalte(o, 'Einzahlung')), einstand: zahl(spalte(o, 'Einstand')), dps12: zahl(spalte(o, 'Dividende je Anteil')), aus12: zahl(spalte(o, 'Ausschüttung je Anteil 12')), aus12Vj: zahl(spalte(o, 'Ausschüttung Vorjahr')), ausWaehrung: spalte(o, 'Währung Ausschüttung') || null, renditeAkt: zahl(spalte(o, 'Rendite aktuell')), renditeVj: zahl(spalte(o, 'Rendite Vorjahr')), ausQuelle: spalte(o, 'Quelle Ausschüttung') || null, divYtd: zahl(spalte(o, 'Dividenden brutto YTD')), divRest: zahl(spalte(o, 'Dividenden brutto noch'))
     })).filter(z => z.datum && z.isin);
     // X-Ray kommt nur aus der Eingabe in der App (Daten-Datei), nicht aus der Excel.
     // Crash-Abstand kommt nur aus der Eingabe in der App (Daten-Datei), nicht aus der Excel.

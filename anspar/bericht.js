@@ -32,8 +32,12 @@
   // Details zum Pfeil: im Report als Tooltip (title), in der App als Popup beim Antippen (alsKnopf)
   const DEUTUNG = { 'auf-gruen': 'Rendite und Dividende gestiegen.', 'auf-grau': 'Rendite höher, weil der Kurs gefallen ist; Dividende stabil.', 'auf-rot': 'Rendite höher nur wegen des Kursverfalls; die Dividende wurde gekürzt. Prüfen.',
     'ab-gruen': 'Rendite niedriger, weil der Kurs stärker stieg als die Dividende. Unkritisch.', 'ab-grau': 'Kurs gestiegen, Dividende stabil. Unkritisch.', 'ab-rot': 'Dividende gekürzt. Prüfen.', 'gleich-gruen': 'Dividende gestiegen.', 'gleich-grau': 'Rendite und Dividende stabil.', 'gleich-rot': 'Dividende gekürzt. Prüfen.' };
-  const trendText = t => { const d = t.seit ? datum(t.seit) : 'Vorjahr', z = [`Dividendenrendite ${pct(t.vorher, 2)} (${d}) → ${pct(t.jetzt, 2)}`];
-    if (t.dps != null) z.push(t.topf ? `Dividende je Anteil der gehaltenen Titel ${sgn(t.dps, 0)}` : `Dividende je Anteil (12 Monate) ${t.dpsVorher != null ? t.dpsVorher.toLocaleString('de-DE', { maximumFractionDigits: 2 }) + ' € → ' + t.dpsJetzt.toLocaleString('de-DE', { maximumFractionDigits: 2 }) + ' €, ' : ''}${sgn(t.dps, 0)}`);
+  const zahl2 = x => x.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const trendText = t => { const d = t.seit ? datum(t.seit) : 'vor 12 Monaten', z = [`Dividendenrendite ${pct(t.vorher, 2)} (${d}) → ${pct(t.jetzt, 2)}`];
+    const w = t.veroeffentlicht ? ' ' + (t.waehrung || '') : ' €';
+    if (t.dps != null) z.push(t.topf ? `${t.veroeffentlicht ? 'Ausschüttung' : 'Dividende'} je Anteil der gehaltenen Titel ${sgn(t.dps, 0)}${t.veroeffentlicht ? ' (veröffentlicht, Originalwährung)' : ''}`
+      : `${t.veroeffentlicht ? 'Ausschüttung je Anteil, 12 Monate gegen die 12 Monate davor' : 'Dividende je Anteil (12 Monate)'}: ${t.dpsVorher != null ? zahl2(t.dpsVorher) + w + ' → ' + zahl2(t.dpsJetzt) + w + ', ' : ''}${sgn(t.dps, 0)}`);
+    if (t.quelle) z.push('Quelle: ' + t.quelle);
     else z.push('Dividende je Anteil noch unbekannt (kommt mit dem nächsten Parqet-Abruf).');
     if (t.farbe) z.push(DEUTUNG[t.richtung + '-' + t.farbe] || ''); return z; };
   const trendZeichen = (t, alsKnopf) => { if (!t) return ''; const c = TFARBE[t.farbe] || '#2b2420', a = t.richtung === 'auf' ? '▲' : t.richtung === 'ab' ? '▼' : '=', z = trendText(t);
@@ -109,9 +113,9 @@
     // Vorjahr für die Trend-Zeilen: nur ein Stichtag aus dem Vorjahr zählt
     const vj = amJahresanfang ? basis : null;
     const vjPos = {}; if (vj) (posJe[vj.datum] || []).forEach(p => { vjPos[p.isin] = p; });
-    // Positionen (Evas Schema): Pfeilrichtung = Dividendenrendite gegen Vorjahr, Farbe = Dividende je Anteil der letzten 12 Monate
-    // (grün gestiegen, grau ±1 %, rot gesunken). Kein Pfeil für Titel, die zum Vorjahres-Stichtag noch kein volles Jahr im Depot waren.
-    const divTrend = p => trendZeichen(vj && Kern.divTrend(p, vjPos[p.isin], vj.datum));
+    // Positionen (Evas Schema): Pfeilrichtung = Dividendenrendite gegen Vorjahr, Farbe = Ausschüttung je Anteil der letzten 12 Monate
+    // (grün gestiegen, grau ±1 %, rot gesunken). Vorrang haben die veröffentlichten Ausschüttungen; ohne sie zählen die Parqet-Zahlungen gegen den Vorjahres-Stichtag.
+    const divTrend = p => trendZeichen(Kern.divTrend(p, vj ? vjPos[p.isin] : null, vj ? vj.datum : null));
     const dj = (holdings.divJahre || []), djVor = dj.find(z => z.jahr === jahr - 1);
     const gruppe = f => { const g = {}; aktien.forEach(p => { const k = f[p.isin.slice(0, 2)] || 'Übrige'; g[k] = (g[k] || 0) + p.wert; }); return Object.entries(g).sort((a, b) => b[1] - a[1]).map(([k, v]) => [k, aktWert ? v / aktWert : 0]); };
     const regionen = gruppe(REGION), waehrungen = gruppe(WAEHRUNG);
@@ -177,7 +181,7 @@ ${aktien.length ? tile(mitEinstand ? sgn(aktWert / einstand - 1) : '–', 'Kursg
 ${divHistorie}
 <h2>Rendite je Topf</h2>
 <div class="tw"><table><tr><th>Topf</th><th class="r">Wert</th><th class="r">seit Kauf</th><th class="r">YTD</th><th class="r">3 J.</th><th class="r">Div.-Rendite</th><th class="r">Div.-Wachstum</th></tr>
-${T.map(t => { const z = L.toepfe[t] || {}; return `<tr><td><i style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${FARBE[t]};margin-right:6px"></i>${t}</td><td class="r">${eur(z.wert)}</td><td class="r">${pct(z.izf)}</td><td class="r">${pct(z.izfYtd)}</td><td class="r">${pct(z.izf3)}</td><td class="r">${pct(z.divRendite, 2)}${vj ? trendZeichen(Kern.topfDivTrend(L, vj, pos, posJe[vj.datum] || [], t)) : ''}</td><td class="r">${pct(z.divWachstum)}</td></tr>`; }).join('')}
+${T.map(t => { const z = L.toepfe[t] || {}; return `<tr><td><i style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${FARBE[t]};margin-right:6px"></i>${t}</td><td class="r">${eur(z.wert)}</td><td class="r">${pct(z.izf)}</td><td class="r">${pct(z.izfYtd)}</td><td class="r">${pct(z.izf3)}</td><td class="r">${pct(z.divRendite, 2)}${trendZeichen(Kern.topfDivTrend(L, vj, pos, vj ? (posJe[vj.datum] || []) : [], t))}</td><td class="r">${pct(z.divWachstum)}</td></tr>`; }).join('')}
 </table></div>
 <p class="klein" style="margin:4px 0 0">IZF p.a.; YTD wie in Parqet auf ein Jahr hochgerechnet.</p>
 
@@ -195,7 +199,7 @@ ${T.map(t => { const z = L.toepfe[t] || {}; return `<tr><td><i style="display:in
 <div style="margin-top:12px"><div class="boxkopf" style="background:#5b403011"><b>Stichtage ${jahr}</b><b></b></div><table class="pos">
 ${(vorJahr ? [vorJahr] : []).concat(jahrSt).map(s => `<tr><td>${datum(s.datum)}</td><td class="r">${eur(s.wert)}</td><td class="r klein">${eur(s.dividenden)} Div. p.a.</td></tr>`).join('')}
 </table></div></div></div>
-${vj ? '<p class="klein" style="margin:4px 0 0">Pfeil neben der Dividendenrendite: Richtung gegen das Vorjahr; Farbe = Dividende je Anteil (grün gestiegen, grau etwa gleich, rot gesunken).</p>' : ''}
+${(vj || pos.some(p => p.aus12Vj > 0)) ? '<p class="klein" style="margin:4px 0 0">Pfeil neben der Dividendenrendite: Richtung gegen das Vorjahr; Farbe = Ausschüttung je Anteil der letzten 12 Monate gegen die 12 Monate davor, laut Veröffentlichung in Originalwährung (grün gestiegen, grau etwa gleich, rot gesunken).</p>' : ''}
 
 ${aktien.length ? `<h2 style="display:flex;justify-content:space-between"><span>Dividendenaktien (${aktien.length} Titel)</span><span>${eur(aktWert)}</span></h2>
 <div class="akt">${aktien.map(p => { const k = p.einstand > 0 ? p.wert / p.einstand - 1 : null, tage = p.seit ? (Kern.d(L.datum) - Kern.d(p.seit)) / 864e5 : 999,
