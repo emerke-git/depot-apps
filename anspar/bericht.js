@@ -75,7 +75,17 @@
     const izfAkt = (L.toepfe.Dividendenaktien || {}).izf;
     const divWachstum = L.dividenden ? T.reduce((a, t) => a + ((L.toepfe[t] || {}).dividenden || 0) * ((L.toepfe[t] || {}).divWachstum || 0), 0) / L.dividenden : null;
     const jahrSt = st.filter(s => +s.datum.slice(0, 4) === jahr), vorJahr = alle.find(s => s.datum === (jahr - 1) + '-12-31');
-    const basis = vorJahr || jahrSt[0];
+    // Basis für den Zuwachs: Jahres-Stichtag 31.12. des Vorjahres, sonst letzter Stichtag des Vorjahres, sonst erster des Jahres
+    const basis = vorJahr || alle.filter(s => +s.datum.slice(0, 4) === jahr - 1).pop() || jahrSt[0];
+    const amJahresanfang = !!basis && +basis.datum.slice(0, 4) === jahr - 1;
+    // Zahlungsströme aller Töpfe seit der Basis (Käufe negativ, Verkäufe und Netto-Dividenden positiv)
+    const flows = basis && basis !== L && holdings.cashflows ? [].concat(...T.map(t => holdings.cashflows[t] || [])).filter(z => z.datum > basis.datum && z.datum <= L.datum) : null;
+    const mitFlows = flows && Object.keys(holdings.cashflows || {}).length > 0;
+    const zuwachs = basis && basis !== L ? wert - basis.wert : null;
+    const kaeufe = mitFlows ? -flows.filter(z => z.betrag < 0).reduce((a, z) => a + z.betrag, 0) : null;
+    const rueck = mitFlows ? flows.filter(z => z.betrag > 0).reduce((a, z) => a + z.betrag, 0) : null;
+    const ertrag = mitFlows ? zuwachs - kaeufe + rueck : null;
+    const rendite = mitFlows ? Kern.izfZeitraum(basis, flows, L) : null;
     const gruppe = f => { const g = {}; aktien.forEach(p => { const k = f[p.isin.slice(0, 2)] || 'Übrige'; g[k] = (g[k] || 0) + p.wert; }); return Object.entries(g).sort((a, b) => b[1] - a[1]).map(([k, v]) => [k, aktWert ? v / aktWert : 0]); };
     const regionen = gruppe(REGION), waehrungen = gruppe(WAEHRUNG);
 
@@ -89,10 +99,16 @@
     const titel = art === 'jahr' ? 'Jahresreport ' + jahr : 'Zwischenreport ' + jahr;
 
     // Ergebnis des Jahres gegen die Meilensteine (nur Jahresreport)
-    const ergebnis = art !== 'jahr' ? '' : `<h2>Ergebnis ${jahr}</h2><div class="tiles" style="grid-template-columns:repeat(3, minmax(0,1fr))">
+    const seitText = basis ? (amJahresanfang ? 'seit Jahresanfang' : 'seit ' + datum(basis.datum)) : '';
+    const entwicklung = !zuwachs ? '' : `<h2>Entwicklung ${seitText}</h2><div class="tiles">
+      ${tile((zuwachs >= 0 ? '+' : '−') + eur(Math.abs(zuwachs)), 'Zuwachs Depotwert', sgn(zuwachs / basis.wert) + ' gegen ' + eur(basis.wert) + ' am ' + datum(basis.datum) + ', mit Einzahlungen')}
+      ${tile(mitFlows ? eur(kaeufe - rueck) : '–', 'Einzahlungen netto', mitFlows ? 'Käufe ' + eur(kaeufe) + ' minus Verkäufe und Dividenden ' + eur(rueck) : 'Zahlungsströme fehlen in der Excel')}
+      ${tile(mitFlows ? (ertrag >= 0 ? '+' : '−') + eur(Math.abs(ertrag)) : '–', 'Ertrag', 'Kursgewinne und Dividenden, ohne Einzahlungen')}
+      ${tile(rendite != null ? sgn(rendite) : '–', 'Rendite bereinigt', 'geldgewichtet (IZF) ' + seitText + ', nicht hochgerechnet')}
+    </div>${amJahresanfang ? '' : `<p class="klein" style="margin:4px 0 0">Kein Stichtag zum Jahresanfang vorhanden, darum ab ${datum(basis.datum)}.</p>`}`;
+    const ergebnis = art !== 'jahr' ? '' : `<h2>Ergebnis ${jahr}</h2><div class="tiles" style="grid-template-columns:repeat(2, minmax(0,1fr))">
       ${tile(eur(wert), 'Depotwert 31.12.' + jahr, msJahr ? marke(amp.farbe) + ' Meilenstein ' + keur(msJahr.untergrenze) + '–' + keur(msJahr.ziel) : marke('start'))}
       ${tile(L.divJahr ? eur(L.divJahr.gesamt) : '–', 'Brutto-Dividenden im Jahr ' + jahr, msJahr ? marke(dAmp.farbe) + ' Meilenstein ' + eur(msJahr.divUntergrenze) + '–' + eur(msJahr.divZiel) : marke('start'))}
-      ${tile(basis && basis !== L ? sgn(wert / basis.wert - 1) : '–', 'Depotwert seit ' + (basis ? datum(basis.datum) : '–'), 'mit Käufen und Sparplänen')}
     </div>`;
 
     return `<style>${CSS}</style><div class="rep">
@@ -100,6 +116,7 @@
 <div><div class="gross">${eur(wert)}</div><div class="sub" style="text-align:right">ohne Trading, Cash und Krypto</div></div></div>
 <div class="rm">
 ${ergebnis}
+${entwicklung}
 <h2>Aufteilung der Töpfe</h2>
 ${balken(T.map(t => [t, werte[t]]), T.map(t => FARBE[t]))}
 <div class="leg">${T.map((t, i) => { const m = msJahr || msFolge; return `<span><i style="background:${FARBE[t]}"></i>${t} <b>${pct(werte[t] / wert, 1)}</b><small>${eur(werte[t])}${m ? ' · Plan ' + m.jahr + ': ' + pct(m.anteile[i], 0) : ''}</small></span>`; }).join('')}
