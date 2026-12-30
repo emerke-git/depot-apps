@@ -579,8 +579,8 @@ function stichtagAusBestand(b) {
   const pos = {}, fremd = new Set();
   (b.positionen || []).forEach(p => {
     const t = topfVon[p.isin]; if (!t) { if (p.wertEur) fremd.add(p.name || p.isin); return; }
-    const q = pos[p.isin] || (pos[p.isin] = { block: t, name: p.name, isin: p.isin, depot: p.depot, stueck: 0, wert: 0, div12: 0, seit: p.imDepotSeit || null });
-    q.stueck += p.stueck || 0; q.wert += p.wertEur || 0; q.div12 += p.dividenden12mBrutto || 0;
+    const q = pos[p.isin] || (pos[p.isin] = { block: t, name: p.name, isin: p.isin, depot: p.depot, stueck: 0, wert: 0, einstand: 0, ohneEinstand: false, div12: 0, seit: p.imDepotSeit || null });
+    q.stueck += p.stueck || 0; q.wert += p.wertEur || 0; if (p.einstandEur != null) q.einstand += p.einstandEur; else q.ohneEinstand = true; q.div12 += p.dividenden12mBrutto || 0;
     if (p.imDepotSeit && (!q.seit || p.imDepotSeit < q.seit)) q.seit = p.imDepotSeit;
     if (p.depot && !String(q.depot).split(', ').includes(p.depot)) q.depot += ', ' + p.depot;
   });
@@ -603,7 +603,7 @@ function stichtagAusBestand(b) {
     const rend = l && l.divRendite != null ? l.divRendite : (jung && planR != null) ? planR : (q.wert ? q.div12 / q.wert : null);
     return { datum: tag, block: q.block, name: q.name, isin: q.isin, depot: q.depot, stueck: q.stueck, kurs: q.stueck ? q.wert / q.stueck : null, wert: q.wert,
       divRendite: rend, dividende: rend != null ? q.wert * rend : q.div12, divWachstum: l ? l.divWachstum : null, izf: izf(cf[q.isin], q.wert), seit: q.seit,
-      einzahlung: einz[q.isin] != null ? Math.round(einz[q.isin] * 100) / 100 : null, div12m: q.div12, divYtd: Math.round((divYtd[q.isin] || 0) * 100) / 100, divRest: Math.round((divVj[q.isin] || []).reduce((x, j) => x + j * q.stueck, 0) * 100) / 100 };
+      einzahlung: einz[q.isin] != null ? Math.round(einz[q.isin] * 100) / 100 : null, einstand: q.ohneEinstand ? null : Math.round(q.einstand * 100) / 100, div12m: q.div12, divYtd: Math.round((divYtd[q.isin] || 0) * 100) / 100, divRest: Math.round((divVj[q.isin] || []).reduce((x, j) => x + j * q.stueck, 0) * 100) / 100 };
   });
   const summe = positionen.reduce((x, p) => x + p.wert, 0);
   // YTD: Basis ist der letzte Stichtag bis zum 31.12. des Vorjahres (Excel oder früherer Abruf)
@@ -643,7 +643,7 @@ function abrufExportieren() {
   const x = stichtageApp[stichtageApp.length - 1]; if (!x) return;
   const wb = XLSX.utils.book_new();
   const v = x.verlauf.map(z => ({ 'Stichtag': z.datum, 'Block': z.block, 'Wert (€)': z.wert, 'Anteil': z.anteil, 'Div.-Rendite p.a.': z.divRendite, 'Dividenden p.a. (€)': z.dividenden, 'Div.-Wachstum p.a.': z.divWachstum, 'Gesamtrendite p.a. seit Kauf (IZF)': z.izf, 'IZF YTD': z.izfYtd, 'IZF 3 Jahre p.a.': z.izf3, 'IZF 5 Jahre p.a.': z.izf5, 'Bemerkung': z.bemerkung }));
-  const p = x.positionen.slice().sort((a, b) => Kern.TOEPFE.indexOf(a.block) - Kern.TOEPFE.indexOf(b.block) || b.wert - a.wert).map(q => ({ 'Stichtag': q.datum, 'Block': q.block, 'Name': q.name, 'ISIN': q.isin, 'Depot': q.depot, 'Stück': q.stueck, 'Kurs (€)': q.kurs, 'Wert (€)': q.wert, 'Anteil Depot': q.wert / (x.verlauf.reduce((s, z) => s + z.wert, 0) || 1), 'Div.-Rendite p.a.': q.divRendite, 'Dividende p.a. erwartet (€)': q.dividende, 'Div.-Wachstum p.a.': q.divWachstum, 'Gesamtrendite p.a. (IZF seit Kauf)': q.izf, 'Im Depot seit': q.seit, 'Einzahlung (€)': q.einzahlung, 'Dividenden brutto letzte 12 M. (€)': q.div12m }));
+  const p = x.positionen.slice().sort((a, b) => Kern.TOEPFE.indexOf(a.block) - Kern.TOEPFE.indexOf(b.block) || b.wert - a.wert).map(q => ({ 'Stichtag': q.datum, 'Block': q.block, 'Name': q.name, 'ISIN': q.isin, 'Depot': q.depot, 'Stück': q.stueck, 'Kurs (€)': q.kurs, 'Wert (€)': q.wert, 'Anteil Depot': q.wert / (x.verlauf.reduce((s, z) => s + z.wert, 0) || 1), 'Div.-Rendite p.a.': q.divRendite, 'Dividende p.a. erwartet (€)': q.dividende, 'Div.-Wachstum p.a.': q.divWachstum, 'Gesamtrendite p.a. (IZF seit Kauf)': q.izf, 'Im Depot seit': q.seit, 'Einzahlung (€)': q.einzahlung, 'Einstand (€)': q.einstand, 'Dividenden brutto letzte 12 M. (€)': q.div12m }));
   XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(v), 'Verlauf');
   XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(p), 'Positionen');
   const blob = new Blob([XLSX.write(wb, { type: 'array', bookType: 'xlsx' })], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });

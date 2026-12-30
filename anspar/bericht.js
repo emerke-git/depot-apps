@@ -41,12 +41,13 @@
 .rep .zwei { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:16px; align-items:start; }
 .rep .boxkopf { display:flex; justify-content:space-between; padding:4px 8px; border-radius:6px; }
 .rep .pos td { font-size:12.5px; padding:2px 6px; } .rep .pos td.r { white-space:nowrap; width:1%; }
-.rep .akt { display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); column-gap:14px; } .rep .akt div { display:flex; justify-content:space-between; gap:6px; border-bottom:1px solid var(--rule); padding:2px 0; font-size:12px; }
-.rep .akt div span:first-child { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .rep .akt div span:last-child { white-space:nowrap; } .rep .akt .p { color:#5d7a3a; } .rep .akt .n { color:#a4493d; }
+.rep .akt { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); column-gap:16px; } .rep .akt div { display:grid; grid-template-columns:minmax(0,1fr) auto; column-gap:6px; border-bottom:1px solid var(--rule); padding:3px 0; font-size:12px; }
+.rep .akt .an { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .rep .akt .aw { white-space:nowrap; text-align:right; font-weight:600; } .rep .akt .ak { grid-column:1 / 3; color:var(--ink2); font-size:11px; white-space:nowrap; }
+.rep .akt b { font-weight:500; } .rep .akt .p { color:#5d7a3a; } .rep .akt .n { color:#a4493d; }
 .rep .tw { overflow-x:auto; } .rep .hinweis2 { background:#f3ead9; border-radius:8px; padding:7px 10px; color:var(--ink2); font-size:12px; }
 .rep .rf { border-top:2px solid var(--rule); margin-top:14px; padding-top:8px; color:var(--ink2); font-size:11.5px; }
 @media (max-width: 640px) { .rep .tiles { grid-template-columns:repeat(2, minmax(0,1fr)); } .rep .zwei { grid-template-columns:minmax(0,1fr); } .rep .akt { grid-template-columns:repeat(2, minmax(0,1fr)); } }
-@media print { .rep { border-radius:0; } .rep .tiles { grid-template-columns:repeat(4, minmax(0,1fr)); } .rep .zwei { grid-template-columns:1fr 1fr; } .rep .akt { grid-template-columns:repeat(4, minmax(0,1fr)); } }`;
+@media print { .rep { border-radius:0; } .rep .tiles { grid-template-columns:repeat(4, minmax(0,1fr)); } .rep .zwei { grid-template-columns:1fr 1fr; } .rep .akt { grid-template-columns:repeat(3, minmax(0,1fr)); } }`;
 
   // Stichtag für den Jahresreport eines Jahres: der Jahres-Stichtag 31.12.
   function jahresStichtag(holdings, jahr) { return Kern.stichtage(holdings).find(s => s.datum === jahr + '-12-31') || null; }
@@ -68,7 +69,10 @@
     const wert = L.wert, werte = L.werte, xr = opts.xray || null;
     const einkommen = (werte['Dividenden-ETFs'] + werte.Dividendenaktien) / wert;
     const aktien = pos.filter(p => p.block === 'Dividendenaktien' && p.wert > 0).sort((a, b) => b.wert - a.wert);
-    const aktWert = aktien.reduce((a, p) => a + p.wert, 0), einz = aktien.reduce((a, p) => a + (p.einzahlung || 0), 0);
+    const aktWert = aktien.reduce((a, p) => a + p.wert, 0);
+    // Kursgewinn wie Parqet: Wert gegen Einstand des heutigen Bestands (nur wenn alle Einzelaktien einen Einstand haben)
+    const mitEinstand = aktien.length && aktien.every(p => p.einstand > 0), einstand = mitEinstand ? aktien.reduce((a, p) => a + p.einstand, 0) : null;
+    const izfAkt = (L.toepfe.Dividendenaktien || {}).izf;
     const divWachstum = L.dividenden ? T.reduce((a, t) => a + ((L.toepfe[t] || {}).dividenden || 0) * ((L.toepfe[t] || {}).divWachstum || 0), 0) / L.dividenden : null;
     const jahrSt = st.filter(s => +s.datum.slice(0, 4) === jahr), vorJahr = alle.find(s => s.datum === (jahr - 1) + '-12-31');
     const basis = vorJahr || jahrSt[0];
@@ -111,7 +115,7 @@ ${tile(eur(L.dividenden), 'Jahresdividende des Bestands', 'Rendite ' + pct(L.div
 ${tile(pct(deckung, 0), 'Dividendendeckung', 'bei ' + pct(plan.entnahmeQuote, 1) + ' Entnahme; Prognose Ende ' + Kern.uebergabeJahr(plan) + ': ' + pct(Math.min(prog.ziel.deckung, prog.untergrenze.deckung), 0) + ', Ziel ab ' + pct(plan.deckungMin, 0))}
 ${tile(pct(werte.Dividendenaktien / wert, 1), 'Einzelaktien-Anteil', plan.einzelaktienSchwelle ? 'Schwelle ' + pct(plan.einzelaktienSchwelle.wert, 0) + ' für ' + plan.einzelaktienSchwelle.jahr : '')}
 ${aktien.length ? tile(aktien.length + ' Titel', 'Einzelaktien', 'größter: ' + esc(kurz(aktien[0].name)) + ' ' + pct(aktien[0].wert / wert, 1) + ' (max. ' + pct(plan.xray.einzelwertMax, 1) + ')') : ''}
-${einz ? tile(sgn(aktWert / einz - 1), 'Einzelaktien seit Kauf', 'Wert ' + eur(aktWert) + ' zu Einzahlung ' + eur(einz) + ', ohne Dividenden') : ''}
+${aktien.length ? tile(mitEinstand ? sgn(aktWert / einstand - 1) : '–', 'Kursgewinn Einzelaktien', (mitEinstand ? 'Wert ' + eur(aktWert) + ' zu Einstand ' + eur(einstand) + '; ' : 'Einstand kommt mit dem nächsten Parqet-Abruf; ') + 'IZF seit Kauf ' + pct(izfAkt) + ' p.a.') : ''}
 </div>
 
 <h2>Rendite je Topf</h2>
@@ -136,7 +140,11 @@ ${(vorJahr ? [vorJahr] : []).concat(jahrSt).map(s => `<tr><td>${datum(s.datum)}<
 </table></div></div></div>
 
 ${aktien.length ? `<h2 style="display:flex;justify-content:space-between"><span>Dividendenaktien (${aktien.length} Titel)</span><span>${eur(aktWert)}</span></h2>
-<div class="akt">${aktien.map(p => { const d = p.einzahlung ? p.wert / p.einzahlung - 1 : null; return `<div><span>${esc(kurz(p.name))}</span><span>${eur(p.wert)} <small class="${d == null ? '' : d >= 0 ? 'p' : 'n'}">${d == null ? '' : sgn(d, 0)}</small></span></div>`; }).join('')}</div>` : ''}
+<div class="akt">${aktien.map(p => { const k = p.einstand > 0 ? p.wert / p.einstand - 1 : null, tage = p.seit ? (Kern.d(L.datum) - Kern.d(p.seit)) / 864e5 : 999,
+    // unter einem Jahr gehalten: Rendite über die Haltedauer statt hochgerechnet (sonst Ausreißer)
+    izf = p.izf == null ? null : tage < 365 ? Math.pow(1 + p.izf, tage / 365) - 1 : p.izf, f = v => v == null ? '–' : `<b class="${v >= 0 ? 'p' : 'n'}">${sgn(v, 0)}</b>`;
+  return `<div><span class="an">${esc(kurz(p.name))}</span><span class="aw">${eur(p.wert)}</span><span class="ak">Kurs ${f(k)} · IZF ${f(izf)}${tage < 365 ? '*' : ''}</span></div>`; }).join('')}</div>
+<p class="klein" style="margin:4px 0 0">Kurs: Kursgewinn auf den heutigen Bestand gegen den Einstand, wie in Parqet. IZF: Rendite p.a. seit dem ersten Kauf, mit Verkäufen und Dividenden; * unter einem Jahr gehalten, Rendite über die Haltedauer.</p>` : ''}
 
 <h2>Ausblick ${art === 'jahr' || L.datum.slice(5, 7) === '12' ? jahr + 1 : 'bis Jahresende'}</h2>
 <div class="tiles" style="grid-template-columns:repeat(2, minmax(0,1fr))">
@@ -145,7 +153,7 @@ ${(() => { const j = art === 'jahr' || L.datum.slice(5, 7) === '12' ? jahr + 1 :
 ${(() => { const m = art === 'jahr' || L.datum.slice(5, 7) === '12' ? msFolge : msJahr || msFolge; return tile(m ? keur(m.untergrenze) + ' – ' + keur(m.ziel) : '–', 'Meilenstein Depotwert 31.12.' + (m ? m.jahr : ''), m ? 'Dividenden im Jahr ' + eur(m.divUntergrenze) + '–' + eur(m.divZiel) : ''); })()}
 </div>
 
-<div class="rf">Quelle: Holdings-Excel (Parqet-Stichtag ${datum(L.datum)}) und Plan. Dividenden brutto. „Seit Kauf“ bei Einzelaktien: Wert gegen Einzahlung, ohne Dividenden. Region und Währung der Einzelaktien nach Sitzland (ISIN), nicht nach Umsatz. Keine Anlageberatung.</div>
+<div class="rf">Quelle: Holdings-Excel (Parqet-Stichtag ${datum(L.datum)}) und Plan. Dividenden brutto. Kursgewinn der Einzelaktien gegen den Einstand des heutigen Bestands (Parqet). Region und Währung der Einzelaktien nach Sitzland (ISIN), nicht nach Umsatz. Keine Anlageberatung.</div>
 </div></div>`;
   }
   return { html, jahresStichtag };
