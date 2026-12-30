@@ -80,7 +80,7 @@ function ableiten() {
   const posJe = {}; (holdings.positionen || []).forEach(p => (posJe[p.datum] = posJe[p.datum] || []).push(p));
   st.forEach(s => { s.divJahr = Kern.divJahr(posJe[s.datum]); });
   const divSch = Kern.divSchaetzung(plan, letzt, positionen, { ohneSonder });
-  return { divSch, st, letzt, xray, markt, prog, positionen, ampel: Kern.ampel(plan, letzt), divAmpel: Kern.divAmpel(plan, letzt), kuerz: Kern.kuerzungen(holdings.divCheck, 0.25), deckung: Kern.deckungHeute(plan, letzt), zweiRot: Kern.zweiJahreRot(plan, st) };
+  return { divSch, st, letzt, xray, xrayListe, ohneSonder, markt, prog, positionen, ampel: Kern.ampel(plan, letzt), divAmpel: Kern.divAmpel(plan, letzt), kuerz: Kern.kuerzungen(holdings.divCheck, 0.25), deckung: Kern.deckungHeute(plan, letzt), zweiRot: Kern.zweiJahreRot(plan, st) };
 }
 
 // ---------- Diagramme (SVG) ----------
@@ -681,6 +681,27 @@ async function piStart() {
 
 // ---------- Steuerung ----------
 let ansicht = 'cockpit';
+
+// ---------- Depot-Report ----------
+// Jahresreport: Jahres-Stichtag 31.12. eines abgeschlossenen Jahres. Zwischenreport: letzter Stichtag.
+let berichtWahl = null;
+function bericht(D) {
+  const el = $('v-bericht'); if (!el) return;
+  const jahre = D.st.filter(s => s.datum.slice(5) === '12-31').map(s => s.datum.slice(0, 4)).reverse();
+  const zwischen = D.letzt.datum.slice(5) !== '12-31';
+  if (!berichtWahl || (berichtWahl !== 'zwischen' && !jahre.includes(berichtWahl)) || (berichtWahl === 'zwischen' && !zwischen)) berichtWahl = jahre[0] || 'zwischen';
+  const datumSt = berichtWahl === 'zwischen' ? D.letzt.datum : berichtWahl + '-12-31';
+  // X-Ray: letzte Eingabe bis zum Jahres-Check (Stichtag plus 40 Tage)
+  const grenze = Kern.iso(new Date(Kern.d(datumSt).getTime() + 40 * 864e5));
+  const xray = D.xrayListe.filter(x => x.datum <= grenze).pop() || null;
+  const knoepfe = jahre.map(j => `<button data-bericht="${j}" class="${berichtWahl === j ? 'on' : ''}">Jahresreport ${j}</button>`)
+    .concat(zwischen ? [`<button data-bericht="zwischen" class="${berichtWahl === 'zwischen' ? 'on' : ''}">Zwischenreport ${datum(D.letzt.datum)}</button>`] : []).join('');
+  el.innerHTML = `<div class="card nodruck"><h2>Depot-Report</h2>
+    <div class="seg">${knoepfe}</div>
+    <p class="muted" style="margin:8px 0 0">${jahre.length ? '' : 'Den ersten Jahresreport gibt es nach dem Jahres-Check mit dem Stichtag 31.12. '}Der Zwischenreport zeigt den letzten Stichtag. Werte brutto.</p>
+    <div class="btns"><button class="b sec" id="btn-drucken">Drucken oder als PDF sichern</button></div></div>
+    <div class="berichtflaeche">${Bericht.html(plan, holdings, datumSt, { art: berichtWahl === 'zwischen' ? 'zwischen' : 'jahr', xray, ohneSonder: D.ohneSonder })}</div>`;
+}
 function zeige(v) {
   ansicht = v; tipWeg();
   document.querySelectorAll('section.view').forEach(s => s.classList.toggle('on', s.id === 'v-' + v));
@@ -706,7 +727,7 @@ function alles() {
   }
   try {
     const D = ableiten();
-    cockpit(D); pfad(D); toepfe(D); dividenden(D); aktien(D); termine(D);
+    cockpit(D); pfad(D); toepfe(D); dividenden(D); aktien(D); termine(D); bericht(D);
   } catch (e) { console.error(e); toast('Fehler beim Auswerten: ' + e.message); }
   zeige(ansicht);
 }
@@ -808,6 +829,9 @@ document.addEventListener('click', e => {
   else if (t.id === 'zuletzt') zuletzt();
   else if (t.id === 'beide') $('f-beide').click();
   else if (t.id === 'speichern' || t.id === 'speichern2') speichernJetzt(true);
+  else if (t.dataset.bericht) { berichtWahl = t.dataset.bericht; bericht(ableiten()); }
+  else if (t.id === 'btn-drucken') window.print();
+  else if (t.id === 'btn-bericht') { ansicht = ansicht === 'bericht' ? 'cockpit' : 'bericht'; alles(); }
   else if (t.id === 'btn-einst') { ansicht = ansicht === 'einst' ? 'cockpit' : 'einst'; alles(); if (ansicht === 'einst') zeige('einst'); }
   else if (t.id === 'vergessen') { Datei.vergessen().then(() => { toast('Verbindung vergessen'); alles(); }); }
   else if (t.id === 'pi-abruf' || t.id === 'pi-abruf2') parqetAbrufen(false);
