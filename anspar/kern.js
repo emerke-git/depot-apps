@@ -348,6 +348,28 @@
     return { unter: a.divUntergrenze + (b.divUntergrenze - a.divUntergrenze) * f, ziel: a.divZiel + (b.divZiel - a.divZiel) * f };
   }
 
+  // Dividenden-Trend gegen den Vorjahres-Stichtag (Evas Schema): richtung = Dividendenrendite (auf/ab/gleich),
+  // farbe = Dividende je Anteil der letzten 12 Monate (dps12): gruen gestiegen, grau ±1 %, rot gesunken, null unbekannt.
+  // Kein Trend (null) für Titel, die zum Vorjahres-Stichtag noch kein volles Jahr im Depot waren.
+  function divTrend(p, q, vjDatum) {
+    if (!p || !q || !(p.divRendite > 0) || !(q.divRendite > 0)) return null;
+    const grenze = iso(new Date(d(vjDatum).getTime() - 365 * 864e5)); if (q.seit && q.seit > grenze) return null;
+    const r = Math.round((p.divRendite - q.divRendite) * 1e4) / 1e4;
+    const dps = p.dps12 > 0 && q.dps12 > 0 ? p.dps12 / q.dps12 - 1 : p.dps12 === 0 && q.dps12 > 0 ? -1 : null;
+    return { richtung: r > 0 ? 'auf' : r < 0 ? 'ab' : 'gleich', farbe: dps == null ? null : dps > 0.01 ? 'gruen' : dps < -0.01 ? 'rot' : 'grau', vorher: q.divRendite, jetzt: p.divRendite, dps, dpsVorher: q.dps12, dpsJetzt: p.dps12, seit: q.datum };
+  }
+  // Für einen Topf: Rendite des Topfs gegen Vorjahr, Farbe aus der Dividende je Anteil der gehaltenen Titel (heutige Stückzahl, ohne Zukäufe)
+  function topfDivTrend(stJetzt, stVj, posJetzt, posVj, topf) {
+    const a = stJetzt.toepfe[topf] || {}, b = stVj.toepfe[topf] || {};
+    const rJ = a.wert ? a.dividenden / a.wert : null, rV = b.wert ? b.dividenden / b.wert : null;
+    if (!(rJ > 0) || !(rV > 0)) return null;
+    const grenze = iso(new Date(d(stVj.datum).getTime() - 365 * 864e5)), vor = {}; (posVj || []).forEach(q => { vor[q.isin] = q; });
+    let jetzt = 0, vorher = 0;
+    (posJetzt || []).filter(p => p.block === topf).forEach(p => { const q = vor[p.isin]; if (!q || (q.seit && q.seit > grenze) || p.dps12 == null || !(q.dps12 > 0)) return; jetzt += p.stueck * p.dps12; vorher += p.stueck * q.dps12; });
+    const dps = vorher > 0 ? jetzt / vorher - 1 : null, r = Math.round((rJ - rV) * 1e4) / 1e4;
+    return { richtung: r > 0 ? 'auf' : r < 0 ? 'ab' : 'gleich', farbe: dps == null ? null : dps > 0.01 ? 'gruen' : dps < -0.01 ? 'rot' : 'grau', vorher: rV, jetzt: rJ, dps, seit: stVj.datum, topf: true };
+  }
+
   // 25-%-Regel: letzter Dividenden-Check, Rückgang gegen die höchste reguläre Jahresdividende der letzten 3 Jahre
   function kuerzungen(liste, grenze) {
     grenze = grenze == null ? 0.25 : grenze;
@@ -364,5 +386,5 @@
     return { farbe, datum, zeilen, anzahl: zeilen.length, grenze };
   }
 
-  return { divSchaetzung, divKorridor, nettoFaktor, divJahr, kuerzungen, TOEPFE, EINKOMMEN, sparrate, sonderAufteilung, meilenstein, endJahr, uebergabeJahr, fortschreiben, planWert, stichtage, ampel, divAmpel, zweiJahreRot, divRenditen, prognose, deckungHeute, pufferCheck, crashStufe, abstandAllzeithoch, sonderzahlung, termine, einzelaktien, xirr, izfZeitraum, iso, d };
+  return { divTrend, topfDivTrend, divSchaetzung, divKorridor, nettoFaktor, divJahr, kuerzungen, TOEPFE, EINKOMMEN, sparrate, sonderAufteilung, meilenstein, endJahr, uebergabeJahr, fortschreiben, planWert, stichtage, ampel, divAmpel, zweiJahreRot, divRenditen, prognose, deckungHeute, pufferCheck, crashStufe, abstandAllzeithoch, sonderzahlung, termine, einzelaktien, xirr, izfZeitraum, iso, d };
 });

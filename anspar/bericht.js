@@ -28,6 +28,17 @@
     return `<div class="tr"><span style="color:${c}">${a}</span> <span class="klein">Vorjahr ${pct(prev, n)}</span></div>`; };
   const trendEur = (cur, prev, gut) => { if (cur == null || !prev) return ''; const [c, a] = pfeil(Math.round((cur / prev - 1) * 1000) / 1000, gut);
     return `<div class="tr"><span style="color:${c}">${a}</span> <span class="klein">Vorjahr ${eur(prev)}</span></div>`; };
+  const TFARBE = { gruen: '#5d7a3a', grau: '#9b9087', rot: '#a4493d' };
+  // Details zum Pfeil: im Report als Tooltip (title), in der App als Popup beim Antippen (alsKnopf)
+  const DEUTUNG = { 'auf-gruen': 'Rendite und Dividende gestiegen.', 'auf-grau': 'Rendite höher, weil der Kurs gefallen ist; Dividende stabil.', 'auf-rot': 'Rendite höher nur wegen des Kursverfalls; die Dividende wurde gekürzt. Prüfen.',
+    'ab-gruen': 'Rendite niedriger, weil der Kurs stärker stieg als die Dividende. Unkritisch.', 'ab-grau': 'Kurs gestiegen, Dividende stabil. Unkritisch.', 'ab-rot': 'Dividende gekürzt. Prüfen.', 'gleich-gruen': 'Dividende gestiegen.', 'gleich-grau': 'Rendite und Dividende stabil.', 'gleich-rot': 'Dividende gekürzt. Prüfen.' };
+  const trendText = t => { const d = t.seit ? datum(t.seit) : 'Vorjahr', z = [`Dividendenrendite ${pct(t.vorher, 2)} (${d}) → ${pct(t.jetzt, 2)}`];
+    if (t.dps != null) z.push(t.topf ? `Dividende je Anteil der gehaltenen Titel ${sgn(t.dps, 0)}` : `Dividende je Anteil (12 Monate) ${t.dpsVorher != null ? t.dpsVorher.toLocaleString('de-DE', { maximumFractionDigits: 2 }) + ' € → ' + t.dpsJetzt.toLocaleString('de-DE', { maximumFractionDigits: 2 }) + ' €, ' : ''}${sgn(t.dps, 0)}`);
+    else z.push('Dividende je Anteil noch unbekannt (kommt mit dem nächsten Parqet-Abruf).');
+    if (t.farbe) z.push(DEUTUNG[t.richtung + '-' + t.farbe] || ''); return z; };
+  const trendZeichen = (t, alsKnopf) => { if (!t) return ''; const c = TFARBE[t.farbe] || '#2b2420', a = t.richtung === 'auf' ? '▲' : t.richtung === 'ab' ? '▼' : '=', z = trendText(t);
+    return alsKnopf ? `<button class="tzb" style="color:${c}" aria-label="Dividenden-Trend" data-trend="${esc(z.join('\n'))}">${a}</button>`
+      : `<span class="tz" style="color:${c}" title="${esc(z.join(' · '))}">${a}</span>`; };
   const zeichen = (cur, prev, gut) => { if (cur == null || prev == null) return ''; const [c, a] = pfeil(Math.round((cur - prev) * 1e4) / 1e4, gut); return `<span class="tz" style="color:${c}">${a}</span>`; };
   // Sitzland der Einzelaktien aus der ISIN, Handelswährung daraus abgeleitet
   const REGION = { US: 'USA', CA: 'Kanada', GB: 'Europa', NL: 'Europa', DE: 'Europa', FR: 'Europa', DK: 'Europa', IT: 'Europa', CH: 'Europa', IE: 'Europa', ES: 'Europa', BE: 'Europa', FI: 'Europa', SE: 'Europa', NO: 'Europa', JP: 'Japan', AU: 'Australien' };
@@ -98,7 +109,9 @@
     // Vorjahr für die Trend-Zeilen: nur ein Stichtag aus dem Vorjahr zählt
     const vj = amJahresanfang ? basis : null;
     const vjPos = {}; if (vj) (posJe[vj.datum] || []).forEach(p => { vjPos[p.isin] = p; });
-    const divTrend = p => vj && p.divRendite > 0 && vjPos[p.isin] && vjPos[p.isin].divRendite > 0 ? zeichen(p.divRendite, vjPos[p.isin].divRendite, true) : '';
+    // Positionen (Evas Schema): Pfeilrichtung = Dividendenrendite gegen Vorjahr, Farbe = Dividende je Anteil der letzten 12 Monate
+    // (grün gestiegen, grau ±1 %, rot gesunken). Kein Pfeil für Titel, die zum Vorjahres-Stichtag noch kein volles Jahr im Depot waren.
+    const divTrend = p => trendZeichen(vj && Kern.divTrend(p, vjPos[p.isin], vj.datum));
     const dj = (holdings.divJahre || []), djVor = dj.find(z => z.jahr === jahr - 1);
     const gruppe = f => { const g = {}; aktien.forEach(p => { const k = f[p.isin.slice(0, 2)] || 'Übrige'; g[k] = (g[k] || 0) + p.wert; }); return Object.entries(g).sort((a, b) => b[1] - a[1]).map(([k, v]) => [k, aktWert ? v / aktWert : 0]); };
     const regionen = gruppe(REGION), waehrungen = gruppe(WAEHRUNG);
@@ -164,7 +177,7 @@ ${aktien.length ? tile(mitEinstand ? sgn(aktWert / einstand - 1) : '–', 'Kursg
 ${divHistorie}
 <h2>Rendite je Topf</h2>
 <div class="tw"><table><tr><th>Topf</th><th class="r">Wert</th><th class="r">seit Kauf</th><th class="r">YTD</th><th class="r">3 J.</th><th class="r">Div.-Rendite</th><th class="r">Div.-Wachstum</th></tr>
-${T.map(t => { const z = L.toepfe[t] || {}; return `<tr><td><i style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${FARBE[t]};margin-right:6px"></i>${t}</td><td class="r">${eur(z.wert)}</td><td class="r">${pct(z.izf)}</td><td class="r">${pct(z.izfYtd)}</td><td class="r">${pct(z.izf3)}</td><td class="r">${pct(z.divRendite, 2)}</td><td class="r">${pct(z.divWachstum)}</td></tr>`; }).join('')}
+${T.map(t => { const z = L.toepfe[t] || {}; return `<tr><td><i style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${FARBE[t]};margin-right:6px"></i>${t}</td><td class="r">${eur(z.wert)}</td><td class="r">${pct(z.izf)}</td><td class="r">${pct(z.izfYtd)}</td><td class="r">${pct(z.izf3)}</td><td class="r">${pct(z.divRendite, 2)}${vj ? trendZeichen(Kern.topfDivTrend(L, vj, pos, posJe[vj.datum] || [], t)) : ''}</td><td class="r">${pct(z.divWachstum)}</td></tr>`; }).join('')}
 </table></div>
 <p class="klein" style="margin:4px 0 0">IZF p.a.; YTD wie in Parqet auf ein Jahr hochgerechnet.</p>
 
@@ -182,13 +195,14 @@ ${T.map(t => { const z = L.toepfe[t] || {}; return `<tr><td><i style="display:in
 <div style="margin-top:12px"><div class="boxkopf" style="background:#5b403011"><b>Stichtage ${jahr}</b><b></b></div><table class="pos">
 ${(vorJahr ? [vorJahr] : []).concat(jahrSt).map(s => `<tr><td>${datum(s.datum)}</td><td class="r">${eur(s.wert)}</td><td class="r klein">${eur(s.dividenden)} Div. p.a.</td></tr>`).join('')}
 </table></div></div></div>
+${vj ? '<p class="klein" style="margin:4px 0 0">Pfeil neben der Dividendenrendite: Richtung gegen das Vorjahr; Farbe = Dividende je Anteil (grün gestiegen, grau etwa gleich, rot gesunken).</p>' : ''}
 
 ${aktien.length ? `<h2 style="display:flex;justify-content:space-between"><span>Dividendenaktien (${aktien.length} Titel)</span><span>${eur(aktWert)}</span></h2>
 <div class="akt">${aktien.map(p => { const k = p.einstand > 0 ? p.wert / p.einstand - 1 : null, tage = p.seit ? (Kern.d(L.datum) - Kern.d(p.seit)) / 864e5 : 999,
     // unter einem Jahr gehalten: Rendite über die Haltedauer statt hochgerechnet (sonst Ausreißer)
     izf = p.izf == null ? null : tage < 365 ? Math.pow(1 + p.izf, tage / 365) - 1 : p.izf, f = v => v == null ? '–' : `<b class="${v >= 0 ? 'p' : 'n'}">${sgn(v, 0)}</b>`;
   return `<div><span class="an">${esc(kurz(p.name))}</span><span class="aw">${eur(p.wert)}<small class="ar">${p.divRendite ? pct(p.divRendite, 1) : '–'}${divTrend(p)}</small></span><span class="ak">Kurs ${f(k)} · IZF ${f(izf)}${tage < 365 ? '*' : ''}</span></div>`; }).join('')}</div>
-<p class="klein" style="margin:4px 0 0">Grau neben dem Wert: Dividendenrendite p.a., Pfeil gegen das Vorjahr; Kurs: Kursgewinn auf den heutigen Bestand gegen den Einstand, wie in Parqet. IZF: Rendite p.a. seit dem ersten Kauf, mit Verkäufen und Dividenden; * unter einem Jahr gehalten, Rendite über die Haltedauer.</p>` : ''}
+<p class="klein" style="margin:4px 0 0">Grau neben dem Wert: Dividendenrendite p.a.; der Pfeil zeigt, wohin sie sich gegen das Vorjahr bewegt hat, seine Farbe die Dividende je Anteil (grün gestiegen, grau etwa gleich, rot gesunken); Kurs: Kursgewinn auf den heutigen Bestand gegen den Einstand, wie in Parqet. IZF: Rendite p.a. seit dem ersten Kauf, mit Verkäufen und Dividenden; * unter einem Jahr gehalten, Rendite über die Haltedauer.</p>` : ''}
 
 <h2>Ausblick ${art === 'jahr' || L.datum.slice(5, 7) === '12' ? jahr + 1 : 'bis Jahresende'}</h2>
 <div class="tiles" style="grid-template-columns:repeat(2, minmax(0,1fr))">
@@ -200,5 +214,5 @@ ${(() => { const m = art === 'jahr' || L.datum.slice(5, 7) === '12' ? msFolge : 
 <div class="rf">Quelle: Holdings-Excel (Parqet-Stichtag ${datum(L.datum)}) und Plan. Dividenden brutto. Kursgewinn der Einzelaktien gegen den Einstand des heutigen Bestands (Parqet). Region und Währung der Einzelaktien nach Sitzland (ISIN), nicht nach Umsatz. Keine Anlageberatung.</div>
 </div></div>`;
   }
-  return { html, jahresStichtag };
+  return { html, jahresStichtag, trendZeichen };
 });
