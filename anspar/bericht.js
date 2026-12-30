@@ -43,7 +43,7 @@
 .rep .pos td { font-size:12.5px; padding:2px 6px; } .rep .pos td.r { white-space:nowrap; width:1%; }
 .rep .akt { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); column-gap:16px; } .rep .akt div { display:grid; grid-template-columns:minmax(0,1fr) auto; column-gap:6px; border-bottom:1px solid var(--rule); padding:3px 0; font-size:12px; }
 .rep .akt .an { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .rep .akt .aw { white-space:nowrap; text-align:right; font-weight:600; } .rep .akt .ak { grid-column:1 / 3; color:var(--ink2); font-size:11px; white-space:nowrap; }
-.rep .akt b { font-weight:500; } .rep .akt .p { color:#5d7a3a; } .rep .akt .n { color:#a4493d; }
+.rep .akt b { font-weight:500; } .rep .akt .ar { display:inline-block; min-width:44px; text-align:right; color:var(--ink2); font-weight:400; font-size:11.5px; margin-left:6px; } .rep .akt .p { color:#5d7a3a; } .rep .akt .n { color:#a4493d; }
 .rep .tw { overflow-x:auto; } .rep .hinweis2 { background:#f3ead9; border-radius:8px; padding:7px 10px; color:var(--ink2); font-size:12px; }
 .rep .rf { border-top:2px solid var(--rule); margin-top:14px; padding-top:8px; color:var(--ink2); font-size:11.5px; }
 @media (max-width: 640px) { .rep .tiles { grid-template-columns:repeat(2, minmax(0,1fr)); } .rep .zwei { grid-template-columns:minmax(0,1fr); } .rep .akt { grid-template-columns:repeat(2, minmax(0,1fr)); } }
@@ -160,8 +160,8 @@ ${aktien.length ? `<h2 style="display:flex;justify-content:space-between"><span>
 <div class="akt">${aktien.map(p => { const k = p.einstand > 0 ? p.wert / p.einstand - 1 : null, tage = p.seit ? (Kern.d(L.datum) - Kern.d(p.seit)) / 864e5 : 999,
     // unter einem Jahr gehalten: Rendite über die Haltedauer statt hochgerechnet (sonst Ausreißer)
     izf = p.izf == null ? null : tage < 365 ? Math.pow(1 + p.izf, tage / 365) - 1 : p.izf, f = v => v == null ? '–' : `<b class="${v >= 0 ? 'p' : 'n'}">${sgn(v, 0)}</b>`;
-  return `<div><span class="an">${esc(kurz(p.name))}</span><span class="aw">${eur(p.wert)}</span><span class="ak">Kurs ${f(k)} · IZF ${f(izf)}${tage < 365 ? '*' : ''}</span></div>`; }).join('')}</div>
-<p class="klein" style="margin:4px 0 0">Kurs: Kursgewinn auf den heutigen Bestand gegen den Einstand, wie in Parqet. IZF: Rendite p.a. seit dem ersten Kauf, mit Verkäufen und Dividenden; * unter einem Jahr gehalten, Rendite über die Haltedauer.</p>` : ''}
+  return `<div><span class="an">${esc(kurz(p.name))}</span><span class="aw">${eur(p.wert)}<small class="ar">${p.divRendite ? pct(p.divRendite, 1) : '–'}</small></span><span class="ak">Kurs ${f(k)} · IZF ${f(izf)}${tage < 365 ? '*' : ''}</span></div>`; }).join('')}</div>
+<p class="klein" style="margin:4px 0 0">Grau neben dem Wert: Dividendenrendite p.a.; Kurs: Kursgewinn auf den heutigen Bestand gegen den Einstand, wie in Parqet. IZF: Rendite p.a. seit dem ersten Kauf, mit Verkäufen und Dividenden; * unter einem Jahr gehalten, Rendite über die Haltedauer.</p>` : ''}
 
 <h2>Ausblick ${art === 'jahr' || L.datum.slice(5, 7) === '12' ? jahr + 1 : 'bis Jahresende'}</h2>
 <div class="tiles" style="grid-template-columns:repeat(2, minmax(0,1fr))">
