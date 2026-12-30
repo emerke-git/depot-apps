@@ -547,22 +547,25 @@ function vermoegenAbschlussHtml(y) {
   }
   const v = Kern.vermoegenAbschlussVorschlag(d, y);
   let sp = 0, si = 0;
-  const zeilen = v.konten.map(k => {
-    if (k.plan == null && k.ist == null) return '';
+  const zeile = k => {
     sp += k.plan || 0; si += k.ist || 0;
     const abw = !k.regel && k.plan != null && k.ist != null && Math.abs(k.ist - k.plan) > 0.005;
     return `<tr><td class="l">${esc(k.name)}</td><td>${eur(k.plan)}</td><td><input data-av="ist" data-id="${k.id}" inputmode="decimal" value="${k.ist == null ? '' : String(k.ist).replace('.', ',')}"></td>
       <td>${abw ? `<select data-av="fort" data-id="${k.id}"><option value="nein"${k.fort === 'nein' ? ' selected' : ''}>Folgejahre unverändert</option><option value="differenz"${k.fort === 'differenz' ? ' selected' : ''}>Differenz übernehmen</option><option value="rendite"${k.fort === 'rendite' ? ' selected' : ''}>Differenz mit Rendite</option></select>` : ''}</td></tr>`;
-  }).join('');
-  const ohne = v.konten.filter(k => k.plan == null && k.ist == null);
+  };
+  // Konten ohne Plan für das Jahr lassen sich ebenfalls erfassen; leer stehen sie eingeklappt darunter
+  const mit = v.konten.filter(k => k.plan != null || k.ist != null), ohne = v.konten.filter(k => k.plan == null && k.ist == null);
+  const zeilen = mit.map(zeile).join('');
+  const ohneZeilen = ohne.map(zeile).join('');
   const kaeufe = v.kaeufe.map(x => `<tr><td class="l">${esc(x.text || String(x.jahr))}<span class="q">Plan ${eur(x.planBetrag)} · ${punkteText(x.planPunkte)} Punkte</span></td>
     <td><input data-av="betrag" data-id="${x.id}" inputmode="decimal" value="${String(x.betrag).replace('.', ',')}"></td><td><input data-av="punkte" data-id="${x.id}" inputmode="decimal" value="${String(x.punkte).replace('.', ',')}"></td><td><input data-av="erstattung" data-id="${x.id}" inputmode="decimal" value="${String(x.erstattung).replace('.', ',')}"></td></tr>`).join('');
   return `<div class="card"><h2>Vermögen zum 31.12.${y}</h2>
-    <p class="klein">Ist ist mit dem Plan vorbelegt. Trage die Kontostände zum Jahresende ein. Gerechnete Konten (Rendite oder Zins) starten danach automatisch vom Ist. Bei Konten mit festen Werten wählst du, ob die Folgejahre um die Differenz verschoben werden, auf Wunsch samt Rendite.${ohne.length ? ` Ohne Plan für ${y}: ${ohne.map(k => esc(k.name)).join(', ')} (im Konto nachtragen, falls nötig).` : ''}</p>
+    <p class="klein">Ist ist mit dem Plan vorbelegt. Trage die Kontostände zum Jahresende ein. Gerechnete Konten (Rendite oder Zins) starten danach automatisch vom Ist. Bei Konten mit festen Werten wählst du, ob die Folgejahre um die Differenz verschoben werden, auf Wunsch samt Rendite. Konten ohne Plan für ${y} trägst du unter „Weitere Konten“ ein.</p>
     <div class="scroll"><table><tr><th class="l">Konto</th><th>Plan</th><th>Ist</th><th class="l">Folgejahre</th></tr>${zeilen}
     <tr class="sum"><td class="l">Summe</td><td>${eur(sp)}</td><td>${eur(si)}</td><td></td></tr></table></div>
+    ${ohneZeilen ? `<details class="mehr"><summary>Weitere Konten ohne Plan für ${y} (${ohne.length})</summary><div class="scroll"><table><tr><th class="l">Konto</th><th>Plan</th><th>Ist</th><th class="l"></th></tr>${ohneZeilen}</table></div></details>` : ''}
     ${kaeufe ? `<h2 style="margin-top:16px">Rentenpunkte ${y}</h2><div class="scroll"><table><tr><th class="l">Kauf</th><th>Betrag</th><th>Punkte</th><th>Steuererstattung</th></tr>${kaeufe}</table></div>` : ''}
-    <p class="klein">Wird mit „Jahr ${y} abschließen“ oben gespeichert.</p></div>`;
+    <p class="klein">Wird mit „Jahr ${y} abschließen“ unten gespeichert.</p></div>`;
 }
 // Hat die Position eine gespeicherte Regel, die nach Jahr y weiterläuft?
 const regelAb = (id, y) => Kern.regelNachJahr(d, id, y);
@@ -635,7 +638,7 @@ function renderWechsel() {
       <div class="scroll"><table class="fix1"><tr><th class="l">Position</th><th>Plan</th><th>Ist</th><th class="l">Folgejahre</th></tr>${zeilen}
       <tr class="sum"><td class="l">Überschuss pro Monat</td><td>${eur(Kern.anzeigeWert(einP - ausP, 'monat'))}</td><td>${eur(Kern.anzeigeWert(ein - aus, 'monat'))}</td><td></td></tr>${an.szenario ? `<tr><td class="l" style="color:var(--accent)">◆ Überschuss im Szenario „${esc(an.szenario.name)}“</td><td style="color:var(--accent)">${eur(an.szenario.uebrigMonat)}</td><td></td><td></td></tr>` : ''}</table></div>
 `;
-    knoepfe = `<div class="card"><h2>Abschließen</h2><p class="klein">Speichert die Ist-Werte von Cashflow${d.vermoegen.konten.length ? ', Vermögen und Rentenpunkten' : ''} für ${y}.</p><div class="btns"><button class="b" data-aktion="abschliessen">Jahr ${y} abschließen</button><button class="b sec" data-aktion="report" data-jahr="${y}">Report (Zwischenstand)</button><button class="b sec" data-aktion="entwurf-zurueck">Vorschläge neu laden</button></div></div>`;
+    knoepfe = `<div class="card"><h2>Abschließen</h2><p class="klein">Speichert die Ist-Werte von Cashflow${d.vermoegen.konten.length ? ', Vermögen und Rentenpunkten' : ''} für ${y}.${d.vermoegen.konten.length ? ' Prüfe vorher beide Reiter, Cashflow und Vermögen.' : ''}</p><div class="btns"><button class="b" data-aktion="abschliessen">Jahr ${y} abschließen</button><button class="b sec" data-aktion="report" data-jahr="${y}">Report (Zwischenstand)</button><button class="b sec" data-aktion="entwurf-zurueck">Vorschläge neu laden</button></div></div>`;
   }
   // Planung
   const kandidaten = Kern.planungsJahre(d);
@@ -659,9 +662,12 @@ function renderWechsel() {
   // Zwei Unterseiten: Abschluss (Cashflow, Vermögen, Rentenpunkte, Knopf am Ende) und Planung
   if (!ui.wechselTeil) ui.wechselTeil = y && !zu ? 'abschluss' : 'planen';
   const teil = `<div class="leiste" style="margin:0 0 10px">${seg('wechselTeil', [['abschluss', 'Jahr abschließen'], ['planen', 'Folgejahr vorbereiten']], ui.wechselTeil)}</div>`;
+  // Abschluss in zwei Reitern wie im Monatscheck: Cashflow und Vermögen (nur wenn es Konten oder Rentenpunkte-Käufe gibt)
+  const vHtml = y ? vermoegenAbschlussHtml(y) : '';
+  if (!vHtml || !ui.abschlussTeil) ui.abschlussTeil = 'cashflow';
+  const aKopf = y ? `<div class="leiste" style="margin:0 0 10px">${jahrWahl('abschluss', y, abschlussJahre())}${vHtml ? seg('abschlussTeil', [['cashflow', 'Cashflow'], ['vermoegen', 'Vermögen']], ui.abschlussTeil) : ''}</div>` : '';
   $('v-wechsel').innerHTML = teil + (ui.wechselTeil === 'abschluss'
-    ? `<div class="card"><div class="leiste"><h2 style="margin:0">Cashflow ${y || ''}</h2>${y ? jahrWahl('abschluss', y, abschlussJahre()) : ''}</div>${abschluss}</div>
-    ${y ? vermoegenAbschlussHtml(y) : ''}${knoepfe}`
+    ? aKopf + (ui.abschlussTeil === 'vermoegen' ? vHtml : `<div class="card"><h2 style="margin:0">Cashflow ${y || ''}</h2>${abschluss}</div>`) + knoepfe
     : `<div class="card"><h2>Folgejahr vorbereiten</h2>${planung}</div>`);
 }
 function abschliessen() {
