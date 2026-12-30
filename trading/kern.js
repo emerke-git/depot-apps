@@ -9,16 +9,19 @@
 
   // ---------- Regeln ----------
   const REGELN = {
-    minLaufzeitKauf: { wert: 24, einheit: 'Monate', text: 'Mindest-Restlaufzeit beim Kauf' },
-    pruefMonate: { wert: 12, einheit: 'Monate', text: 'Prüfung Ersatzschein am Geld bei Restlaufzeit' },
-    zielDelta: { wert: 0.6, einheit: '', text: 'Ziel-Delta des Ersatzscheins' },
-    gewinnVon: { wert: 2, einheit: 'Monate', text: 'Gewinnfenster vor Verfall, ab' },
-    gewinnBis: { wert: 4, einheit: 'Monate', text: 'Gewinnfenster vor Verfall, bis' },
+    minLaufzeitKauf: { wert: 36, einheit: 'Monate', text: 'Mindest-Restlaufzeit beim Kauf' },
+    pruefMonate: { wert: 12, einheit: 'Monate', text: 'Entscheiden bei Restlaufzeit: im Plus rollen, im Minus halten' },
+    zielDelta: { wert: 0.6, einheit: '', text: 'Ziel-Delta beim Kauf und beim Rollen' },
+    gewinnVon: { wert: 2, einheit: 'Monate', text: 'Letztes Gewinnfenster vor Verfall, ab' },
+    gewinnBis: { wert: 4, einheit: 'Monate', text: 'Letztes Gewinnfenster vor Verfall, bis' },
     abschreibenVerlust: { wert: -0.8, einheit: '%', text: 'Abschreiben ab Veränderung' },
     abschreibenMonate: { wert: 6, einheit: 'Monate', text: 'Abschreiben unter Restlaufzeit' },
     ziel: { wert: 1.0, einheit: '%', text: '100 %-Regel: Einsatz verkaufen ab Gewinn' },
+    restStopp: { wert: -0.4, einheit: '%', text: 'Restposition verkaufen ab Rückgang gegen Teilverkaufskurs' },
+    spielgeld: { wert: 0.15, einheit: '%', text: 'Spielgeld höchstens Anteil am Kapital-Topf' },
     // Grenzen in Euro und Anzahl: keine Standardwerte im Code, eigene Werte stehen nur in der Daten-Datei (regeln).
-    maxJePaket: { wert: null, einheit: '€', text: 'Obergrenze je Basiswert-Paket (gebunden)', grenze: true },
+    maxJePaket: { wert: null, einheit: '€', text: 'Obergrenze je Basiswert-Paket (gebunden; Ausnahmen je Paket)', grenze: true },
+    minSchein: { wert: null, einheit: '€', text: 'Mindestbetrag je neuem Schein', grenze: true },
     maxBasiswerte: { wert: null, einheit: '', text: 'Basiswerte gleichzeitig höchstens', grenze: true },
     maxKapital: { wert: null, einheit: '€', text: 'Investiertes Kapital höchstens', grenze: true },
     minAbstand52: { wert: -0.2, einheit: '%', text: 'Einstieg: Basiswert unter 52-Wochen-Hoch mindestens' },
@@ -178,6 +181,7 @@
     const topf = {
       investiert, max: R.maxKapital, frei: gesetzt(R.maxKapital) ? R.maxKapital - investiert : null, wert: offen.reduce((x, s) => x + s.wert, 0), realJahr,
       basiswerte: basiswerteOffen, maxBasiswerte: R.maxBasiswerte,
+      spielgeld: offen.filter(s => istSpielgeld(s, daten)).reduce((x, s) => x + s.einstand, 0), maxSpielgeld: gesetzt(R.maxKapital) ? R.spielgeld * R.maxKapital : null,
       ampel: !gesetzt(R.maxKapital) ? 'grau' : investiert > R.maxKapital ? 'rot' : investiert > 0.9 * R.maxKapital ? 'gelb' : 'gruen'
     };
     const zuTun = [];
@@ -186,6 +190,7 @@
     const fehlen = fehlendeGrenzen(R);
     if (fehlen.length) zuTun.push({ id: 'grenzen', ampel: 'grau', name: 'Regeln', text: 'Grenzen fehlen in der Daten-Datei: ' + fehlen.map(k => REGELN[k].text).join(', ') + '. In den Einstellungen unter Regeln eintragen.' });
     if (topf.ampel === 'rot' || topf.ampel === 'gelb') zuTun.push({ id: 'kapital', ampel: topf.ampel, name: 'Topf', text: 'Investiertes Kapital ' + eur(investiert) + ' von höchstens ' + eur(R.maxKapital) });
+    if (topf.maxSpielgeld != null && topf.spielgeld > topf.maxSpielgeld) zuTun.push({ id: 'spielgeld', ampel: 'gelb', name: 'Topf', text: 'Spielgeld ' + eur(topf.spielgeld) + ', höchstens ' + eur(topf.maxSpielgeld) });
     if (gesetzt(R.maxBasiswerte) && basiswerteOffen > R.maxBasiswerte) zuTun.push({ id: 'basiswerte', ampel: 'gelb', name: 'Topf', text: basiswerteOffen + ' Basiswerte offen, höchstens ' + R.maxBasiswerte });
     const erledigt = (daten && daten.notizen && daten.notizen.erledigt) || {};
     zuTun.forEach(z => { z.schluessel = (z.isin || z.paket) + ':' + z.id; z.erledigt = !!erledigt[z.schluessel]; });
@@ -214,14 +219,25 @@
       else if (v != null && v <= R.abschreibenVerlust && rm < R.abschreibenMonate) g.push({ id: 'abschreiben', ampel: 'rot', text: pct(v) + ' bei ' + num(rm, 1) + ' Monaten Restlaufzeit: abschreiben' });
       else if (rm >= R.gewinnVon && rm <= R.gewinnBis && v != null && v > 0) g.push({ id: 'gewinn', ampel: 'gelb', text: num(rm, 1) + ' Monate vor Verfall im Gewinn: mitnehmen' });
       else if (rm < R.gewinnVon) g.push({ id: 'verfall', ampel: 'gelb', text: 'Weniger als ' + R.gewinnVon + ' Monate bis Verfall' });
-      else if (rm <= R.pruefMonate) g.push({ id: 'pruef12', ampel: 'gelb', text: num(rm, 1) + ' Monate Restlaufzeit: Ersatzschein am Geld (Delta ' + num(R.zielDelta, 1) + ') prüfen' });
+      else if (rm <= R.pruefMonate && v != null && v > 0) g.push({ id: 'rollen', ampel: 'gelb', text: num(rm, 1) + ' Monate Restlaufzeit im Plus: bei intakter These in neuen Schein rollen (mind. ' + R.minLaufzeitKauf + ' Monate, Delta ' + num(R.zielDelta, 1) + '), sonst verkaufen' });
+      else if (rm <= R.pruefMonate) g.push({ id: 'halten12', ampel: 'grau', text: num(rm, 1) + ' Monate Restlaufzeit im Minus: halten bis zur Abschreibe-Regel, nicht verbilligen' });
     } else if (['call', 'put', 'unbekannt'].includes(s.art)) g.push({ id: 'stamm', ampel: 'grau', text: 'Verfall fehlt: in den Einstellungen nachtragen' });
+    // Restposition nach Teilverkauf: Kurs gegen den höchsten Teilverkaufskurs
+    const tk = s.verkaeufe.reduce((m, x) => x.stueck > 0 ? Math.max(m, x.erloes / x.stueck) : m, 0);
+    if (tk > 0 && s.stueck > 1e-6 && s.wert > 0 && s.wert / s.stueck <= tk * (1 + R.restStopp)) g.push({ id: 'rest-stopp', ampel: 'gelb', text: 'Rest ' + pct(s.wert / s.stueck / tk - 1) + ' unter dem Teilverkaufskurs: Restposition verkaufen' });
     if (s.art === 'etp' && gesetzt(R.maxEtp) && s.einstand > R.maxEtp) g.push({ id: 'etp', ampel: 'gelb', text: 'Hebel-ETP über ' + eur(R.maxEtp) });
     s.ampel = g.some(x => x.ampel === 'rot') ? 'rot' : g.some(x => x.ampel === 'gelb') ? 'gelb' : g.length ? 'grau' : 'gruen';
     s.ampelInfo = g.length ? g.map(x => x.text).join(' · ') : 'Keine Regel greift.';
   }
 
   // ---------- Pakete ----------
+  // Obergrenze eines Pakets: eigene Ausnahme aus der Daten-Datei (pakete[name].grenze), sonst maxJePaket
+  function paketGrenze(name, R, daten) {
+    const i = daten && daten.pakete && daten.pakete[name];
+    return i && gesetzt(i.grenze) ? i.grenze : R.maxJePaket;
+  }
+  // Spielgeld: Scheine mit Häkchen in den Stammdaten (scheine[isin].spielgeld)
+  const istSpielgeld = (s, daten) => !!(daten && daten.scheine && daten.scheine[s.isin] && daten.scheine[s.isin].spielgeld);
   function paketeBilden(liste, ereignisse, R, daten) {
     const m = {};
     for (const s of liste) {
@@ -239,14 +255,16 @@
       p.renditeEinsatz = p.einsatz ? p.gesamt / p.einsatz : null;
       p.renditeMax = p.maxGebunden ? p.gesamt / p.maxGebunden : null;
       p.these = (info[p.name] && info[p.name].these) || ''; p.status = (info[p.name] && info[p.name].status) || (p.offen ? 'aktiv' : 'geschlossen');
-      if (p.offen && gesetzt(R.maxJePaket) && p.gebunden > R.maxJePaket) p.signal = { id: 'paket', ampel: 'gelb', text: 'Gebunden ' + eur(p.gebunden) + ', Obergrenze ' + eur(R.maxJePaket) };
-      p.ampel = p.offen ? (gesetzt(R.maxJePaket) && p.gebunden > R.maxJePaket ? 'gelb' : 'gruen') : null;
+      p.grenze = paketGrenze(p.name, R, daten); p.ausnahme = gesetzt(info[p.name] && info[p.name].grenze);
+      if (p.offen && gesetzt(p.grenze) && p.gebunden > p.grenze) p.signal = { id: 'paket', ampel: 'gelb', text: 'Gebunden ' + eur(p.gebunden) + ', Obergrenze ' + eur(p.grenze) + (p.ausnahme ? ' (Ausnahme)' : '') };
+      p.ampel = p.offen ? (gesetzt(p.grenze) && p.gebunden > p.grenze ? 'gelb' : 'gruen') : null;
       return p;
     }).sort((a, b) => b.gesamt - a.gesamt);
   }
 
   // ---------- Kauf prüfen ----------
-  // plan = { name, isin, art, richtung, basiswert, verfall, betrag, abstand52, nachkauf }
+  // plan = { name, isin, art, richtung, basiswert, verfall, betrag, abstand52, spielgeld,
+  //         grund, prognose, stabil, keineZahlen (true/false aus der Kauf-Checkliste), these (Text) }
   function kaufPruefen(plan, erg, daten) {
     const R = erg.regeln, heute = erg.heute, out = [];
     const e = plan.name ? erkennen(plan.name, plan.isin || '', daten && daten.einstellungen) || {} : {};
@@ -265,21 +283,37 @@
     const betrag = +p.betrag || 0;
     if (paketName) {
       const neu = (pk ? pk.gebunden : 0) + betrag;
-      add('Paket ' + paketName, !gesetzt(R.maxJePaket) ? 'grau' : neu <= R.maxJePaket ? 'gruen' : 'rot', eur(neu) + ' gebunden', (gesetzt(R.maxJePaket) ? 'höchstens ' + eur(R.maxJePaket) : 'Grenze nicht gesetzt') + (pk ? ', bisher ' + eur(pk.gebunden) : ', neues Paket'));
+      const gr = paketGrenze(paketName, R, daten || {}), ausn = gr !== R.maxJePaket;
+      add('Paket ' + paketName, !gesetzt(gr) ? 'grau' : neu <= gr ? 'gruen' : 'rot', eur(neu) + ' gebunden', (gesetzt(gr) ? 'höchstens ' + eur(gr) + (ausn ? ' (Ausnahme)' : '') : 'Grenze nicht gesetzt') + (pk ? ', bisher ' + eur(pk.gebunden) : ', neues Paket'));
       const n = erg.topf.basiswerte + (pk ? 0 : 1);
       add('Basiswerte', !gesetzt(R.maxBasiswerte) ? 'grau' : n <= R.maxBasiswerte ? 'gruen' : 'rot', String(n), gesetzt(R.maxBasiswerte) ? 'höchstens ' + R.maxBasiswerte + ' gleichzeitig' : 'Grenze nicht gesetzt');
       if (pk) {
         const verlierer = pk.scheine.filter(s => s.offen && s.veraenderung != null && s.veraenderung < 0);
         const gleich = plan.isin && pk.scheine.find(s => s.isin === plan.isin && s.offen);
         if (gleich && gleich.veraenderung < 0) add('Nachkauf', 'rot', pct(gleich.veraenderung), 'Verlierer nicht verbilligen; bei intakter These neuen Schein am Geld kaufen');
-        else if (verlierer.length) add('Nachkauf', 'gelb', verlierer.length + ' Schein(e) im Minus', 'Ersatzschein zählt zum Paket; nur bei intakter These');
+        else if (verlierer.length) add('Nachkauf', 'gelb', verlierer.length + ' Schein(e) im Minus', 'Ersatzschein nur, wenn die Kauf-Checkliste erneut besteht; zählt zum Paket');
       }
     } else add('Basiswert', 'grau', 'fehlt', 'Basiswert eingeben');
+    if (gesetzt(R.minSchein) && betrag) add('Betrag', betrag >= R.minSchein ? 'gruen' : 'rot', eur(betrag), 'mindestens ' + eur(R.minSchein) + ' je Schein (kleine Scheine liefen am schlechtesten)');
     const inv = erg.topf.investiert + betrag;
     add('Investiertes Kapital', !gesetzt(R.maxKapital) ? 'grau' : inv <= R.maxKapital ? 'gruen' : 'rot', eur(inv), gesetzt(R.maxKapital) ? 'höchstens ' + eur(R.maxKapital) : 'Grenze nicht gesetzt');
     if (art === 'etp') add('Hebel-ETP', !gesetzt(R.maxEtp) ? 'grau' : betrag <= R.maxEtp ? 'gruen' : 'rot', eur(betrag), gesetzt(R.maxEtp) ? 'höchstens ' + eur(R.maxEtp) : 'Grenze nicht gesetzt');
     if (p.abstand52 == null || p.abstand52 === '') add('Einstieg', 'grau', 'fehlt', 'Abstand zum 52-Wochen-Hoch eingeben');
     else { const a = +p.abstand52; add('Einstieg', a <= R.minAbstand52 ? 'gruen' : 'gelb', pct(a), 'mindestens ' + num(Math.abs(R.minAbstand52) * 100) + ' % unter 52-Wochen-Hoch'); }
+    // Kauf-Checkliste: bei Spielgeld nicht nötig, dafür zählt der Spielgeld-Topf
+    const spiel = !!p.spielgeld;
+    if (spiel) {
+      const neu = (erg.topf.spielgeld || 0) + betrag, mx = erg.topf.maxSpielgeld;
+      add('Spielgeld', mx == null ? 'grau' : neu <= mx ? 'gruen' : 'rot', eur(neu), mx == null ? 'Kapital-Topf nicht gesetzt' : 'höchstens ' + eur(mx) + ' (' + pct(R.spielgeld) + ' des Topfs)');
+    }
+    const CHECK = [['grund', 'Grund des Rückgangs', 'Markt, Branche oder Einmaleffekt, keine Gewinnwarnung und kein Strukturbruch', 'rot'],
+      ['prognose', 'Prognose', 'nach dem Rückgang bestätigt', 'rot'], ['stabil', 'Stabilisierung', 'einige Tage ohne neue Tiefs bzw. Momentum bestätigt', 'gelb'],
+      ['keineZahlen', 'Zahlen', 'keine Quartalszahlen in den nächsten 2 Wochen, sonst Reaktion abwarten', 'gelb']];
+    CHECK.forEach(([k, regel, text, nein]) => {
+      if (spiel) add(regel, 'grau', 'Spielgeld', 'bei Spielgeld nicht nötig');
+      else add(regel, p[k] === true ? 'gruen' : p[k] === false ? nein : 'grau', p[k] === true ? 'ja' : p[k] === false ? 'nein' : 'offen', text);
+    });
+    add('These', p.these && String(p.these).trim() ? 'gruen' : 'grau', p.these && String(p.these).trim() ? 'notiert' : 'fehlt', 'warum dieser Basiswert, beim Paket notieren');
     const ampel = out.some(x => x.ampel === 'rot') ? 'rot' : out.some(x => x.ampel === 'gelb' || x.ampel === 'grau') ? 'gelb' : 'gruen';
     return { ampel, pruefungen: out, paket: paketName, erkannt: e };
   }
@@ -300,7 +334,7 @@
     const avg = (l, f) => l.length ? l.reduce((x, s) => x + f(s), 0) / l.length : null;
     const median = l => { if (!l.length) return null; const a = l.slice().sort((x, y) => x - y), h = a.length >> 1; return a.length % 2 ? a[h] : (a[h - 1] + a[h]) / 2; };
     const calls = zu.filter(s => s.art === 'call' && s.laufzeitKauf != null);
-    const lz = s => s.laufzeitKauf > 24 ? '> 24 Monate' : s.laufzeitKauf >= 12 ? '12–24 Monate' : '< 12 Monate';
+    const lz = s => s.laufzeitKauf > 36 ? '> 36 Monate' : s.laufzeitKauf > 24 ? '24–36 Monate' : s.laufzeitKauf >= 12 ? '12–24 Monate' : '< 12 Monate';
     const hd = s => s.haltetage > 365 ? '> 1 Jahr' : s.haltetage >= 30 ? '30 Tage – 1 Jahr' : '< 30 Tage';
     const vv = s => s.vorVerfallMonate == null ? null : s.vorVerfallMonate > 12 ? 'mehr als 12 Monate' : s.vorVerfallMonate > 4 ? '4–12 Monate' : s.vorVerfallMonate > 2 ? '2–4 Monate' : s.vorVerfallMonate > 0 ? 'weniger als 2 Monate' : 'bei oder nach Verfall';
     // Kumulierter realisierter Gewinn je Verkaufstag
@@ -318,7 +352,7 @@
       ab100: zu.filter(s => s.realisiert / s.einsatz >= 1).length, bis80: zu.filter(s => s.realisiert / s.einsatz <= -0.8).length,
       medianHaltetage: median(zu.map(s => s.haltetage)),
       izf: izf(flussScheine(zu, bestand, heute)),
-      nachLaufzeit: gruppe(calls, lz, ['> 24 Monate', '12–24 Monate', '< 12 Monate']),
+      nachLaufzeit: gruppe(calls, lz, ['> 36 Monate', '24–36 Monate', '12–24 Monate', '< 12 Monate']),
       nachHaltedauer: gruppe(zu, hd, ['> 1 Jahr', '30 Tage – 1 Jahr', '< 30 Tage']),
       nachAusstieg: gruppe(zu, s => s.teilverkaeufe > 1 ? 'mit Teilverkäufen' : 'Einmalverkauf', ['mit Teilverkäufen', 'Einmalverkauf']),
       nachArt: gruppe(zu, s => ({ call: 'Calls', put: 'Puts', faktor: 'Faktor-Zertifikate', turbo: 'Knock-outs', etp: 'Hebel-ETPs', unbekannt: 'Unbekannt' })[s.art] || s.art),
@@ -357,5 +391,5 @@
   function eur(x) { return x == null || isNaN(x) ? '–' : num(Math.round(x)) + ' €'; }
   function pct(x, d) { return x == null || isNaN(x) ? '–' : (x > 0 ? '+' : '') + num(x * 100, d == null ? 0 : d) + ' %'; }
 
-  return { REGELN, LANGFRIST, regeln, fehlendeGrenzen, erkennen, basiswertName, stamm, auswerten, kaufPruefen, kennzahlen, izf, monate, num, eur, pct };
+  return { REGELN, LANGFRIST, regeln, fehlendeGrenzen, erkennen, basiswertName, stamm, auswerten, kaufPruefen, paketGrenze, kennzahlen, izf, monate, num, eur, pct };
 });
