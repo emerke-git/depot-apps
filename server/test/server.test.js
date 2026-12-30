@@ -164,7 +164,7 @@ test('Ansparphase: Rohdaten aller Depots mit Dividenden der letzten 12 Monate', 
   const b = await (await schreib('/api/anspar/abruf', { method: 'POST' })).json();
   assert.strictEqual(b.abruf.ok, true);
   const etf = b.positionen.find(x => x.isin === 'IE00ETF');
-  assert.deepStrictEqual(etf, { isin: 'IE00ETF', name: 'ETF Welt', depot: 'Depot A', stueck: 10, kurs: 60, wertEur: 600, imDepotSeit: '2023-01-10', dividenden12mBrutto: 12.5 });
+  assert.deepStrictEqual(etf, { isin: 'IE00ETF', name: 'ETF Welt', depot: 'Depot A', stueck: 10, kurs: 60, wertEur: 600, einstandEur: 500, imDepotSeit: '2023-01-10', dividenden12mBrutto: 12.5 });
   assert.ok(b.positionen.some(x => x.depot === 'Trade Republic neu'));
   assert.deepStrictEqual(b.aktivitaeten.filter(a => a.depot === 'Depot A').map(a => a.typ), ['buy', 'dividend', 'dividend']);
   assert.deepStrictEqual(Object.keys(b.aktivitaeten[0]).sort(), ['betragEur', 'datum', 'depot', 'isin', 'stueck', 'typ']);

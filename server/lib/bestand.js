@@ -72,7 +72,7 @@ function ansparBestand(jeDepot, heute) {
     }
     for (const h of holds) {
       if (h.isSold || !h.shares) continue;
-      positionen.push({ isin: h.isin, name: h.name, depot, stueck: h.shares, kurs: h.currentPrice, wertEur: h.currentValue,
+      positionen.push({ isin: h.isin, name: h.name, depot, stueck: h.shares, kurs: h.currentPrice, wertEur: h.currentValue, einstandEur: h.purchaseValue != null ? h.purchaseValue : null,
         imDepotSeit: seit.get(h.isin) || h.seit || null, dividenden12mBrutto: div.has(h.isin) ? Math.round(div.get(h.isin) * 100) / 100 : 0 });
     }
   }

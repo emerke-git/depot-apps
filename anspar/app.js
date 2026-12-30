@@ -80,7 +80,7 @@ function ableiten() {
   const posJe = {}; (holdings.positionen || []).forEach(p => (posJe[p.datum] = posJe[p.datum] || []).push(p));
   st.forEach(s => { s.divJahr = Kern.divJahr(posJe[s.datum]); });
   const divSch = Kern.divSchaetzung(plan, letzt, positionen, { ohneSonder });
-  return { divSch, st, letzt, xray, markt, prog, positionen, ampel: Kern.ampel(plan, letzt), divAmpel: Kern.divAmpel(plan, letzt), kuerz: Kern.kuerzungen(holdings.divCheck, 0.25), deckung: Kern.deckungHeute(plan, letzt), zweiRot: Kern.zweiJahreRot(plan, st) };
+  return { divSch, st, letzt, xray, xrayListe, ohneSonder, markt, prog, positionen, ampel: Kern.ampel(plan, letzt), divAmpel: Kern.divAmpel(plan, letzt), kuerz: Kern.kuerzungen(holdings.divCheck, 0.25), deckung: Kern.deckungHeute(plan, letzt), zweiRot: Kern.zweiJahreRot(plan, st) };
 }
 
 // ---------- Diagramme (SVG) ----------
@@ -564,7 +564,7 @@ function zusammenfuehren() {
   const exD = new Set(ex.verlauf.map(z => z.datum));
   const app = stichtageApp.filter(x => !exD.has(x.datum));
   const verlauf = [].concat(ex.verlauf, ...app.map(x => x.verlauf));
-  holdings = verlauf.length ? { verlauf, positionen: [].concat(ex.positionen || [], ...app.map(x => x.positionen)), divCheck: ex.divCheck || [] } : null;
+  holdings = verlauf.length ? { verlauf, positionen: [].concat(ex.positionen || [], ...app.map(x => x.positionen)), divCheck: ex.divCheck || [], cashflows: ex.cashflows || {} } : null;
 }
 // Rohdaten vom Pi → Stichtag im Format der Excel-Blätter Verlauf und Positionen-Historie
 function stichtagAusBestand(b) {
@@ -579,8 +579,8 @@ function stichtagAusBestand(b) {
   const pos = {}, fremd = new Set();
   (b.positionen || []).forEach(p => {
     const t = topfVon[p.isin]; if (!t) { if (p.wertEur) fremd.add(p.name || p.isin); return; }
-    const q = pos[p.isin] || (pos[p.isin] = { block: t, name: p.name, isin: p.isin, depot: p.depot, stueck: 0, wert: 0, div12: 0, seit: p.imDepotSeit || null });
-    q.stueck += p.stueck || 0; q.wert += p.wertEur || 0; q.div12 += p.dividenden12mBrutto || 0;
+    const q = pos[p.isin] || (pos[p.isin] = { block: t, name: p.name, isin: p.isin, depot: p.depot, stueck: 0, wert: 0, einstand: 0, ohneEinstand: false, div12: 0, seit: p.imDepotSeit || null });
+    q.stueck += p.stueck || 0; q.wert += p.wertEur || 0; if (p.einstandEur != null) q.einstand += p.einstandEur; else q.ohneEinstand = true; q.div12 += p.dividenden12mBrutto || 0;
     if (p.imDepotSeit && (!q.seit || p.imDepotSeit < q.seit)) q.seit = p.imDepotSeit;
     if (p.depot && !String(q.depot).split(', ').includes(p.depot)) q.depot += ', ' + p.depot;
   });
@@ -603,7 +603,7 @@ function stichtagAusBestand(b) {
     const rend = l && l.divRendite != null ? l.divRendite : (jung && planR != null) ? planR : (q.wert ? q.div12 / q.wert : null);
     return { datum: tag, block: q.block, name: q.name, isin: q.isin, depot: q.depot, stueck: q.stueck, kurs: q.stueck ? q.wert / q.stueck : null, wert: q.wert,
       divRendite: rend, dividende: rend != null ? q.wert * rend : q.div12, divWachstum: l ? l.divWachstum : null, izf: izf(cf[q.isin], q.wert), seit: q.seit,
-      einzahlung: einz[q.isin] != null ? Math.round(einz[q.isin] * 100) / 100 : null, div12m: q.div12, divYtd: Math.round((divYtd[q.isin] || 0) * 100) / 100, divRest: Math.round((divVj[q.isin] || []).reduce((x, j) => x + j * q.stueck, 0) * 100) / 100 };
+      einzahlung: einz[q.isin] != null ? Math.round(einz[q.isin] * 100) / 100 : null, einstand: q.ohneEinstand ? null : Math.round(q.einstand * 100) / 100, div12m: q.div12, divYtd: Math.round((divYtd[q.isin] || 0) * 100) / 100, divRest: Math.round((divVj[q.isin] || []).reduce((x, j) => x + j * q.stueck, 0) * 100) / 100 };
   });
   const summe = positionen.reduce((x, p) => x + p.wert, 0);
   // YTD: Basis ist der letzte Stichtag bis zum 31.12. des Vorjahres (Excel oder früherer Abruf)
@@ -643,7 +643,7 @@ function abrufExportieren() {
   const x = stichtageApp[stichtageApp.length - 1]; if (!x) return;
   const wb = XLSX.utils.book_new();
   const v = x.verlauf.map(z => ({ 'Stichtag': z.datum, 'Block': z.block, 'Wert (€)': z.wert, 'Anteil': z.anteil, 'Div.-Rendite p.a.': z.divRendite, 'Dividenden p.a. (€)': z.dividenden, 'Div.-Wachstum p.a.': z.divWachstum, 'Gesamtrendite p.a. seit Kauf (IZF)': z.izf, 'IZF YTD': z.izfYtd, 'IZF 3 Jahre p.a.': z.izf3, 'IZF 5 Jahre p.a.': z.izf5, 'Bemerkung': z.bemerkung }));
-  const p = x.positionen.slice().sort((a, b) => Kern.TOEPFE.indexOf(a.block) - Kern.TOEPFE.indexOf(b.block) || b.wert - a.wert).map(q => ({ 'Stichtag': q.datum, 'Block': q.block, 'Name': q.name, 'ISIN': q.isin, 'Depot': q.depot, 'Stück': q.stueck, 'Kurs (€)': q.kurs, 'Wert (€)': q.wert, 'Anteil Depot': q.wert / (x.verlauf.reduce((s, z) => s + z.wert, 0) || 1), 'Div.-Rendite p.a.': q.divRendite, 'Dividende p.a. erwartet (€)': q.dividende, 'Div.-Wachstum p.a.': q.divWachstum, 'Gesamtrendite p.a. (IZF seit Kauf)': q.izf, 'Im Depot seit': q.seit, 'Einzahlung (€)': q.einzahlung, 'Dividenden brutto letzte 12 M. (€)': q.div12m }));
+  const p = x.positionen.slice().sort((a, b) => Kern.TOEPFE.indexOf(a.block) - Kern.TOEPFE.indexOf(b.block) || b.wert - a.wert).map(q => ({ 'Stichtag': q.datum, 'Block': q.block, 'Name': q.name, 'ISIN': q.isin, 'Depot': q.depot, 'Stück': q.stueck, 'Kurs (€)': q.kurs, 'Wert (€)': q.wert, 'Anteil Depot': q.wert / (x.verlauf.reduce((s, z) => s + z.wert, 0) || 1), 'Div.-Rendite p.a.': q.divRendite, 'Dividende p.a. erwartet (€)': q.dividende, 'Div.-Wachstum p.a.': q.divWachstum, 'Gesamtrendite p.a. (IZF seit Kauf)': q.izf, 'Im Depot seit': q.seit, 'Einzahlung (€)': q.einzahlung, 'Einstand (€)': q.einstand, 'Dividenden brutto letzte 12 M. (€)': q.div12m }));
   XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(v), 'Verlauf');
   XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(p), 'Positionen');
   const blob = new Blob([XLSX.write(wb, { type: 'array', bookType: 'xlsx' })], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
@@ -681,6 +681,27 @@ async function piStart() {
 
 // ---------- Steuerung ----------
 let ansicht = 'cockpit';
+
+// ---------- Depot-Report ----------
+// Jahresreport: Jahres-Stichtag 31.12. eines abgeschlossenen Jahres. Zwischenreport: letzter Stichtag.
+let berichtWahl = null;
+function bericht(D) {
+  const el = $('v-bericht'); if (!el) return;
+  const jahre = D.st.filter(s => s.datum.slice(5) === '12-31').map(s => s.datum.slice(0, 4)).reverse();
+  const zwischen = D.letzt.datum.slice(5) !== '12-31';
+  if (!berichtWahl || (berichtWahl !== 'zwischen' && !jahre.includes(berichtWahl)) || (berichtWahl === 'zwischen' && !zwischen)) berichtWahl = jahre[0] || 'zwischen';
+  const datumSt = berichtWahl === 'zwischen' ? D.letzt.datum : berichtWahl + '-12-31';
+  // X-Ray: letzte Eingabe bis zum Jahres-Check (Stichtag plus 40 Tage)
+  const grenze = Kern.iso(new Date(Kern.d(datumSt).getTime() + 40 * 864e5));
+  const xray = D.xrayListe.filter(x => x.datum <= grenze).pop() || null;
+  const knoepfe = jahre.map(j => `<button data-bericht="${j}" class="${berichtWahl === j ? 'on' : ''}">Jahresreport ${j}</button>`)
+    .concat(zwischen ? [`<button data-bericht="zwischen" class="${berichtWahl === 'zwischen' ? 'on' : ''}">Zwischenreport ${datum(D.letzt.datum)}</button>`] : []).join('');
+  el.innerHTML = `<div class="card nodruck"><h2>Depot-Report</h2>
+    <div class="seg">${knoepfe}</div>
+    <p class="muted" style="margin:8px 0 0">${jahre.length ? '' : 'Den ersten Jahresreport gibt es nach dem Jahres-Check mit dem Stichtag 31.12. '}Der Zwischenreport zeigt den letzten Stichtag. Werte brutto.</p>
+    <div class="btns"><button class="b sec" id="btn-drucken">Drucken oder als PDF sichern</button></div></div>
+    <div class="berichtflaeche">${Bericht.html(plan, holdings, datumSt, { art: berichtWahl === 'zwischen' ? 'zwischen' : 'jahr', xray, ohneSonder: D.ohneSonder })}</div>`;
+}
 function zeige(v) {
   ansicht = v; tipWeg();
   document.querySelectorAll('section.view').forEach(s => s.classList.toggle('on', s.id === 'v-' + v));
@@ -706,7 +727,7 @@ function alles() {
   }
   try {
     const D = ableiten();
-    cockpit(D); pfad(D); toepfe(D); dividenden(D); aktien(D); termine(D);
+    cockpit(D); pfad(D); toepfe(D); dividenden(D); aktien(D); termine(D); bericht(D);
   } catch (e) { console.error(e); toast('Fehler beim Auswerten: ' + e.message); }
   zeige(ansicht);
 }
@@ -808,6 +829,9 @@ document.addEventListener('click', e => {
   else if (t.id === 'zuletzt') zuletzt();
   else if (t.id === 'beide') $('f-beide').click();
   else if (t.id === 'speichern' || t.id === 'speichern2') speichernJetzt(true);
+  else if (t.dataset.bericht) { berichtWahl = t.dataset.bericht; bericht(ableiten()); }
+  else if (t.id === 'btn-drucken') window.print();
+  else if (t.id === 'btn-bericht') { ansicht = ansicht === 'bericht' ? 'cockpit' : 'bericht'; alles(); }
   else if (t.id === 'btn-einst') { ansicht = ansicht === 'einst' ? 'cockpit' : 'einst'; alles(); if (ansicht === 'einst') zeige('einst'); }
   else if (t.id === 'vergessen') { Datei.vergessen().then(() => { toast('Verbindung vergessen'); alles(); }); }
   else if (t.id === 'pi-abruf' || t.id === 'pi-abruf2') parqetAbrufen(false);

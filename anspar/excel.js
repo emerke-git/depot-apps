@@ -37,7 +37,7 @@
       datum: isoDatum(o['Stichtag'], XLSX), block: o['Block'], name: o['Name'], isin: o['ISIN'], depot: o['Depot'],
       stueck: zahl(spalte(o, 'Stück')), kurs: zahl(spalte(o, 'Kurs')), wert: zahl(spalte(o, 'Wert')), divRendite: zahl(spalte(o, 'Div.-Rendite')),
       dividende: zahl(spalte(o, 'Dividende p.a')), izf: zahl(spalte(o, 'Gesamtrendite')), seit: isoDatum(spalte(o, 'Im Depot seit'), XLSX),
-      einzahlung: zahl(spalte(o, 'Einzahlung')), divYtd: zahl(spalte(o, 'Dividenden brutto YTD')), divRest: zahl(spalte(o, 'Dividenden brutto noch'))
+      einzahlung: zahl(spalte(o, 'Einzahlung')), einstand: zahl(spalte(o, 'Einstand')), divYtd: zahl(spalte(o, 'Dividenden brutto YTD')), divRest: zahl(spalte(o, 'Dividenden brutto noch'))
     })).filter(z => z.datum && z.isin);
     // X-Ray kommt nur aus der Eingabe in der App (Daten-Datei), nicht aus der Excel.
     // Crash-Abstand kommt nur aus der Eingabe in der App (Daten-Datei), nicht aus der Excel.
@@ -49,7 +49,17 @@
         aktuell: zahl(spalte(o, 'Basisdividende aktuell')), hoechste: zahl(spalte(o, 'Höchste')), rueckgang: q(zahl(spalte(o, 'Rückgang'))),
         ausnahme: aus != null && !/^(nein|no|0|false|-|–)?$/i.test(String(aus).trim()) ? String(aus).trim() : '', hinweis: spalte(o, 'Hinweis') || '' };
     }).filter(z => z.datum && (z.isin || z.name));
-    return { verlauf, positionen, divCheck };
+    // Zahlungsströme je Topf (Käufe negativ, Verkäufe und Netto-Dividenden positiv): drei Spaltenpaare Datum/Betrag unter den Topf-Namen
+    const cashflows = {}, cf = wb.Sheets['Cashflows'];
+    if (cf) {
+      const rows = XLSX.utils.sheet_to_json(cf, { header: 1, raw: true, defval: null });
+      const kopf = rows.findIndex(r => r && r.some(c => c === 'Wachstum'));
+      if (kopf >= 0) rows[kopf].forEach((name, c) => {
+        if (!name) return; const liste = cashflows[String(name).trim()] = [];
+        rows.slice(kopf + 2).forEach(r => { const dt = isoDatum(r[c], XLSX), b = zahl(r[c + 1]); if (dt && b != null) liste.push({ datum: dt, betrag: b }); });
+      });
+    }
+    return { verlauf, positionen, divCheck, cashflows };
   }
 
   return { lesen, isoDatum, zahl };

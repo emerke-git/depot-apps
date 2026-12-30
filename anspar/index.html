@@ -109,11 +109,20 @@ ul.termine li.done .txt { color: var(--ink2); text-decoration: line-through; }
 .akopf { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; } .aw { font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
 td.l, th.l { text-align: left; white-space: normal; }
 .wrap td { white-space: normal; }
+header span { display: flex; gap: 2px; }
+.berichtflaeche { margin: 0 0 16px; }
+@media print {
+  header, #tabs, .nodruck, #ungespeichert, #toast { display: none !important; }
+  body { background: #fff; } main { max-width: none; padding: 0; }
+  section.view:not(#v-bericht) { display: none !important; }
+  .rep { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
 </style>
 </head>
 <body>
 <header><h1>Ansparphase · Depotaufbau</h1>
-  <button id="btn-einst" aria-label="Einstellungen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+  <span><button id="btn-bericht" aria-label="Depot-Report" title="Depot-Report"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 17v-3m4 3v-6m4 6v-4"/></svg></button>
+  <button id="btn-einst" aria-label="Einstellungen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button></span>
 </header>
 <main>
   <div class="card" id="ungespeichert" hidden><div class="hinweis" style="margin:0">Ungespeicherte Änderungen. <button class="b sec" id="speichern2" style="padding:6px 12px;margin-left:8px">Daten speichern</button></div></div>
@@ -130,6 +139,7 @@ td.l, th.l { text-align: left; white-space: normal; }
   <section class="view" id="v-div"></section>
   <section class="view" id="v-aktien"></section>
   <section class="view" id="v-termine"></section>
+  <section class="view" id="v-bericht"></section>
   <section class="view" id="v-einst">
     <div class="card">
       <h2>Dateien</h2>
@@ -171,6 +181,7 @@ td.l, th.l { text-align: left; white-space: normal; }
 <script src="excel.js"></script>
 <script src="pi.js"></script>
 <script src="datei.js"></script>
+<script src="bericht.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
