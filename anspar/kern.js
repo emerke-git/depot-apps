@@ -351,23 +351,46 @@
   // Dividenden-Trend gegen den Vorjahres-Stichtag (Evas Schema): richtung = Dividendenrendite (auf/ab/gleich),
   // farbe = Dividende je Anteil der letzten 12 Monate (dps12): gruen gestiegen, grau ±1 %, rot gesunken, null unbekannt.
   // Kein Trend (null) für Titel, die zum Vorjahres-Stichtag noch kein volles Jahr im Depot waren.
+  // Veröffentlichte Ausschüttungen (Recherche beim Stichtag, Originalwährung): 12 Monate gegen die 12 Monate davor,
+  // Rendite heute gegen die veröffentlichte Rendite vor 12 Monaten. Braucht keinen Vorjahres-Stichtag und gilt auch für junge Titel.
+  const rund4 = x => Math.round(x * 1e4) / 1e4;
+  const pfeilR = r => r > 0 ? 'auf' : r < 0 ? 'ab' : 'gleich';
+  const farbeD = x => x == null ? null : x > 0.01 ? 'gruen' : x < -0.01 ? 'rot' : 'grau';
+  const veroeff = p => p && p.aus12 != null && p.aus12Vj > 0;
   function divTrend(p, q, vjDatum) {
-    if (!p || !q || !(p.divRendite > 0) || !(q.divRendite > 0)) return null;
+    // Richtung: veröffentlichte Rendite heute gegen die vor 12 Monaten (gleiche Methode auf beiden Seiten)
+    if (veroeff(p) && p.renditeVj > 0 && p.renditeAkt > 0) {
+      const dps = p.aus12 / p.aus12Vj - 1, vorher = p.renditeVj;
+      return { richtung: pfeilR(rund4(p.renditeAkt - vorher)), farbe: farbeD(dps), vorher, jetzt: p.renditeAkt, dps, dpsVorher: p.aus12Vj, dpsJetzt: p.aus12,
+        waehrung: p.ausWaehrung || null, quelle: p.ausQuelle || null, veroeffentlicht: true, seit: null };
+    }
+    if (!p || !q || !vjDatum || !(p.divRendite > 0) || !(q.divRendite > 0)) return null;
     const grenze = iso(new Date(d(vjDatum).getTime() - 365 * 864e5)); if (q.seit && q.seit > grenze) return null;
-    const r = Math.round((p.divRendite - q.divRendite) * 1e4) / 1e4;
     const dps = p.dps12 > 0 && q.dps12 > 0 ? p.dps12 / q.dps12 - 1 : p.dps12 === 0 && q.dps12 > 0 ? -1 : null;
-    return { richtung: r > 0 ? 'auf' : r < 0 ? 'ab' : 'gleich', farbe: dps == null ? null : dps > 0.01 ? 'gruen' : dps < -0.01 ? 'rot' : 'grau', vorher: q.divRendite, jetzt: p.divRendite, dps, dpsVorher: q.dps12, dpsJetzt: p.dps12, seit: q.datum };
+    return { richtung: pfeilR(rund4(p.divRendite - q.divRendite)), farbe: farbeD(dps), vorher: q.divRendite, jetzt: p.divRendite, dps, dpsVorher: q.dps12, dpsJetzt: p.dps12, seit: q.datum };
   }
-  // Für einen Topf: Rendite des Topfs gegen Vorjahr, Farbe aus der Dividende je Anteil der gehaltenen Titel (heutige Stückzahl, ohne Zukäufe)
+  // Für einen Topf: Farbe aus der Dividende je Anteil der gehaltenen Titel. Decken veröffentlichte Ausschüttungen mindestens 80 % des
+  // Topfwerts ab, zählt deren wertgewichtete Veränderung (Originalwährung, ohne Wechselkurs); sonst die Parqet-Zahlungen gegen den
+  // Vorjahres-Stichtag (heutige Stückzahl, ohne Zukäufe). Richtung: Topfrendite gegen den Vorjahres-Stichtag, ohne ihn die
+  // wertgewichtete veröffentlichte Rendite vor 12 Monaten.
   function topfDivTrend(stJetzt, stVj, posJetzt, posVj, topf) {
-    const a = stJetzt.toepfe[topf] || {}, b = stVj.toepfe[topf] || {};
-    const rJ = a.wert ? a.dividenden / a.wert : null, rV = b.wert ? b.dividenden / b.wert : null;
+    const ps = (posJetzt || []).filter(p => p.block === topf && p.wert > 0), summe = ps.reduce((s, p) => s + p.wert, 0);
+    const pv = ps.filter(veroeff), sv = pv.reduce((s, p) => s + p.wert, 0), abgedeckt = summe > 0 && sv / summe >= 0.8;
+    const a = (stJetzt && stJetzt.toepfe[topf]) || {}, b = (stVj && stVj.toepfe[topf]) || {};
+    let rJ = a.wert ? a.dividenden / a.wert : null, rV = b.wert ? b.dividenden / b.wert : null, seit = stVj ? stVj.datum : null;
+    if (!(rV > 0) && abgedeckt && pv.every(p => p.renditeVj > 0 && p.renditeAkt > 0)) {
+      rJ = pv.reduce((s, p) => s + p.wert * p.renditeAkt, 0) / sv; rV = pv.reduce((s, p) => s + p.wert * p.renditeVj, 0) / sv; seit = null;
+    }
     if (!(rJ > 0) || !(rV > 0)) return null;
-    const grenze = iso(new Date(d(stVj.datum).getTime() - 365 * 864e5)), vor = {}; (posVj || []).forEach(q => { vor[q.isin] = q; });
-    let jetzt = 0, vorher = 0;
-    (posJetzt || []).filter(p => p.block === topf).forEach(p => { const q = vor[p.isin]; if (!q || (q.seit && q.seit > grenze) || p.dps12 == null || !(q.dps12 > 0)) return; jetzt += p.stueck * p.dps12; vorher += p.stueck * q.dps12; });
-    const dps = vorher > 0 ? jetzt / vorher - 1 : null, r = Math.round((rJ - rV) * 1e4) / 1e4;
-    return { richtung: r > 0 ? 'auf' : r < 0 ? 'ab' : 'gleich', farbe: dps == null ? null : dps > 0.01 ? 'gruen' : dps < -0.01 ? 'rot' : 'grau', vorher: rV, jetzt: rJ, dps, seit: stVj.datum, topf: true };
+    let dps = null;
+    if (abgedeckt) dps = pv.reduce((s, p) => s + p.wert * (p.aus12 / p.aus12Vj - 1), 0) / sv;
+    else if (stVj) {
+      const grenze = iso(new Date(d(stVj.datum).getTime() - 365 * 864e5)), vor = {}; (posVj || []).forEach(q => { vor[q.isin] = q; });
+      let jetzt = 0, vorher = 0;
+      ps.forEach(p => { const q = vor[p.isin]; if (!q || (q.seit && q.seit > grenze) || p.dps12 == null || !(q.dps12 > 0)) return; jetzt += p.stueck * p.dps12; vorher += p.stueck * q.dps12; });
+      dps = vorher > 0 ? jetzt / vorher - 1 : null;
+    }
+    return { richtung: pfeilR(rund4(rJ - rV)), farbe: farbeD(dps), vorher: rV, jetzt: rJ, dps, seit, topf: true, veroeffentlicht: abgedeckt };
   }
 
   // 25-%-Regel: letzter Dividenden-Check, Rückgang gegen die höchste reguläre Jahresdividende der letzten 3 Jahre
