@@ -198,6 +198,7 @@ function stammEditor(s) {
     <label>Verfall<input type="date" data-stamm="${esc(s.isin)}" data-feld="verfall" value="${esc(s.verfall || '')}"></label>
     <label>Art<select data-stamm="${esc(s.isin)}" data-feld="art">${arten}</select></label>
     <label>Paket (leer = Basiswert)<input data-stamm="${esc(s.isin)}" data-feld="paket" value="${esc(e.paket || '')}" placeholder="${esc(s.paket)}"></label>
+    <label><input type="checkbox" data-spielgeld="${esc(s.isin)}" ${e.spielgeld ? 'checked' : ''}> Spielgeld-Trade</label>
   </div>${Object.keys(e).length ? `<button class="b sec mini" data-stamm-reset="${esc(s.isin)}">Erkannte Werte wiederherstellen</button>` : ''}`;
 }
 function scheinKennzahlen(s) {
@@ -241,7 +242,7 @@ function pakete() {
       ${f !== 'verkauft' ? `<div class="tile"><div class="v ${vz(sum(e => e.offen))}">${eurV(sum(e => e.offen))}</div><div class="l">davon offen (unrealisiert)</div></div>
       <div class="tile"><div class="v">${eur(sum(e => e.p.gebunden))}</div><div class="l">gebunden</div></div>` : ''}
     </div>
-    ${l.map(({ p, sc, gv }) => `<div class="li klick" data-paket="${esc(p.name)}"><div class="k">${dot(p.ampel, p.offen ? 'Gebunden ' + eur(p.gebunden) + (R.maxJePaket == null ? '.' : ', Obergrenze ' + eur(R.maxJePaket) + '.') : '')}<div class="n">${esc(p.name)} <span class="tag${p.offen ? ' ok' : ''}">${p.offen ? 'aktiv' : 'geschlossen'}</span></div><div class="w ${vz(gv)}">${eurV(gv)}</div></div>
+    ${l.map(({ p, sc, gv }) => `<div class="li klick" data-paket="${esc(p.name)}"><div class="k">${dot(p.ampel, p.offen ? 'Gebunden ' + eur(p.gebunden) + (p.grenze == null ? '.' : ', Obergrenze ' + eur(p.grenze) + (p.ausnahme ? ' (Ausnahme).' : '.')) : '')}<div class="n">${esc(p.name)} <span class="tag${p.offen ? ' ok' : ''}">${p.offen ? 'aktiv' : 'geschlossen'}</span></div><div class="w ${vz(gv)}">${eurV(gv)}</div></div>
       <div class="s">${sc.length}${sc.length < p.scheine.length ? ' von ' + p.scheine.length : ''} Scheine${p.offen ? ' · ' + p.offen + ' offen · gebunden ' + eur(p.gebunden) : ''} · max. ${eur(p.maxGebunden)} · Paket gesamt ${eurV(p.gesamt)} (${pct(p.renditeMax)} auf max.)</div></div>`
       + (paketDetail === p.name ? `<div class="det">${paketInfo(p, sc)}</div>` : '')).join('') || '<p class="muted">Keine Scheine für diesen Filter.</p>'}
     <p class="muted">Sortierung: „G/V“ = G/V der gezeigten Scheine, „Gesamt“ = G/V des ganzen Pakets, gebundenes Kapital oder Name; nochmals tippen dreht die Richtung um. Der Filter wirkt auf die Scheine in den Paketen: „Verkaufte“ zählt vollständig verkaufte Scheine nach dem Datum des letzten Verkaufs, „Alle“ zeigt die offenen plus die im Zeitraum verkauften. Rechts steht die G/V der gezeigten Scheine; „Paket gesamt“ gilt für alle Scheine des Pakets. Gebunden = Einstand der offenen Scheine (FIFO, inkl. Kaufgebühren), max. = höchster gleichzeitig gebundener Einstand, Obergrenze je Paket ${eur(R.maxJePaket)}.</p></div>`;
@@ -249,6 +250,7 @@ function pakete() {
 function paketInfo(p, sc) {
   const i = daten.pakete[p.name] || {};
   return `<label class="f"><span>These</span><input data-paket-feld="these" data-paket-name="${esc(p.name)}" value="${esc(i.these || '')}" placeholder="Warum dieser Basiswert?"></label>
+    <label class="f"><span>Obergrenze als Ausnahme (€, leer = ${esc(eur(erg.regeln.maxJePaket))})</span><input data-paket-zahl="grenze" data-paket-name="${esc(p.name)}" inputmode="decimal" value="${esc(i.grenze != null ? String(i.grenze).replace('.', ',') : '')}" placeholder="Betrag in €"></label>
     ${sc.slice().sort((a, b) => (b.offen - a.offen) || ((b.letzterVerkauf || '') < (a.letzterVerkauf || '') ? -1 : 1)).map(s => `<button class="pz" data-popup="${esc(s.isin)}">${dot(s.ampel, s.ampelInfo)}<span class="n">${esc(kurz(s.name))}</span>${s.offen ? `<span class="${vz(s.unrealisiert)}">${eurV(s.unrealisiert)} · ${pct(s.veraenderung)}</span>` : `<span class="muted">${datum(s.letzterVerkauf)}</span> <span class="${vz(s.realisiert)}">${eurV(s.realisiert)}</span>`}</button>`).join('')}
     ${sc.length < p.scheine.length ? `<p class="muted">${p.scheine.length - sc.length} weitere Scheine durch den Filter ausgeblendet.</p>` : ''}`;
 }
@@ -411,12 +413,12 @@ function info() {
       <li><b>Trading-Daten.json</b> hält Regeln, Stände, Stammdaten, Thesen, Notizen und Häkchen. Nur die App schreibt sie. Beim Bestand gilt immer der neuere Stand; die Kopfzeile zeigt Stand und Quelle.</li>
       <li>Im Browser bleiben nur der Verweis auf die Dateien und Anzeige-Einstellungen, keine Inhalte.</li></ul>
     <h3>Regeln (aktuell)</h3><ul>
-      <li>Kauf nur mit mindestens ${R.minLaufzeitKauf} Monaten Restlaufzeit; Puts bekommen eine rote Ampel.</li>
-      <li>Bei ${R.pruefMonate} Monaten Restlaufzeit prüfen, ob ein Ersatzschein am Geld (Delta ${String(R.zielDelta).replace('.', ',')}) sinnvoll ist.</li>
-      <li>${R.gewinnVon}–${R.gewinnBis} Monate vor Verfall Gewinne mitnehmen; ab ${pct(R.abschreibenVerlust)} und unter ${R.abschreibenMonate} Monaten abschreiben.</li>
-      <li>Ab ${pct(R.ziel)} den Einsatz verkaufen, den Rest laufen lassen.</li>
-      <li>Höchstens ${eur(R.maxJePaket)} gebunden je Basiswert-Paket, höchstens ${R.maxBasiswerte} Basiswerte, höchstens ${eur(R.maxKapital)} investiertes Kapital.</li>
-      <li>Einstieg erst ${Math.abs(Math.round(R.minAbstand52 * 100))} % unter dem 52-Wochen-Hoch; Verlierer nicht verbilligen.</li>
+      <li>Kauf nur als Call mit mindestens ${R.minLaufzeitKauf} Monaten Restlaufzeit, Delta etwa ${String(R.zielDelta).replace('.', ',')}, mindestens ${eur(R.minSchein)} je Schein. Puts bekommen eine rote Ampel.</li>
+      <li>Kauf-Checkliste: Rückgang durch Markt, Branche oder Einmaleffekt (keine Gewinnwarnung), Prognose bestätigt, Kurs stabilisiert, keine Zahlen in den nächsten 2 Wochen, These notiert. Einstieg erst ${Math.abs(Math.round(R.minAbstand52 * 100))} % unter dem 52-Wochen-Hoch.</li>
+      <li>Ab ${pct(R.ziel)} den Einsatz verkaufen, den Rest laufen lassen. Den Rest verkaufen, wenn er ${pct(Math.abs(R.restStopp))} unter den Teilverkaufskurs fällt.</li>
+      <li>Bei ${R.pruefMonate} Monaten Restlaufzeit entscheiden: im Plus bei intakter These in einen neuen Schein rollen, im Minus halten. Spätestens ${R.gewinnVon}–${R.gewinnBis} Monate vor Verfall Gewinne mitnehmen; ab ${pct(R.abschreibenVerlust)} und unter ${R.abschreibenMonate} Monaten abschreiben.</li>
+      <li>Verlierer nicht verbilligen. Ein Ersatzschein nur, wenn die Kauf-Checkliste erneut besteht; er zählt zum Paket.</li>
+      <li>Höchstens ${eur(R.maxJePaket)} gebunden je Basiswert-Paket (Ausnahmen beim Paket eintragen), höchstens ${R.maxBasiswerte} Basiswerte, höchstens ${eur(R.maxKapital)} investiertes Kapital, davon höchstens ${pct(R.spielgeld)} Spielgeld (Häkchen beim Schein).</li>
       <li>${SPEK}: rot unter ${pct(R.lfRot)}, gelb über ${pct(R.lfGelb)}, grün ab IZF ${pct(R.lfGruenIzf)}, sonst grau.</li></ul>
     <h3>Rechenweg</h3><ul>
       <li>FIFO je Schein, wie Parqet. Einstand inklusive Kaufgebühren, Erlös abzüglich Verkaufsgebühren, alles vor Steuern.</li>
@@ -425,7 +427,7 @@ function info() {
       <li>Trefferquote nach Anzahl: Anteil der Trades mit Gewinn. Nach Betrag: Summe der Gewinne geteilt durch Summe der Gewinne und Verluste.</li>
       <li>IZF ist geldgewichtet und bei Derivaten nur ein grober Vergleichswert.</li>
       <li>Verfall, Basiswert und Basispreis liest die App aus dem Namen; was fehlt, trägst du in den Einstellungen nach.</li></ul>
-    <p class="muted">Ampeln: Tippe auf einen Punkt, um zu sehen, welche Regel greift. Version 2, Dezember 2026.</p></div>`;
+    <p class="muted">Ampeln: Tippe auf einen Punkt, um zu sehen, welche Regel greift. Version 3, Dezember 2026.</p></div>`;
 }
 
 // ---------- Popup ----------
@@ -479,8 +481,8 @@ function datenPruefen(j) {
   const texte = (o, felder) => { const r = {}; felder.forEach(f => { if (typeof o[f] === 'string') r[f] = o[f].slice(0, 200); }); return r; };
   d.regeln = zahlen(d.regeln);
   d.staende = (Array.isArray(d.staende) ? d.staende : []).filter(s => s && Number.isInteger(s.ab)).map(s => ({ ab: s.ab, werte: zahlen(s.werte) })).filter(s => Object.keys(s.werte).length);
-  const sch = {}; Object.keys(d.scheine).forEach(i => { if (d.scheine[i] && typeof d.scheine[i] === 'object') { const t = texte(d.scheine[i], ['basiswert', 'verfall', 'art', 'richtung', 'paket']); if (t.verfall && !/^\d{4}-\d{2}-\d{2}$/.test(t.verfall)) delete t.verfall; if (t.art && !ART[t.art]) delete t.art; if (d.scheine[i].ausblenden === true) t.ausblenden = true; if (d.scheine[i].quittiert === true) t.quittiert = true; sch[i] = t; } }); d.scheine = sch;
-  const pak = {}; Object.keys(d.pakete).forEach(n => { if (d.pakete[n] && typeof d.pakete[n] === 'object') pak[n] = texte(d.pakete[n], ['these', 'status']); }); d.pakete = pak;
+  const sch = {}; Object.keys(d.scheine).forEach(i => { if (d.scheine[i] && typeof d.scheine[i] === 'object') { const t = texte(d.scheine[i], ['basiswert', 'verfall', 'art', 'richtung', 'paket']); if (t.verfall && !/^\d{4}-\d{2}-\d{2}$/.test(t.verfall)) delete t.verfall; if (t.art && !ART[t.art]) delete t.art; if (d.scheine[i].ausblenden === true) t.ausblenden = true; if (d.scheine[i].quittiert === true) t.quittiert = true; if (d.scheine[i].spielgeld === true) t.spielgeld = true; sch[i] = t; } }); d.scheine = sch;
+  const pak = {}; Object.keys(d.pakete).forEach(n => { if (d.pakete[n] && typeof d.pakete[n] === 'object') { pak[n] = texte(d.pakete[n], ['these', 'status']); const g = d.pakete[n].grenze; if (typeof g === 'number' && isFinite(g) && g > 0) pak[n].grenze = g; } }); d.pakete = pak;
   delete d.einstellungen.parqetClientId; // Parqet läuft nur noch über den Pi
   d.einstellungen.langfrist = Array.isArray(d.einstellungen.langfrist) ? d.einstellungen.langfrist.filter(x => typeof x === 'string' && /^[A-Za-z0-9_-]{6,40}$/.test(x)) : Kern.LANGFRIST.slice();
   const er = {}; Object.keys(d.notizen.erledigt || {}).forEach(k => { if (typeof d.notizen.erledigt[k] === 'string') er[k] = d.notizen.erledigt[k].slice(0, 10); }); d.notizen.erledigt = er;
@@ -689,6 +691,20 @@ function aendern(t) {
     if (t.value.trim()) s[f] = t.value.trim(); else delete s[f];
     if (f === 'art') s.richtung = t.value === 'put' ? 'short' : 'long';
     if (!Object.keys(s).length) delete daten.scheine[isin];
+    geaendert();
+  }
+  else if (t.dataset.spielgeld) {
+    const isin = t.dataset.spielgeld, s = daten.scheine[isin] || (daten.scheine[isin] = {});
+    if (t.checked) s.spielgeld = true; else delete s.spielgeld;
+    if (!Object.keys(s).length) delete daten.scheine[isin];
+    geaendert();
+  }
+  else if (t.dataset.paketZahl) {
+    const n = t.dataset.paketName, p = daten.pakete[n] || (daten.pakete[n] = {}), v = ExcelIO.zahl(t.value);
+    if (t.value.trim() === '') delete p[t.dataset.paketZahl];
+    else if (v == null || v <= 0) return toast('Bitte einen Betrag in Euro eingeben');
+    else p[t.dataset.paketZahl] = v;
+    if (!Object.keys(p).length) delete daten.pakete[n];
     geaendert();
   }
   else if (t.dataset.notiz) { const v = t.value.trim(); if (v) daten.notizen.schein[t.dataset.notiz] = v; else delete daten.notizen.schein[t.dataset.notiz]; geaendert(false); }
