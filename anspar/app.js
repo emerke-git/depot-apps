@@ -275,19 +275,19 @@ function cockpit(D) {
     <div class="card hero"><div class="label">Strategie-Depot am ${datum(L.datum)}</div><div class="big">${eur(L.wert)}</div><div class="sub">${sub}</div></div>
     ${D.zweiRot ? `<div class="card"><div class="hinweis">Zwei Jahre in Folge unter der Untergrenze (bis ${D.zweiRot}). Laut Plan die Entnahmehöhe ab ${Kern.uebergabeJahr(plan) + 1} neu planen.</div></div>` : ''}
     <div class="card"><h2>Ampel</h2>
-      <div class="ampel"><div class="dot ${a.farbe}">${a.farbe === 'gruen' ? '✓' : a.farbe === 'start' ? '•' : '!'}</div><div><div class="status">Depotwert: ${AMPEL_TEXT[a.farbe]}</div><div class="muted">${ampelTxt}</div></div></div>
-      <div class="ampel" style="margin-top:12px"><div class="dot ${da.farbe === 'fehlt' ? 'start' : da.farbe}">${da.farbe === 'gruen' ? '✓' : da.farbe === 'start' || da.farbe === 'fehlt' ? '•' : '!'}</div><div><div class="status">Dividenden: ${da.farbe === 'fehlt' ? 'Wert fehlt' : AMPEL_TEXT[da.farbe]}</div><div class="muted">${divTxt}</div></div></div>
+      <div class="ampel geh" data-ziel="pfad"><div class="dot ${a.farbe}">${a.farbe === 'gruen' ? '✓' : a.farbe === 'start' ? '•' : '!'}</div><div><div class="status">Depotwert: ${AMPEL_TEXT[a.farbe]}</div><div class="muted">${ampelTxt}</div></div></div>
+      <div class="ampel geh" data-ziel="div" style="margin-top:12px"><div class="dot ${da.farbe === 'fehlt' ? 'start' : da.farbe}">${da.farbe === 'gruen' ? '✓' : da.farbe === 'start' || da.farbe === 'fehlt' ? '•' : '!'}</div><div><div class="status">Dividenden: ${da.farbe === 'fehlt' ? 'Wert fehlt' : AMPEL_TEXT[da.farbe]}</div><div class="muted">${divTxt}</div></div></div>
       ${kuerzAmpel(D.kuerz)}</div>
     <div class="card"><h2>Kennzahlen</h2><div class="tiles">
-      <div class="tile"><div class="v">${pct(D.deckung, 0)}</div><div class="l">Dividendendeckung heute bei ${pct(plan.entnahmeQuote)} Entnahme</div></div>
-      <div class="tile"><div class="v">${pct(Math.min(pz.deckung, pu.deckung), 0) === pct(Math.max(pz.deckung, pu.deckung), 0) ? 'ca. ' + pct(pz.deckung, 0) : pct(Math.min(pz.deckung, pu.deckung), 0) + ' – ' + pct(Math.max(pz.deckung, pu.deckung), 0)}</div><div class="l">Deckung Ende ${Kern.uebergabeJahr(plan)} (Prognose), Ziel ab ${pct(plan.deckungMin, 0)} ${tag(Math.min(pz.deckung, pu.deckung) >= plan.deckungMin, Math.min(pz.deckung, pu.deckung) >= plan.deckungMin ? 'erreicht' : 'darunter')}</div></div>
+      <div class="tile geh" data-ziel="div"><div class="v">${pct(D.deckung, 0)}</div><div class="l">Dividendendeckung heute bei ${pct(plan.entnahmeQuote)} Entnahme</div></div>
+      <div class="tile geh" data-ziel="div"><div class="v">${pct(Math.min(pz.deckung, pu.deckung), 0) === pct(Math.max(pz.deckung, pu.deckung), 0) ? 'ca. ' + pct(pz.deckung, 0) : pct(Math.min(pz.deckung, pu.deckung), 0) + ' – ' + pct(Math.max(pz.deckung, pu.deckung), 0)}</div><div class="l">Deckung Ende ${Kern.uebergabeJahr(plan)} (Prognose), Ziel ab ${pct(plan.deckungMin, 0)} ${tag(Math.min(pz.deckung, pu.deckung) >= plan.deckungMin, Math.min(pz.deckung, pu.deckung) >= plan.deckungMin ? 'erreicht' : 'darunter')}</div></div>
       ${(() => { const ks = [pu, pz].map(x => Kern.pufferCheck(plan, x.luecke, notizen.cash)); if (!ks[0]) return ''; const k = ks[0].bedarf > ks[1].bedarf ? ks[0] : ks[1];
-        return `<div class="tile"><div class="v">${keur(Math.min(ks[0].bedarf, ks[1].bedarf))} – ${keur(Math.max(ks[0].bedarf, ks[1].bedarf))}</div><div class="l">Puffer-Bedarf Ende ${Kern.uebergabeJahr(plan)} (Lücke × ${plan.cashPuffer.jahreLuecke}), verfügbar ${keur(k.verfuegbar)} ${tag(k.ok, k.ok ? 'reicht' : 'knapp')}</div></div>`; })()}
-      <div class="tile"><div class="v">${pct(L.anteile.Einkommen, 0)}</div><div class="l">Einkommens-Block heute; Ende ${Kern.uebergabeJahr(plan)} ca. ${pct(pz.einkommen, 0)} ${tag(imKorridor(pz.einkommen, plan.einkommenKorridor), 'Korridor ' + pct(plan.einkommenKorridor[0], 0) + '–' + pct(plan.einkommenKorridor[1], 0))}</div></div>
-      <div class="tile"><div class="v">${pct(L.anteile.Dividendenaktien)}</div><div class="l">Einzelaktien-Anteil${schwelle() ? ' (Schwelle ' + pct(schwelle().wert, 0) + ' für ' + schwelle().jahr + ')' : ''}</div></div>
-      <div class="tile"><div class="v">${crash ? 'Stufe ' + crash.stufe : '–'}</div><div class="l">Crash-Protokoll${D.markt ? ', Abstand zum Hoch ' + pct(D.markt.abstand) + ' am ' + datum(D.markt.datum) : ', noch kein Wert'}</div></div>
+        return `<div class="tile geh" data-ziel="div"><div class="v">${keur(Math.min(ks[0].bedarf, ks[1].bedarf))} – ${keur(Math.max(ks[0].bedarf, ks[1].bedarf))}</div><div class="l">Puffer-Bedarf Ende ${Kern.uebergabeJahr(plan)} (Lücke × ${plan.cashPuffer.jahreLuecke}), verfügbar ${keur(k.verfuegbar)} ${tag(k.ok, k.ok ? 'reicht' : 'knapp')}</div></div>`; })()}
+      <div class="tile geh" data-ziel="toepfe"><div class="v">${pct(L.anteile.Einkommen, 0)}</div><div class="l">Einkommens-Block heute; Ende ${Kern.uebergabeJahr(plan)} ca. ${pct(pz.einkommen, 0)} ${tag(imKorridor(pz.einkommen, plan.einkommenKorridor), 'Korridor ' + pct(plan.einkommenKorridor[0], 0) + '–' + pct(plan.einkommenKorridor[1], 0))}</div></div>
+      <div class="tile geh" data-ziel="aktien"><div class="v">${pct(L.anteile.Dividendenaktien)}</div><div class="l">Einzelaktien-Anteil${schwelle() ? ' (Schwelle ' + pct(schwelle().wert, 0) + ' für ' + schwelle().jahr + ')' : ''}</div></div>
+      <div class="tile geh" data-ziel="termine"><div class="v">${crash ? 'Stufe ' + crash.stufe : '–'}</div><div class="l">Crash-Protokoll${D.markt ? ', Abstand zum Hoch ' + pct(D.markt.abstand) + ' am ' + datum(D.markt.datum) : ', noch kein Wert'}</div></div>
     </div></div>
-    <div class="card"><h2>Als Nächstes</h2><ul class="termine">${kom.map(t => `<li><span class="dat">${datum(t.datum)}</span><span class="txt">${esc(t.text)}</span></li>`).join('') || '<li>Keine offenen Termine</li>'}</ul></div>`;
+    <div class="card geh" data-ziel="termine"><h2>Als Nächstes</h2><ul class="termine">${kom.map(t => `<li><span class="dat">${datum(t.datum)}</span><span class="txt">${esc(t.text)}</span></li>`).join('') || '<li>Keine offenen Termine</li>'}</ul></div>`;
 }
 
 const KUERZ_STATUS = { verkauf: ['bad', 'über 25 %: Verkauf laut Regel'], ausnahme: ['warn', 'über 25 %, Ausnahme'], gekuerzt: ['warn', 'gekürzt'], offen: ['warn', 'Wert fehlt'], ok: ['ok', 'ok'] };
@@ -298,7 +298,7 @@ function kuerzAmpel(k) {
     : k.farbe === 'gelb' ? [n('ausnahme') && n('ausnahme') + ' über 25 % mit Ausnahme', n('gekuerzt') && n('gekuerzt') + ' gekürzt unter 25 %', n('offen') && n('offen') + ' ohne Wert'].filter(Boolean).join(', ') + ` (Check ${datum(k.datum)}).`
     : `Keine Kürzung bei ${k.anzahl} geprüften Titeln (Check ${datum(k.datum)}).`;
   const status = { start: 'noch kein Check', gruen: 'keine Kürzung', gelb: 'beobachten', rot: 'Verkaufssignal' }[k.farbe];
-  return `<div class="ampel" style="margin-top:12px"><div class="dot ${k.farbe}">${k.farbe === 'gruen' ? '✓' : k.farbe === 'start' ? '•' : '!'}</div><div><div class="status">Dividenden-Kürzungen: ${status}</div><div class="muted">${txt}</div></div></div>`;
+  return `<div class="ampel geh" data-ziel="div" style="margin-top:12px"><div class="dot ${k.farbe}">${k.farbe === 'gruen' ? '✓' : k.farbe === 'start' ? '•' : '!'}</div><div><div class="status">Dividenden-Kürzungen: ${status}</div><div class="muted">${txt}</div></div></div>`;
 }
 function kuerzKarte(k) {
   if (k.farbe === 'start') return `<div class="card"><h2>Dividenden-Kürzungen (25-%-Regel)</h2><p class="muted" style="margin-top:0">Noch kein Ergebnis. Der quartalsweise Dividenden-Check (15. Jan., Apr., Jul., Okt.) trägt es in das Blatt „Dividenden-Check“ der Holdings-Excel ein.</p></div>`;
@@ -341,6 +341,18 @@ function pfad(D) {
 
 // Töpfe: Überblick plus je ein Detail-Tab für Wachstum und Dividenden-ETFs
 let topfTab = 'ueberblick';
+// Positionslisten (Evas Entscheidung 31.12.2026): öffnen kompakt, Details per Tipp auf die Zeile, gleich für Töpfe und Aktien.
+// Aufgeklappte Zeilen gelten nur für die Sitzung; die Sortierung wird in der Daten-Datei gemerkt (einstellungen.sortierung)
+const offenePos = new Set();
+let sortierung = 'wert';
+const SORT = { wert: 'Wert', rendite: 'Rendite', kurs: 'Kurs', name: 'Name' };
+const kursVon = p => p && p.einstand > 0 ? p.wert / p.einstand - 1 : null;
+function sortieren(liste, posVon) {
+  const k = { wert: x => -(posVon(x) ? posVon(x).wert || 0 : x.wert || 0), rendite: x => -((posVon(x) || {}).divRendite || 0), kurs: x => -(kursVon(posVon(x)) ?? -9), name: null }[sortierung];
+  return liste.slice().sort((a, b) => k ? k(a) - k(b) : String(a.name).localeCompare(String(b.name), 'de'));
+}
+const sortLeiste = () => `<div class="seg sortseg" style="margin-bottom:10px">${Object.entries(SORT).map(([k, t]) => `<button data-sort="${k}" class="${sortierung === k ? 'on' : ''}">${t}</button>`).join('')}</div>`;
+const kurzZeile = (D, p) => p ? `<span>Div.-Rendite ${p.divRendite ? pct(p.divRendite, 2) : '–'}</span><span>Kurs ${kursVon(p) != null ? sgnPct(kursVon(p)) : '–'}</span>` : '';
 function toepfe(D) {
   const tabs = [['ueberblick', 'Überblick'], ['Wachstum', 'Wachstum'], ['Dividenden-ETFs', 'Dividenden-ETFs']];
   const seg = `<div class="seg" style="margin-bottom:12px">${tabs.map(([k, t]) => `<button data-topf="${k}" class="${topfTab === k ? 'on' : ''}">${t}</button>`).join('')}</div>`;
@@ -410,13 +422,13 @@ function posKacheln(D, p) {
   return `<div class="kpis">${k.map(([v, t]) => `<div><b>${v}</b><small>${t}</small></div>`).join('')}</div>`;
 }
 const sgnPct = x => (x > 0 ? '+' : x < 0 ? '−' : '') + pct(Math.abs(x));
-const posHinweis = '<p class="muted">Kacheln: Kurs = Wert gegen Einstand des heutigen Bestands (wie Parqet); IZF YTD auf ein Jahr hochgerechnet; IZF seit dem ersten Kauf, * unter einem Jahr gehalten, dann über die Haltedauer. Grafik: Wert (Anteile × Kurs) und gestrichelt der Einstand, je Quartal und Stichtag der letzten 3 Jahre; Punkt antippen zeigt die Werte.</p>';
+const posHinweis = '<p class="muted">Kacheln: Kurs = Wert gegen Einstand des heutigen Bestands (wie Parqet); IZF YTD auf ein Jahr hochgerechnet; IZF seit dem ersten Kauf, * unter einem Jahr gehalten, dann über die Haltedauer. Zeile antippen zeigt die Details. Grafik: Wert (Anteile × Kurs) und gestrichelt der Einstand, je Quartal und Stichtag der letzten 3 Jahre; Punkt antippen zeigt die Werte.</p>';
 
 function topfDetail(D, topf) {
   const L = D.letzt, jahr = +L.datum.slice(0, 4), z = L.toepfe[topf] || {};
   const m = Kern.meilenstein(plan, Math.max(jahr, plan.meilensteine[0].jahr)) || plan.meilensteine[plan.meilensteine.length - 1];
   const planAnteil = m.anteile[Kern.TOEPFE.indexOf(topf)];
-  const pos = D.positionen.filter(p => p.block === topf).sort((a, b) => (b.wert || 0) - (a.wert || 0));
+  const pos = sortieren(D.positionen.filter(p => p.block === topf), p => p);
   const summe = pos.reduce((s, p) => s + (p.wert || 0), 0) || L.werte[topf] || 0;
   // Vorheriger Stichtag mit Positionen, für die Veränderung je Titel
   const frueher = (holdings.positionen || []).filter(p => p.datum < L.datum).map(p => p.datum).sort();
@@ -429,11 +441,12 @@ function topfDetail(D, topf) {
   const max = Math.max(...pos.map(p => p.wert || 0), 1);
   return `
     ${topfStatistik(D, topf)}
-    <div class="card"><h2>Positionen</h2><div class="aliste">
-      ${pos.map(p => `<div class="arow"><div class="akopf"><div><b>${esc(p.name)}</b></div><div class="aw">${eur(p.wert)}</div></div>
+    <div class="card"><h2>Positionen</h2>${sortLeiste()}<div class="aliste">
+      ${pos.map(p => `<div class="arow${offenePos.has(p.isin) ? ' offen' : ''}" data-pos="${esc(p.isin)}"><div class="akopf"><div><b>${esc(p.name)}</b></div><div class="aw">${eur(p.wert)}</div></div>
         <div class="bar" style="height:6px;margin:6px 0;background:var(--grid)"><span style="width:${(p.wert || 0) / max * 100}%;background:${FARBE[topf]}"></span></div>
-        ${posKacheln(D, p)}${miniGrafik(p, FARBE[topf])}
-        <div class="muted" style="margin-top:4px">${pct((p.wert || 0) / summe)} des Topfs · ${pct((p.wert || 0) / L.wert)} des Depots${p.seit ? ' · seit ' + datum(p.seit) : ''}</div></div>`).join('')}
+        <div class="kurz muted">${kurzZeile(D, p)}${posTrend(D, p)}<span class="pfeil" aria-hidden="true">›</span></div>
+        <div class="adetail">${posKacheln(D, p)}${miniGrafik(p, FARBE[topf])}
+        <div class="muted" style="margin-top:4px">${pct((p.wert || 0) / summe)} des Topfs · ${pct((p.wert || 0) / L.wert)} des Depots${p.seit ? ' · seit ' + datum(p.seit) : ''}</div></div></div>`).join('')}
     </div><p class="muted">Balken: Positionswert im Verhältnis zur größten Position des Topfs. Werte aus dem Stichtag der Holdings-Excel.</p>${posHinweis}${trendLegende(D)}</div>
     ${geplant.length ? `<div class="card"><h2>Im Plan, noch nicht im Depot</h2><ul class="termine">${geplant.map(i => `<li><span class="txt">${namen[i] ? esc(namen[i]) + ' · ' : ''}<span class="muted">${esc(i)}</span></span></li>`).join('')}</ul></div>` : ''}`;
 }
@@ -527,19 +540,21 @@ function pufferKarte(D) {
 function aktien(D) {
   const L = D.letzt, jahr = +L.datum.slice(0, 4);
   const einz = {}; D.positionen.forEach(p => { if (p.einzahlung != null) einz[p.isin] = p.einzahlung; });
-  const rows = Kern.einzelaktien(plan, D.positionen, jahr, einz, L.wert);
+  const posJe = {}; D.positionen.forEach(p => posJe[p.isin] = p);
+  const rows = sortieren(Kern.einzelaktien(plan, D.positionen, jahr, einz, L.wert), r => posJe[r.isin]);
   const e = plan.einzelaktien, anzahl = rows.filter(r => r.wert > 0).length;
   const mitEinz = Object.keys(einz).length > 0;
   sparkDaten = [];
   $('v-aktien').innerHTML = `
     ${topfStatistik(D, 'Dividendenaktien', `<dt>Titel im Depot</dt><dd>${anzahl} von höchstens ${e.maxTitel}</dd>`)}
     ${mitEinz ? '' : '<div class="card"><p class="muted" style="margin:0">Die Einzahlung je Titel (für den Deckel) kommt mit dem Parqet-Abruf. Bis dahin zeigt die Liste den Positionswert.</p></div>'}
-    <div class="card"><div class="aliste">
-      ${rows.map(r => `<div class="arow"><div class="akopf"><div><b>${esc(r.name)}</b> <span class="tag">${esc(r.rolle)}</span></div><div class="aw">${r.wert ? eur(r.wert) : '–'}</div></div>
+    <div class="card">${sortLeiste()}<div class="aliste">
+      ${rows.map(r => `<div class="arow${offenePos.has(r.isin) ? ' offen' : ''}" data-pos="${esc(r.isin)}"><div class="akopf"><div><b>${esc(r.name)}</b> <span class="tag">${esc(r.rolle)}</span></div><div class="aw">${r.wert ? eur(r.wert) : '–'}</div></div>
         <div class="bar" style="height:6px;margin:6px 0;background:var(--grid)"><span style="width:${Math.min(100, r.wert / e.reinvestGrenze * 100)}%;background:var(--s3)"></span></div>
-        ${(p => p ? posKacheln(D, p) + miniGrafik(p, FARBE.Dividendenaktien) : '')(D.positionen.find(q => q.isin === r.isin))}
-        <div class="muted" style="margin-top:4px">${mitEinz ? 'Einzahlung ' + eur(r.einzahlung) + ' · ' : ''}Deckel ${eur(r.deckel)} · im Depot ${r.anteilDepot > plan.xray.einzelwertMax ? tag(false, pct(r.anteilDepot)) : pct(r.anteilDepot)}</div>
-        <div style="font-size:14px;margin-top:2px">${esc(r.status)}${r.hinweis ? ' <span class="muted">· ' + esc(r.hinweis) + '</span>' : ''}</div></div>`).join('')}
+        <div style="font-size:14px">${esc(r.status)}${r.hinweis ? ' <span class="muted">· ' + esc(r.hinweis) + '</span>' : ''}</div>
+        <div class="kurz muted">${kurzZeile(D, posJe[r.isin])}${posJe[r.isin] ? posTrend(D, posJe[r.isin]) : ''}<span class="pfeil" aria-hidden="true">›</span></div>
+        <div class="adetail">${(p => p ? posKacheln(D, p) + miniGrafik(p, FARBE.Dividendenaktien) : '')(posJe[r.isin])}
+        <div class="muted" style="margin-top:4px">${mitEinz ? 'Einzahlung ' + eur(r.einzahlung) + ' · ' : ''}Deckel ${eur(r.deckel)} · im Depot ${r.anteilDepot > plan.xray.einzelwertMax ? tag(false, pct(r.anteilDepot)) : pct(r.anteilDepot)}</div></div></div>`).join('')}
     </div><p class="muted">Balken: Positionswert gegen die Reinvest-Grenze von ${eur(e.reinvestGrenze)}. Einzelwert im Depot höchstens ${pct(plan.xray.einzelwertMax)}.</p>${posHinweis}${trendLegende(D)}</div>`;
   sparkBinden($('v-aktien'));
 }
@@ -817,7 +832,7 @@ function datenAnwenden(j, name) {
   const p = j.app === 'ansparphase' ? j.plan : j;
   if (!p || !p.meilensteine || !p.sparplan || !p.toepfe) throw new Error('keine Daten-Datei');
   const voll = j.app === 'ansparphase';
-  plan = p; notizen = Object.assign(LEER(), voll ? j.notizen : {}); einstellungen = (voll && j.einstellungen) || {}; zeitraum = einstellungen.zeitraum || 'alles'; divNetto = !!einstellungen.divNetto;
+  plan = p; notizen = Object.assign(LEER(), voll ? j.notizen : {}); einstellungen = (voll && j.einstellungen) || {}; zeitraum = einstellungen.zeitraum || 'alles'; divNetto = !!einstellungen.divNetto; sortierung = SORT[einstellungen.sortierung] ? einstellungen.sortierung : 'wert';
   stichtageApp = (voll && Array.isArray(j.stichtage)) ? j.stichtage : [];
   if (modus === 'pi') einstellungen.piAdresse = location.origin;
   meta.datenName = name; meta.gespeichert = (voll && j.gespeichert) || null;
@@ -899,6 +914,14 @@ function trendPopup(btn) {
   pop.style.top = (r.bottom + window.scrollY + 6) + 'px';
 }
 document.addEventListener('click', e => { if (!e.target.closest('.tzb') && !e.target.closest('#trendpop')) { const pop = $('trendpop'); if (pop) pop.style.display = 'none'; } });
+// Zeile aufklappen und Cockpit-Kacheln: Klicks außerhalb von Buttons, Links, Eingaben und Grafiken
+document.addEventListener('click', e => {
+  if (e.target.closest('button, a, input, label, .sparkbox, .tbar')) return;
+  const g = e.target.closest('.geh[data-ziel]');
+  if (g) { if (g.dataset.ziel === 'toepfe' && topfTab !== 'ueberblick') { topfTab = 'ueberblick'; toepfe(ableiten()); } zeige(g.dataset.ziel); return; }
+  const z = e.target.closest('.arow[data-pos]');
+  if (z && !e.target.closest('.adetail')) { const i = z.dataset.pos; z.classList.toggle('offen') ? offenePos.add(i) : offenePos.delete(i); }
+});
 document.addEventListener('click', e => {
   const t = e.target.closest('button'); if (!t) return;
   if (t.classList.contains('tzb')) { trendPopup(t); return; }
@@ -915,6 +938,11 @@ document.addEventListener('click', e => {
     if (autoSpeichern()) speichernJetzt(false);
   }
   else if (t.dataset.topf) { topfTab = t.dataset.topf; toepfe(ableiten()); }
+  else if (t.dataset.sort) {
+    sortierung = einstellungen.sortierung = t.dataset.sort; tipWeg();
+    const D = ableiten(); toepfe(D); aktien(D);
+    if (autoSpeichern()) speichernJetzt(false);
+  }
   else if (t.dataset.load) oeffnen(t.dataset.load === 'plan' ? 'daten' : 'excel');
   else if (t.id === 'zuletzt') zuletzt();
   else if (t.id === 'beide') $('f-beide').click();
