@@ -60,8 +60,12 @@ function speichernTeilen() {
 }
 
 // ---------- Laden ----------
+// Stand beim Laden, nur im Arbeitsspeicher (nie im Browser-Speicher); weg, sobald die App geschlossen wird
+let startStand = null;
+const ohneZeit = x => JSON.stringify(Object.assign({}, x, { gespeichert: null }));
 function laden(j, quelle) {
   d = Kern.normalisieren(j); meta.quelle = quelle;
+  startStand = { daten: JSON.stringify(d), zeit: new Date() };
   const jahre = Kern.jahresListe(d); const a = aktJahr();
   ui.planJahr = jahre.includes(a) ? a : jahre[0];
   ui.abschlussJahr = null; ui.planungJahr = null; ui.protJahr = null;
@@ -774,6 +778,7 @@ function renderEinst() {
   const jahre = Kern.jahresListe(d);
   $('v-einst').innerHTML = `<div class="card"><h2>Dateien</h2><dl class="kv"><dt>Daten</dt><dd>${esc(modus === 'pi' ? 'auf dem Pi' : meta.datenName || '–')}</dd><dt>Zuletzt gespeichert</dt><dd>${d.gespeichert ? datum(d.gespeichert.slice(0, 10)) : '–'}</dd></dl>
       <div class="btns" style="margin-top:12px"><button class="b" data-aktion="speichern">Daten speichern</button><button class="b sec" data-aktion="backup">Backup (JSON)</button>${modus === 'pi' ? '<button class="b sec" data-aktion="backup-laden">Backup zurückspielen</button>' : '<button class="b sec" data-aktion="daten-oeffnen">Andere Daten-Datei öffnen</button>'}</div>
+      ${startStand ? (() => { const geaendertSeitStart = ohneZeit(d) !== ohneZeit(JSON.parse(startStand.daten)); return `<div class="btns" style="margin-top:10px"><button class="b sec" data-aktion="start-zurueck"${geaendertSeitStart ? '' : ' disabled'}>Alle Änderungen seit dem Start zurücknehmen</button></div><p class="klein">Stand beim Start um ${startStand.zeit.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} Uhr${geaendertSeitStart ? '' : ', seitdem nichts geändert'}. Die Kopie liegt nur im Arbeitsspeicher und ist weg, sobald du die App schließt.</p>`; })() : ''}
       <p class="muted">In Chrome und Edge speichert die App jede Änderung sofort in die Datei. Auf iPhone und iPad öffnet „Speichern“ das Teilen-Menü: „In Dateien sichern“ wählen und die alte Datei ersetzen. Solange das nicht passiert ist, siehst du oben den Hinweis „Ungespeicherte Änderungen“.</p></div>
     <div class="card"><h2>Finanzen-Excel</h2><p class="muted" style="margin-top:0">Erneuter Import: Die App zeigt alle Abweichungen und fragt, bevor sie etwas ersetzt. Öffne ein geändertes Excel vorher einmal in Excel und speichere es, damit die Formeln neu berechnet sind.</p>
       <div class="btns"><button class="b" data-aktion="excel-import">Excel importieren</button>${letzterBericht || imp ? '<button class="b sec" data-aktion="bericht">Prüfbericht des letzten Imports</button>' : ''}</div></div>
@@ -1201,6 +1206,10 @@ document.addEventListener('click', ev => {
     'kurzreport': () => { const s = document.querySelector('[data-feld="reportJahr"]'); kurzreport(+((s && s.value) || standardAbschlussJahr()), t.dataset.format); },
     'report': () => { const s = document.querySelector('[data-feld="reportJahr"]'); report(+(t.dataset.jahr || (s && s.value) || ui.abschlussJahr)); },
     'report-speichern': () => { if (reportBlob) Datei.ausgeben(reportBlob.blob, reportBlob.name).then(() => dialogZu()).catch(e => { if (e && e.name !== 'AbortError') toast(e.message); }); },
+    'start-zurueck': () => {
+      if (!startStand || !confirm(`Alle Änderungen seit dem Start um ${startStand.zeit.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} Uhr zurücknehmen?\n\nDer Stand von damals wird wieder geöffnet und gespeichert.`)) return;
+      const s = startStand; laden(JSON.parse(s.daten), meta.quelle); startStand = s; geaendert(); toast('Stand vom Start wiederhergestellt');
+    },
     'backup': () => { const name = 'Finanzplan-Daten_' + heute() + '.json'; Datei.ausgeben(new Blob([JSON.stringify(datenInhalt(), null, 1)], { type: 'application/json' }), name).then(() => toast('Backup erstellt')).catch(e => { if (e && e.name !== 'AbortError') toast(e.message); }); },
     'backup-laden': () => { const i = $('f-daten'); i.onchange = async () => { const f = i.files[0]; i.value = ''; if (!f) return; try { const j = JSON.parse(await f.text()); Kern.normalisieren(j); if (!confirm('Den Stand auf dem Pi durch dieses Backup ersetzen?')) return; laden(j, 'Backup'); geaendert(); } catch (e) { toast(e.message); } }; i.click(); },
     'bericht': () => { const b = letzterBericht || d.importe[d.importe.length - 1]; dialog('<h2>Prüfbericht</h2>' + berichtHtml(b) + '<div class="btns" style="margin-top:12px"><button class="b sec" data-aktion="dialog-zu">Schließen</button></div>'); },
