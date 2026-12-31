@@ -960,9 +960,11 @@
     const konten = d.vermoegen.konten.map(k => {
       const plan = kontoPlan(d, k, jahr), e = ent[k.id] || {};
       const vp = d.jahre[jahr] && d.jahre[jahr].vermoegenPrognose, prog = vp && istZahl(vp.werte[k.id]) ? vp.werte[k.id] : null;
-      return { id: k.id, name: k.name, plan, prognose: prog, regel: regelKonto(k), ist: e.ist !== undefined ? e.ist : prog != null ? prog : plan, fort: e.fort || 'nein' };
+const ist = e.ist !== undefined ? e.ist : prog != null ? prog : plan;
+      return { id: k.id, name: k.name, plan, prognose: prog, regel: regelKonto(k), ist, fort: e.fort || 'nein', bestaetigt: e.ist !== undefined,
+        abweichung: !regelKonto(k) && plan != null && ist != null && Math.abs(ist - plan) > 0.005 };
     });
-    const kaeufe = kaeufeJahr(d, jahr).map(x => { const e = ent[x.id] || {}; return Object.assign({}, x, { betrag: e.betrag !== undefined ? e.betrag : x.betrag, punkte: e.punkte !== undefined ? e.punkte : x.punkte, erstattung: e.erstattung !== undefined ? e.erstattung : x.erstattung, planBetrag: x.betrag, planPunkte: x.punkte }); });
+    const kaeufe = kaeufeJahr(d, jahr).map(x => { const e = ent[x.id] || {}; return Object.assign({}, x, { betrag: e.betrag !== undefined ? e.betrag : x.betrag, punkte: e.punkte !== undefined ? e.punkte : x.punkte, erstattung: e.erstattung !== undefined ? e.erstattung : x.erstattung, planBetrag: x.betrag, planPunkte: x.punkte, bestaetigt: e.betrag !== undefined || e.punkte !== undefined || e.erstattung !== undefined }); });
     return { konten, kaeufe };
   }
   function vermoegenAbschliessen(d, jahr, v, datum, folge) {
@@ -1483,6 +1485,28 @@
     else { const v = feld === 'ist' ? negativStand(konto(d, id), betrag(eingabe)) : feld === 'punkte' ? zahl(eingabe) : betrag(eingabe); if (ungueltig(v)) return { fehler: FEHLER_ZAHL }; x[feld] = v == null ? (feld === 'ist' ? null : 0) : feld === 'punkte' ? Math.round(v * 1e4) / 1e4 : r2(v); }
     return {};
   }
+  // Vorschlag als eigene Eingabe bestätigen: id einer Position oder eines Kontos, ohne id alle noch offenen (teil 'cashflow' oder 'vermoegen')
+  function entwurfBestaetigen(d, y, teil, id) {
+    let n = 0;
+    if (teil === 'vermoegen') {
+      const ent = entwurfV(d, y);
+      vermoegenAbschlussVorschlag(d, y).konten.forEach(k => { if (k.bestaetigt || k.ist == null || (id && k.id !== id)) return; (ent[k.id] || (ent[k.id] = {})).ist = k.ist; n++; });
+    } else {
+      const ent = entwurf(d, y);
+      abschlussVorschlag(d, y).forEach(x => { if ((ent[x.id] && ent[x.id].ist !== undefined) || (id && x.id !== id)) return; (ent[x.id] || (ent[x.id] = {})).ist = x.vorschlag; n++; });
+    }
+    return n > 1 ? { meldung: `${n} Vorschläge bestätigt.` } : {};
+  }
+  // Bestätigte Eingabe durch den aktuellen Vorschlag (z. B. neue Protokollsumme) ersetzen
+  function entwurfVorschlagUebernehmen(d, y, id) {
+    const x = abschlussVorschlag(d, y).find(z => z.id === id); if (!x) return { fehler: 'Position nicht gefunden.' };
+    const ent = entwurf(d, y); (ent[id] || (ent[id] = {})).ist = x.vorschlag; return {};
+  }
+  // Filter der Abschlusszeilen: 'alle', 'abweichung', 'ohne-protokoll', 'offen' (noch nicht bestätigt), 'protokoll-geaendert'
+  function abschlussFiltern(zeilen, filter) {
+    const f = { abweichung: x => x.abweichung, 'ohne-protokoll': x => x.quelle === 'plan-ohne-eintrag', offen: x => !x.bestaetigt, 'protokoll-geaendert': x => x.protokollGeaendert }[filter];
+    return f ? zeilen.filter(f) : zeilen;
+  }
   function entwurfVerwerfen(d, y) { const j = d.jahre[y] || {}; delete j.entwurf; delete j.entwurfVermoegen; }
   // Abschluss-Ansicht: Zeilen mit Ist aus Entwurf oder Vorschlag, Summen je Gruppe und Überschuss
   function abschlussAnsicht(d, y) {
@@ -1494,7 +1518,7 @@
       if (g.richtung === 'ein') { summe.ein += si; summe.einPlan += sp; } else { summe.aus += si; summe.ausPlan += sp; }
       gruppen[g.id] = { plan: sp, ist: si };
     });
-    const zeilen = vs.map(x => { const v = ist(x); return Object.assign({}, x, { ist: v, abweichung: x.plan != null && v != null && Math.abs(v - x.plan) > 0.005, fort: (ent[x.id] && ent[x.id].fort) || 'nein', regel: regelNachJahr(d, x.id, y), szenario: szenarioJahrWert(d, position(d, x.id), y) }); });
+    const zeilen = vs.map(x => { const v = ist(x); return Object.assign({}, x, { ist: v, abweichung: x.plan != null && v != null && Math.abs(v - x.plan) > 0.005, fort: (ent[x.id] && ent[x.id].fort) || 'nein', regel: regelNachJahr(d, x.id, y), szenario: szenarioJahrWert(d, position(d, x.id), y), bestaetigt: !!(ent[x.id] && ent[x.id].ist !== undefined), protokollGeaendert: !!(ent[x.id] && ent[x.id].ist !== undefined) && x.quelle === 'protokoll' && v != null && Math.abs(v - x.vorschlag) > 0.005 }); });
     return { zeilen, gruppen, summe, szenario: szenarioJahrUeberschuss(d, y) };
   }
   // Prüft den Abschluss und stellt die Eingaben zusammen; die Oberfläche fragt danach und ruft abschlussAusfuehren
@@ -1686,7 +1710,7 @@
     kaufSetzen, kaufNeu, preisJePunkt, weitereNeu, weitereLoeschen, weitereSetzen, renteSetzen, alternativRenteSetzen, alternativSetzen,
     vermoegenSetzen, einstellungSetzen, inflationSetzen, inflationJahrNeu, gruppeUmbenennen, zuordnungSetzen, eintragPositionSetzen, kmSetzen,
     eintragErfassen, prognoseWertSetzen, vermoegenPrognoseEingeben,
-    abschlussJahre, standardAbschlussJahr, planungsJahre, standardPlanungsJahr, entwurfSetzen, entwurfVermoegenSetzen, entwurfVerwerfen, abschlussAnsicht, abschlussVorbereiten, abschlussAusfuehren, jahrWiederOeffnen, vermoegenAbschlussStand,
+    abschlussJahre, standardAbschlussJahr, planungsJahre, standardPlanungsJahr, entwurfSetzen, entwurfVermoegenSetzen, entwurfVerwerfen, entwurfBestaetigen, entwurfVorschlagUebernehmen, abschlussFiltern, abschlussAnsicht, abschlussVorbereiten, abschlussAusfuehren, jahrWiederOeffnen, vermoegenAbschlussStand,
     uebersicht, abweichungAuffaellig, alternativWirkung, kurzreportDaten, abweichungBewertung, kontoAbweichung, ueberschussTrend, kurzreportKonten, KURZREPORT_SCHWELLE, KURZREPORT_KONTEN_MAX, positionLoeschenPruefen, positionAusblendenFrage, kontoLoeschenPruefen, anzeigeWert, protokollSumme, ueberschussJahr
   };
 });
