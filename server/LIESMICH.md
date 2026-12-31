@@ -26,6 +26,8 @@ Aktualisieren: `sudo /opt/depot-apps/server/aktualisieren.sh`
 
 **Ein Schreiber pro Datei:** Die Daten-Datei schreibt nur die App. Die Holdings-Excel schreiben nur die geplanten Aufgaben (in die Projektdateien); auf den Pi kommt sie nur per Upload aus der App. Den Parqet-Bestand schreibt nur der Pi. Zusammengeführt wird nur in der Anzeige.
 
+**Tageskopien:** Vor dem ersten Speichern eines Tages legt der Pi den bisherigen Stand jeder Daten-Datei und Excel unter `kopien/` ab und behält 14 Tage. Wiederherstellen geht auf der Pi-Seite `/pi/`; der aktuelle Stand wird dabei vorher als „vor dem Wiederherstellen“ gesichert. Offene Apps melden danach beim nächsten Speichern einen Konflikt und laden neu.
+
 ## Konfiguration (`/etc/depot/konfig.json`)
 
 | Feld | Bedeutung |
@@ -50,7 +52,7 @@ Schreibende Aufrufe (PUT, POST) nimmt der Server nur von der eigenen Adresse an 
 | `GET /api/trading/bestand` | `{ stand, abgerufen, aktivitaeten[], positionen[], abruf: { ok, zeit, fehler, laeuft } }` |
 | `POST /api/trading/abruf[?voll=1]` | Parqet abfragen (inkrementell, `voll=1` = alles neu). 409 läuft schon, 429 weniger als 1 Minute seit dem letzten |
 | `GET /api/anspar/bestand`, `POST /api/anspar/abruf[?voll=1]` | wie Trading |
-| `/pi/` | Pi-Seite: Parqet anmelden und trennen, Knopf „Herunterfahren“ (`/parqet/` führt auch dorthin) |
+| `/pi/` | Pi-Seite: Parqet anmelden und trennen, Tageskopien wiederherstellen, Knopf „Herunterfahren“ (`/parqet/` führt auch dorthin) |
 | `POST /pi/herunterfahren` | Pi sauber ausschalten (danach ca. 20 s warten, dann Strom aus, z. B. WLAN-Steckdose). Erlaubt über eine polkit-Regel, die das Installationsskript anlegt |
 
 Bei einem Fehler bleibt immer der letzte erfolgreiche Stand erhalten; `abruf.fehler = "anmeldung"` heißt: auf der Pi-Seite `/pi/` neu anmelden.
