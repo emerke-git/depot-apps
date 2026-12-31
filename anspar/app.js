@@ -336,7 +336,7 @@ let topfTab = 'ueberblick';
 function toepfe(D) {
   const tabs = [['ueberblick', 'Überblick'], ['Wachstum', 'Wachstum'], ['Dividenden-ETFs', 'Dividenden-ETFs']];
   const seg = `<div class="seg" style="margin-bottom:12px">${tabs.map(([k, t]) => `<button data-topf="${k}" class="${topfTab === k ? 'on' : ''}">${t}</button>`).join('')}</div>`;
-  $('v-toepfe').innerHTML = seg + (topfTab === 'ueberblick' ? toepfeUeberblick(D) : topfDetail(D, topfTab));
+  sparkDaten = []; $('v-toepfe').innerHTML = seg + (topfTab === 'ueberblick' ? toepfeUeberblick(D) : topfDetail(D, topfTab)); sparkBinden($('v-toepfe'));
 }
 
 // Dividenden-Trendpfeil (wie im Report): Richtung = Dividendenrendite gegen Vorjahr, Farbe = Dividende je Anteil
@@ -367,7 +367,9 @@ function posPunkte(p) {
   const m = {};
   ((holdings && holdings.posVerlauf) || []).filter(z => z.isin === p.isin).forEach(z => m[z.datum] = { datum: z.datum, wert: z.wert, einstand: z.einstand });
   ((holdings && holdings.positionen) || []).filter(z => z.isin === p.isin && z.wert != null && z.datum <= p.datum).forEach(z => m[z.datum] = { datum: z.datum, wert: z.wert, einstand: z.einstand != null ? z.einstand : (m[z.datum] || {}).einstand });
-  return Object.values(m).sort((a, b) => a.datum < b.datum ? -1 : 1);
+  // höchstens 3 Jahre Historie (Evas Wunsch vom 31.12.2026), nicht seit Kauf
+  const ab = (+p.datum.slice(0, 4) - 3) + p.datum.slice(4);
+  return Object.values(m).filter(z => z.datum >= ab).sort((a, b) => a.datum < b.datum ? -1 : 1);
 }
 function miniGrafik(p, farbe) {
   const pk = posPunkte(p); if (pk.length < 2) return '';
@@ -377,9 +379,17 @@ function miniGrafik(p, farbe) {
   const linie = (a, stil) => a.length > 1 ? `<polyline points="${a.map(xy).join(' ')}" fill="none" ${stil} vector-effect="non-scaling-stroke" stroke-linejoin="round"/>` : '';
   const w = pk.map(z => ({ datum: z.datum, v: z.wert })), e = pk.filter(z => z.einstand != null).map(z => ({ datum: z.datum, v: z.einstand }));
   const mmjj = s => s.slice(5, 7) + '/' + s.slice(0, 4);
-  return `<svg class="spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Wert und Einstand seit ${mmjj(pk[0].datum)}">${linie(e, 'stroke="#9b9087" stroke-width="1.5" stroke-dasharray="4 3"')}${linie(w, `stroke="${farbe}" stroke-width="2"`)}</svg>
+  // Punkte als Linien der Länge 0 mit runden Enden: bleiben rund, obwohl die Grafik in die Breite gezogen wird
+  const punkte = `<path d="${pk.map(z => 'M' + xy({ datum: z.datum, v: z.wert }) + 'h0').join('')}" stroke="${farbe}" stroke-width="5" stroke-linecap="round" vector-effect="non-scaling-stroke"/>`;
+  const id = sparkDaten.length;
+  sparkDaten.push(pk.map(z => { const px = (Kern.d(z.datum).getTime() - t0) / (t1 - t0 || 1) * W;
+    return { x: px / W, px, html: `<b>${datum(z.datum)}</b><br>Wert ${eur(z.wert)}${z.einstand != null ? `<br>Einstand ${eur(z.einstand)}<br>Kurs ${sgnPct(z.wert / z.einstand - 1)}` : ''}` }; }));
+  return `<div class="sparkbox" data-spark="${id}"><svg class="spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Wert und Einstand seit ${mmjj(pk[0].datum)}">${linie(e, 'stroke="#9b9087" stroke-width="1.5" stroke-dasharray="4 3"')}${linie(w, `stroke="${farbe}" stroke-width="2"`)}${punkte}<line class="cross" x1="0" x2="0" y1="0" y2="${H}" stroke="var(--ink2)" stroke-width="1" vector-effect="non-scaling-stroke" style="display:none"/></svg></div>
     <div class="sparkleg"><span>${mmjj(pk[0].datum)}</span><span><span style="color:${farbe}">━</span> Wert${e.length > 1 ? ' &nbsp;<span style="color:#9b9087">┅</span> Einstand' : ''}</span><span>${datum(pk[pk.length - 1].datum)}</span></div>`;
 }
+// Antippen der Mini-Grafik: dieselbe Tooltip-Logik wie bei Pfad und Dividenden
+let sparkDaten = [];
+function sparkBinden(host) { host.querySelectorAll('.sparkbox').forEach(el => tipBind(el, sparkDaten[+el.dataset.spark] || [])); }
 function posKacheln(D, p) {
   const jung = p.seit && (Kern.d(p.datum) - Kern.d(p.seit)) / 864e5 < 365;
   const izfZeit = p.izf != null && jung ? Math.pow(1 + p.izf, (Kern.d(p.datum) - Kern.d(p.seit)) / 864e5 / 365) - 1 : p.izf;
@@ -388,7 +398,7 @@ function posKacheln(D, p) {
   return `<div class="kpis">${k.map(([v, t]) => `<div><b>${v}</b><small>${t}</small></div>`).join('')}</div>`;
 }
 const sgnPct = x => (x > 0 ? '+' : x < 0 ? '−' : '') + pct(Math.abs(x));
-const posHinweis = '<p class="muted">Kacheln: Kurs = Wert gegen Einstand des heutigen Bestands (wie Parqet); IZF YTD auf ein Jahr hochgerechnet; IZF seit dem ersten Kauf, * unter einem Jahr gehalten, dann über die Haltedauer. Grafik: Wert (Anteile × Kurs) und gestrichelt der Einstand, je Quartal und Stichtag.</p>';
+const posHinweis = '<p class="muted">Kacheln: Kurs = Wert gegen Einstand des heutigen Bestands (wie Parqet); IZF YTD auf ein Jahr hochgerechnet; IZF seit dem ersten Kauf, * unter einem Jahr gehalten, dann über die Haltedauer. Grafik: Wert (Anteile × Kurs) und gestrichelt der Einstand, je Quartal und Stichtag der letzten 3 Jahre; Punkt antippen zeigt die Werte.</p>';
 
 function topfDetail(D, topf) {
   const L = D.letzt, jahr = +L.datum.slice(0, 4), z = L.toepfe[topf] || {};
@@ -504,6 +514,7 @@ function aktien(D) {
   const rows = Kern.einzelaktien(plan, D.positionen, jahr, einz, L.wert);
   const e = plan.einzelaktien, anzahl = rows.filter(r => r.wert > 0).length;
   const mitEinz = Object.keys(einz).length > 0;
+  sparkDaten = [];
   $('v-aktien').innerHTML = `
     ${topfStatistik(D, 'Dividendenaktien', `<dt>Titel im Depot</dt><dd>${anzahl} von höchstens ${e.maxTitel}</dd>`)}
     ${mitEinz ? '' : '<div class="card"><p class="muted" style="margin:0">Die Einzahlung je Titel (für den Deckel) kommt mit dem Parqet-Abruf. Bis dahin zeigt die Liste den Positionswert.</p></div>'}
@@ -514,6 +525,7 @@ function aktien(D) {
         <div class="muted" style="margin-top:4px">${mitEinz ? 'Einzahlung ' + eur(r.einzahlung) + ' · ' : ''}Deckel ${eur(r.deckel)} · im Depot ${r.anteilDepot > plan.xray.einzelwertMax ? tag(false, pct(r.anteilDepot)) : pct(r.anteilDepot)}</div>
         <div style="font-size:14px;margin-top:2px">${esc(r.status)}${r.hinweis ? ' <span class="muted">· ' + esc(r.hinweis) + '</span>' : ''}</div></div>`).join('')}
     </div><p class="muted">Balken: Positionswert gegen die Reinvest-Grenze von ${eur(e.reinvestGrenze)}. Einzelwert im Depot höchstens ${pct(plan.xray.einzelwertMax)}.</p>${posHinweis}${trendLegende(D)}</div>`;
+  sparkBinden($('v-aktien'));
 }
 
 // Offene Termine der letzten 45 Tage bleiben sichtbar, bis sie abgehakt sind
