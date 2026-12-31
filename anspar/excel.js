@@ -37,7 +37,7 @@
       datum: isoDatum(o['Stichtag'], XLSX), block: o['Block'], name: o['Name'], isin: o['ISIN'], depot: o['Depot'],
       stueck: zahl(spalte(o, 'Stück')), kurs: zahl(spalte(o, 'Kurs')), wert: zahl(spalte(o, 'Wert')), divRendite: zahl(spalte(o, 'Div.-Rendite')),
       dividende: zahl(spalte(o, 'Dividende p.a')), izf: zahl(spalte(o, 'Gesamtrendite')), seit: isoDatum(spalte(o, 'Im Depot seit'), XLSX),
-      einzahlung: zahl(spalte(o, 'Einzahlung')), einstand: zahl(spalte(o, 'Einstand')), dps12: zahl(spalte(o, 'Dividende je Anteil')), aus12: zahl(spalte(o, 'Ausschüttung je Anteil 12')), aus12Vj: zahl(spalte(o, 'Ausschüttung Vorjahr')), ausWaehrung: spalte(o, 'Währung Ausschüttung') || null, renditeAkt: zahl(spalte(o, 'Rendite aktuell')), renditeVj: zahl(spalte(o, 'Rendite Vorjahr')), ausQuelle: spalte(o, 'Quelle Ausschüttung') || null, ausAng: zahl(spalte(o, 'Ausschüttung angekündigt')), divYtd: zahl(spalte(o, 'Dividenden brutto YTD')), divRest: zahl(spalte(o, 'Dividenden brutto noch'))
+      einzahlung: zahl(spalte(o, 'Einzahlung')), einstand: zahl(spalte(o, 'Einstand')), dps12: zahl(spalte(o, 'Dividende je Anteil')), aus12: zahl(spalte(o, 'Ausschüttung je Anteil 12')), aus12Vj: zahl(spalte(o, 'Ausschüttung Vorjahr')), ausWaehrung: spalte(o, 'Währung Ausschüttung') || null, renditeAkt: zahl(spalte(o, 'Rendite aktuell')), renditeVj: zahl(spalte(o, 'Rendite Vorjahr')), ausQuelle: spalte(o, 'Quelle Ausschüttung') || null, ausAng: zahl(spalte(o, 'Ausschüttung angekündigt')), izfYtd: zahl(spalte(o, 'IZF YTD')), divYtd: zahl(spalte(o, 'Dividenden brutto YTD')), divRest: zahl(spalte(o, 'Dividenden brutto noch'))
     })).filter(z => z.datum && z.isin);
     // X-Ray kommt nur aus der Eingabe in der App (Daten-Datei), nicht aus der Excel.
     // Crash-Abstand kommt nur aus der Eingabe in der App (Daten-Datei), nicht aus der Excel.
@@ -63,7 +63,9 @@
     const divJahre = tabelle(wb.Sheets['Dividenden je Jahr'], XLSX, 'Jahr').map(o => ({ jahr: Number(o['Jahr']), summe: zahl(spalte(o, 'Summe')),
       toepfe: { 'Wachstum': zahl(spalte(o, 'Wachstum')), 'Dividenden-ETFs': zahl(spalte(o, 'Dividenden-ETFs')), 'Dividendenaktien': zahl(spalte(o, 'Dividendenaktien')) } }))
       .filter(z => z.jahr > 1900 && z.summe != null).sort((a, b) => a.jahr - b.jahr);
-    return { verlauf, positionen, divCheck, cashflows, divJahre };
+    // Wertverlauf je Titel (einmalig aus Parqet nachgetragen, Quartalsenden) für die Mini-Grafik
+    const posVerlauf = tabelle(wb.Sheets['Positionsverlauf'], XLSX, 'Datum').map(o => ({ datum: isoDatum(o['Datum'], XLSX), isin: o['ISIN'], wert: zahl(spalte(o, 'Wert')), einstand: zahl(spalte(o, 'Einstand')) })).filter(z => z.datum && z.isin && z.wert != null);
+    return { verlauf, positionen, divCheck, cashflows, divJahre, posVerlauf };
   }
 
   return { lesen, isoDatum, zahl };

@@ -362,6 +362,34 @@ function topfStatistik(D, topf, zusatz) {
       ${sp && sp.monat && sp.monat[topf] != null ? `<dt>Sparrate ${sp.von === sp.bis ? sp.von : sp.von + '–' + sp.bis}</dt><dd>${eur(sp.monat[topf])} im Monat</dd>` : ''}
     </dl>${sp && sp.text ? `<p class="muted">Sparplan: ${esc(sp.text)}</p>` : ''}</div>`;
 }
+// Positionsdetails (Evas Wunsch vom 31.12.2026): gleiche Kacheln für ETFs und Aktien, darunter die Mini-Grafik Wert gegen Einstand
+function posPunkte(p) {
+  const m = {};
+  ((holdings && holdings.posVerlauf) || []).filter(z => z.isin === p.isin).forEach(z => m[z.datum] = { datum: z.datum, wert: z.wert, einstand: z.einstand });
+  ((holdings && holdings.positionen) || []).filter(z => z.isin === p.isin && z.wert != null && z.datum <= p.datum).forEach(z => m[z.datum] = { datum: z.datum, wert: z.wert, einstand: z.einstand != null ? z.einstand : (m[z.datum] || {}).einstand });
+  return Object.values(m).sort((a, b) => a.datum < b.datum ? -1 : 1);
+}
+function miniGrafik(p, farbe) {
+  const pk = posPunkte(p); if (pk.length < 2) return '';
+  const W = 330, H = 40, t0 = Kern.d(pk[0].datum).getTime(), t1 = Kern.d(pk[pk.length - 1].datum).getTime() || t0 + 1;
+  const alle = pk.flatMap(z => [z.wert, z.einstand]).filter(v => v != null), mx = Math.max(...alle) * 1.04, mn = Math.min(...alle) * 0.96 || 0;
+  const xy = z => `${((Kern.d(z.datum).getTime() - t0) / (t1 - t0 || 1) * W).toFixed(1)},${(H - ((z.v - mn) / (mx - mn || 1)) * H).toFixed(1)}`;
+  const linie = (a, stil) => a.length > 1 ? `<polyline points="${a.map(xy).join(' ')}" fill="none" ${stil} vector-effect="non-scaling-stroke" stroke-linejoin="round"/>` : '';
+  const w = pk.map(z => ({ datum: z.datum, v: z.wert })), e = pk.filter(z => z.einstand != null).map(z => ({ datum: z.datum, v: z.einstand }));
+  const mmjj = s => s.slice(5, 7) + '/' + s.slice(0, 4);
+  return `<svg class="spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Wert und Einstand seit ${mmjj(pk[0].datum)}">${linie(e, 'stroke="#9b9087" stroke-width="1.5" stroke-dasharray="4 3"')}${linie(w, `stroke="${farbe}" stroke-width="2"`)}</svg>
+    <div class="sparkleg"><span>${mmjj(pk[0].datum)}</span><span><span style="color:${farbe}">━</span> Wert${e.length > 1 ? ' &nbsp;<span style="color:#9b9087">┅</span> Einstand' : ''}</span><span>${datum(pk[pk.length - 1].datum)}</span></div>`;
+}
+function posKacheln(D, p) {
+  const jung = p.seit && (Kern.d(p.datum) - Kern.d(p.seit)) / 864e5 < 365;
+  const izfZeit = p.izf != null && jung ? Math.pow(1 + p.izf, (Kern.d(p.datum) - Kern.d(p.seit)) / 864e5 / 365) - 1 : p.izf;
+  const k = [[p.divRendite ? pct(p.divRendite, 2) + posTrend(D, p) : '–', 'Div.-Rendite'], [p.dividende != null ? eur(p.dividende) : '–', 'Dividende p.a.'],
+    [p.einstand > 0 ? sgnPct(p.wert / p.einstand - 1) : '–', 'Kurs'], [p.izfYtd != null ? sgnPct(p.izfYtd) : '–', 'IZF YTD'], [izfZeit != null ? sgnPct(izfZeit) + (jung ? '*' : '') : '–', jung ? 'IZF Haltedauer' : 'IZF p.a.']];
+  return `<div class="kpis">${k.map(([v, t]) => `<div><b>${v}</b><small>${t}</small></div>`).join('')}</div>`;
+}
+const sgnPct = x => (x > 0 ? '+' : x < 0 ? '−' : '') + pct(Math.abs(x));
+const posHinweis = '<p class="muted">Kacheln: Kurs = Wert gegen Einstand des heutigen Bestands (wie Parqet); IZF YTD auf ein Jahr hochgerechnet; IZF seit dem ersten Kauf, * unter einem Jahr gehalten, dann über die Haltedauer. Grafik: Wert (Anteile × Kurs) und gestrichelt der Einstand, je Quartal und Stichtag.</p>';
+
 function topfDetail(D, topf) {
   const L = D.letzt, jahr = +L.datum.slice(0, 4), z = L.toepfe[topf] || {};
   const m = Kern.meilenstein(plan, Math.max(jahr, plan.meilensteine[0].jahr)) || plan.meilensteine[plan.meilensteine.length - 1];
@@ -380,12 +408,11 @@ function topfDetail(D, topf) {
   return `
     ${topfStatistik(D, topf)}
     <div class="card"><h2>Positionen</h2><div class="aliste">
-      ${pos.map(p => { const v = vor[p.isin], diff = v && v.wert != null && p.wert != null ? p.wert - v.wert : null;
-        return `<div class="arow"><div class="akopf"><div><b>${esc(p.name)}</b></div><div class="aw">${eur(p.wert)}</div></div>
+      ${pos.map(p => `<div class="arow"><div class="akopf"><div><b>${esc(p.name)}</b></div><div class="aw">${eur(p.wert)}</div></div>
         <div class="bar" style="height:6px;margin:6px 0;background:var(--grid)"><span style="width:${(p.wert || 0) / max * 100}%;background:${FARBE[topf]}"></span></div>
-        <div class="muted">${pct((p.wert || 0) / summe)} des Topfs · ${pct((p.wert || 0) / L.wert)} des Depots${diff != null ? ' · seit ' + datum(vorDatum) + ' ' + (diff >= 0 ? '+' : '−') + eur(Math.abs(diff)) : ''}</div>
-        <div class="muted">Div.-Rendite ${pct(p.divRendite, 2)}${posTrend(D, p)} · Dividende p.a. ${eur(p.dividende)}${p.divWachstum != null ? ' · Div.-Wachstum ' + pct(p.divWachstum) : ''}${p.izf != null ? ' · IZF ' + pct(p.izf) : ''}${p.seit ? ' · seit ' + datum(p.seit) : ''}</div></div>`; }).join('')}
-    </div><p class="muted">Balken: Positionswert im Verhältnis zur größten Position des Topfs. Werte aus dem Stichtag der Holdings-Excel.</p>${trendLegende(D)}</div>
+        ${posKacheln(D, p)}${miniGrafik(p, FARBE[topf])}
+        <div class="muted" style="margin-top:4px">${pct((p.wert || 0) / summe)} des Topfs · ${pct((p.wert || 0) / L.wert)} des Depots${p.seit ? ' · seit ' + datum(p.seit) : ''}</div></div>`).join('')}
+    </div><p class="muted">Balken: Positionswert im Verhältnis zur größten Position des Topfs. Werte aus dem Stichtag der Holdings-Excel.</p>${posHinweis}${trendLegende(D)}</div>
     ${geplant.length ? `<div class="card"><h2>Im Plan, noch nicht im Depot</h2><ul class="termine">${geplant.map(i => `<li><span class="txt">${namen[i] ? esc(namen[i]) + ' · ' : ''}<span class="muted">${esc(i)}</span></span></li>`).join('')}</ul></div>` : ''}`;
 }
 
@@ -483,9 +510,10 @@ function aktien(D) {
     <div class="card"><div class="aliste">
       ${rows.map(r => `<div class="arow"><div class="akopf"><div><b>${esc(r.name)}</b> <span class="tag">${esc(r.rolle)}</span></div><div class="aw">${r.wert ? eur(r.wert) : '–'}</div></div>
         <div class="bar" style="height:6px;margin:6px 0;background:var(--grid)"><span style="width:${Math.min(100, r.wert / e.reinvestGrenze * 100)}%;background:var(--s3)"></span></div>
-        <div class="muted">${(p => p && p.divRendite ? 'Div.-Rendite ' + pct(p.divRendite, 2) + posTrend(D, p) + ' · ' : '')(D.positionen.find(q => q.isin === r.isin))}${mitEinz ? 'Einzahlung ' + eur(r.einzahlung) + ' · ' : ''}Deckel ${eur(r.deckel)} · im Depot ${r.anteilDepot > plan.xray.einzelwertMax ? tag(false, pct(r.anteilDepot)) : pct(r.anteilDepot)}</div>
+        ${(p => p ? posKacheln(D, p) + miniGrafik(p, FARBE.Dividendenaktien) : '')(D.positionen.find(q => q.isin === r.isin))}
+        <div class="muted" style="margin-top:4px">${mitEinz ? 'Einzahlung ' + eur(r.einzahlung) + ' · ' : ''}Deckel ${eur(r.deckel)} · im Depot ${r.anteilDepot > plan.xray.einzelwertMax ? tag(false, pct(r.anteilDepot)) : pct(r.anteilDepot)}</div>
         <div style="font-size:14px;margin-top:2px">${esc(r.status)}${r.hinweis ? ' <span class="muted">· ' + esc(r.hinweis) + '</span>' : ''}</div></div>`).join('')}
-    </div><p class="muted">Balken: Positionswert gegen die Reinvest-Grenze von ${eur(e.reinvestGrenze)}. Einzelwert im Depot höchstens ${pct(plan.xray.einzelwertMax)}.</p>${trendLegende(D)}</div>`;
+    </div><p class="muted">Balken: Positionswert gegen die Reinvest-Grenze von ${eur(e.reinvestGrenze)}. Einzelwert im Depot höchstens ${pct(plan.xray.einzelwertMax)}.</p>${posHinweis}${trendLegende(D)}</div>`;
 }
 
 // Offene Termine der letzten 45 Tage bleiben sichtbar, bis sie abgehakt sind
@@ -572,7 +600,7 @@ function zusammenfuehren() {
   const exD = new Set(ex.verlauf.map(z => z.datum));
   const app = stichtageApp.filter(x => !exD.has(x.datum));
   const verlauf = [].concat(ex.verlauf, ...app.map(x => x.verlauf));
-  holdings = verlauf.length ? { verlauf, positionen: [].concat(ex.positionen || [], ...app.map(x => x.positionen)), divCheck: ex.divCheck || [], cashflows: ex.cashflows || {}, divJahre: ex.divJahre || [] } : null;
+  holdings = verlauf.length ? { verlauf, positionen: [].concat(ex.positionen || [], ...app.map(x => x.positionen)), divCheck: ex.divCheck || [], cashflows: ex.cashflows || {}, divJahre: ex.divJahre || [], posVerlauf: ex.posVerlauf || [] } : null;
 }
 // Rohdaten vom Pi → Stichtag im Format der Excel-Blätter Verlauf und Positionen-Historie
 function stichtagAusBestand(b) {
@@ -606,6 +634,7 @@ function stichtagAusBestand(b) {
     (cf[t] = cf[t] || []).push({ datum: a.datum, betrag: vz * v }); (cf[a.isin] = cf[a.isin] || []).push({ datum: a.datum, betrag: vz * v });
     if (a.typ !== 'dividend') einz[a.isin] = (einz[a.isin] || 0) - vz * v;
   });
+  const vjEndeP = (+tag.slice(0, 4) - 1) + '-12-31', basisP = {}; frueherP.filter(p => p.datum <= vjEndeP).forEach(p => basisP[p.isin] = p);
   const izf = (fl, wert) => { const z = (fl || []).concat([{ datum: tag, betrag: wert }]).sort(sortD); return z.length > 1 && z[0].betrag < 0 ? Kern.xirr(z) : null; };
   const positionen = Object.values(pos).map(q => {
     // Div.-Rendite: zuletzt bekannte (Excel oder früherer Abruf); sonst Ist der letzten 12 Monate; unter 1 Jahr gehalten: Plan-Rendite für neues Geld
@@ -613,7 +642,7 @@ function stichtagAusBestand(b) {
     const rend = l && l.divRendite != null ? l.divRendite : (jung && planR != null) ? planR : (q.wert ? q.div12 / q.wert : null);
     return { datum: tag, block: q.block, name: q.name, isin: q.isin, depot: q.depot, stueck: q.stueck, kurs: q.stueck ? q.wert / q.stueck : null, wert: q.wert,
       divRendite: rend, dividende: rend != null ? q.wert * rend : q.div12, divWachstum: l ? l.divWachstum : null, izf: izf(cf[q.isin], q.wert), seit: q.seit,
-      einzahlung: einz[q.isin] != null ? Math.round(einz[q.isin] * 100) / 100 : null, einstand: q.ohneEinstand ? null : Math.round(q.einstand * 100) / 100, dps12: dps[q.isin] != null ? Math.round(dps[q.isin] * 10000) / 10000 : (q.seit && q.seit <= vor1J ? 0 : null), div12m: q.div12, aus12: l ? l.aus12 : null, aus12Vj: l ? l.aus12Vj : null, ausWaehrung: l ? l.ausWaehrung : null, renditeAkt: l ? l.renditeAkt : null, renditeVj: l ? l.renditeVj : null, ausQuelle: l ? l.ausQuelle : null, ausAng: l ? l.ausAng : null, divYtd: Math.round((divYtd[q.isin] || 0) * 100) / 100, divRest: Math.round((divVj[q.isin] || []).reduce((x, j) => x + j * q.stueck, 0) * 100) / 100 };
+      einzahlung: einz[q.isin] != null ? Math.round(einz[q.isin] * 100) / 100 : null, einstand: q.ohneEinstand ? null : Math.round(q.einstand * 100) / 100, dps12: dps[q.isin] != null ? Math.round(dps[q.isin] * 10000) / 10000 : (q.seit && q.seit <= vor1J ? 0 : null), div12m: q.div12, aus12: l ? l.aus12 : null, aus12Vj: l ? l.aus12Vj : null, ausWaehrung: l ? l.ausWaehrung : null, renditeAkt: l ? l.renditeAkt : null, renditeVj: l ? l.renditeVj : null, ausQuelle: l ? l.ausQuelle : null, ausAng: l ? l.ausAng : null, izfYtd: (b => b && b.wert > 0 ? Kern.izfZeitraum({ datum: b.datum, wert: b.wert }, cf[q.isin], { datum: tag, wert: q.wert }, { proJahr: true }) : (q.seit && q.seit >= jahrAnfang ? izf(cf[q.isin], q.wert) : null))(basisP[q.isin]), divYtd: Math.round((divYtd[q.isin] || 0) * 100) / 100, divRest: Math.round((divVj[q.isin] || []).reduce((x, j) => x + j * q.stueck, 0) * 100) / 100 };
   });
   const summe = positionen.reduce((x, p) => x + p.wert, 0);
   // YTD: Basis ist der letzte Stichtag bis zum 31.12. des Vorjahres (Excel oder früherer Abruf)
@@ -653,7 +682,7 @@ function abrufExportieren() {
   const x = stichtageApp[stichtageApp.length - 1]; if (!x) return;
   const wb = XLSX.utils.book_new();
   const v = x.verlauf.map(z => ({ 'Stichtag': z.datum, 'Block': z.block, 'Wert (€)': z.wert, 'Anteil': z.anteil, 'Div.-Rendite p.a.': z.divRendite, 'Dividenden p.a. (€)': z.dividenden, 'Div.-Wachstum p.a.': z.divWachstum, 'Gesamtrendite p.a. seit Kauf (IZF)': z.izf, 'IZF YTD': z.izfYtd, 'IZF 3 Jahre p.a.': z.izf3, 'IZF 5 Jahre p.a.': z.izf5, 'Bemerkung': z.bemerkung }));
-  const p = x.positionen.slice().sort((a, b) => Kern.TOEPFE.indexOf(a.block) - Kern.TOEPFE.indexOf(b.block) || b.wert - a.wert).map(q => ({ 'Stichtag': q.datum, 'Block': q.block, 'Name': q.name, 'ISIN': q.isin, 'Depot': q.depot, 'Stück': q.stueck, 'Kurs (€)': q.kurs, 'Wert (€)': q.wert, 'Anteil Depot': q.wert / (x.verlauf.reduce((s, z) => s + z.wert, 0) || 1), 'Div.-Rendite p.a.': q.divRendite, 'Dividende p.a. erwartet (€)': q.dividende, 'Div.-Wachstum p.a.': q.divWachstum, 'Gesamtrendite p.a. (IZF seit Kauf)': q.izf, 'Im Depot seit': q.seit, 'Einzahlung (€)': q.einzahlung, 'Einstand (€)': q.einstand, 'Dividende je Anteil 12 M. (€)': q.dps12, 'Ausschüttung je Anteil 12 M. (Originalwährung)': q.aus12, 'Ausschüttung Vorjahr je Anteil (Originalwährung)': q.aus12Vj, 'Währung Ausschüttung': q.ausWaehrung, 'Rendite aktuell (veröffentlicht)': q.renditeAkt, 'Rendite Vorjahr (veröffentlicht)': q.renditeVj, 'Quelle Ausschüttung': q.ausQuelle, 'Ausschüttung angekündigt p.a. (Originalwährung)': q.ausAng, 'Dividenden brutto letzte 12 M. (€)': q.div12m }));
+  const p = x.positionen.slice().sort((a, b) => Kern.TOEPFE.indexOf(a.block) - Kern.TOEPFE.indexOf(b.block) || b.wert - a.wert).map(q => ({ 'Stichtag': q.datum, 'Block': q.block, 'Name': q.name, 'ISIN': q.isin, 'Depot': q.depot, 'Stück': q.stueck, 'Kurs (€)': q.kurs, 'Wert (€)': q.wert, 'Anteil Depot': q.wert / (x.verlauf.reduce((s, z) => s + z.wert, 0) || 1), 'Div.-Rendite p.a.': q.divRendite, 'Dividende p.a. erwartet (€)': q.dividende, 'Div.-Wachstum p.a.': q.divWachstum, 'Gesamtrendite p.a. (IZF seit Kauf)': q.izf, 'Im Depot seit': q.seit, 'Einzahlung (€)': q.einzahlung, 'Einstand (€)': q.einstand, 'Dividende je Anteil 12 M. (€)': q.dps12, 'Ausschüttung je Anteil 12 M. (Originalwährung)': q.aus12, 'Ausschüttung Vorjahr je Anteil (Originalwährung)': q.aus12Vj, 'Währung Ausschüttung': q.ausWaehrung, 'Rendite aktuell (veröffentlicht)': q.renditeAkt, 'Rendite Vorjahr (veröffentlicht)': q.renditeVj, 'Quelle Ausschüttung': q.ausQuelle, 'Ausschüttung angekündigt p.a. (Originalwährung)': q.ausAng, 'IZF YTD p.a.': q.izfYtd, 'Dividenden brutto letzte 12 M. (€)': q.div12m }));
   XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(v), 'Verlauf');
   XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(p), 'Positionen');
   const blob = new Blob([XLSX.write(wb, { type: 'array', bookType: 'xlsx' })], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
