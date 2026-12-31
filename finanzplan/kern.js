@@ -1172,7 +1172,15 @@
     const n = Number(s); return isFinite(n) ? n : NaN;
   }
   // Betrag in der angezeigten Einheit lesen und als Jahreswert liefern
-  function jahresBetrag(s, einheit) { const n = zahl(s); return n == null || isNaN(n) ? n : r2(einheit === 'monat' ? n * 12 : n); }
+  // Beträge und Zählerstände: Punkte als Tausendertrenner („110.173“, „1.234.567“, „-2.500“), wenn kein Komma
+  // vorkommt und nach jedem Punkt genau drei Ziffern folgen. Sonst wie zahl(). Nicht für Prozente, Punkte oder Liter,
+  // wo „26.375“ ein Dezimalwert ist
+  function betrag(s) {
+    const t = String(s == null ? '' : s).trim().replace(/\s|€/g, '');
+    if (/^[+-]?\d{1,3}(\.\d{3})+$/.test(t)) return Number(t.replace(/\./g, ''));
+    return zahl(s);
+  }
+  function jahresBetrag(s, einheit) { const n = betrag(s); return n == null || isNaN(n) ? n : r2(einheit === 'monat' ? n * 12 : n); }
   const ungueltig = v => typeof v === 'number' && isNaN(v);
 
   // Positionseditor: einzelne Felder
@@ -1306,8 +1314,8 @@
     else if (feld === 'rendite') { const v = zahl(eingabe); if (ungueltig(v)) return { fehler: FEHLER_ZAHL }; if (v == null) delete k.rendite; else k.rendite = v / 100; }
     else if (feld === 'art') { k.regel = Object.assign({}, k.regel, { art: eingabe }); k.sparrate = k.sparrate || {}; if (eingabe !== 'plan' && !(d.vermoegen.rechnung && d.vermoegen.rechnung.aktiv)) rechnungAnschalten(d, o.aktJahr); return { neuZeichnen: true }; }
     else if (feld === 'faktor' || feld === 'satz' || feld === 'abzug' || feld === 'netto') { const v = zahl(eingabe); if (ungueltig(v)) return { fehler: FEHLER_ZAHL }; const r = k.regel || (k.regel = { art: 'plan' }); if (v == null) delete r[feld]; else r[feld] = feld === 'faktor' ? v : v / 100; return { neuZeichnen: true }; }
-    else if (feld === 'sparrate') { const v = zahl(eingabe); if (ungueltig(v)) return { fehler: FEHLER_ZAHL }; k.sparrate = k.sparrate || {}; if (v == null) delete k.sparrate[o.jahr]; else k.sparrate[o.jahr] = r2(v); }
-    else if (feld === 'wert') { const v = negativStand(k, zahl(eingabe)); if (ungueltig(v)) return { fehler: FEHLER_ZAHL }; if (v == null) delete k.werte[o.jahr]; else k.werte[o.jahr] = r2(v); }
+    else if (feld === 'sparrate') { const v = betrag(eingabe); if (ungueltig(v)) return { fehler: FEHLER_ZAHL }; k.sparrate = k.sparrate || {}; if (v == null) delete k.sparrate[o.jahr]; else k.sparrate[o.jahr] = r2(v); }
+    else if (feld === 'wert') { const v = negativStand(k, betrag(eingabe)); if (ungueltig(v)) return { fehler: FEHLER_ZAHL }; if (v == null) delete k.werte[o.jahr]; else k.werte[o.jahr] = r2(v); }
     return {};
   }
   function kontoIstJahre(d, id) { const k = konto(d, id); return k ? Object.keys(d.jahre).filter(y => kontoIst(d, k, +y) != null) : []; }
@@ -1335,7 +1343,7 @@
     else if (feld === 'ganz') { e.ganz = !!eingabe; return { neuZeichnen: true }; }
     else if (feld === 'monat') { if (eingabe) e.monat = +eingabe; else delete e.monat; }
     else if (feld === 'standJahr') { const v = String(eingabe || '').trim() ? Math.round(zahl(eingabe)) : null; if (v != null && !(v >= 2000 && v < e.jahr)) return { fehler: 'Bitte ein Jahr vor dem Ereignisjahr eingeben.' }; if (v == null || v === e.jahr - 1) delete e.standJahr; else e.standJahr = v; }
-    else { const v = zahl(eingabe); if (ungueltig(v) || (feld === 'jahr' && !(v >= 2000 && v <= 2100))) return { fehler: 'Bitte eine gültige Zahl eingeben.' }; e[feld] = feld === 'jahr' ? Math.round(v) : r2(Math.abs(v || 0)); }
+    else { const v = feld === 'betrag' ? betrag(eingabe) : zahl(eingabe); if (ungueltig(v) || (feld === 'jahr' && !(v >= 2000 && v <= 2100))) return { fehler: 'Bitte eine gültige Zahl eingeben.' }; e[feld] = feld === 'jahr' ? Math.round(v) : r2(Math.abs(v || 0)); }
     return {};
   }
 
@@ -1343,7 +1351,7 @@
   function kaufSetzen(d, id, feld, eingabe) {
     const x = d.vermoegen.rentenpunkte.kaeufe.find(k => k.id === id); if (!x) return {};
     if (feld === 'text' || feld === 'notiz') x[feld] = norm(eingabe);
-    else { const v = zahl(eingabe); if (ungueltig(v) || (feld === 'jahr' && (v == null || v < 2000 || v > 2100))) return { fehler: 'Bitte eine gültige Zahl eingeben.' }; x[feld] = feld === 'jahr' ? Math.round(v) : feld === 'punkte' ? Math.round((v || 0) * 1e4) / 1e4 : r2(v || 0); if (feld === 'jahr') d.vermoegen.rentenpunkte.kaeufe.sort((a, b) => a.jahr - b.jahr); }
+    else { const v = feld === 'betrag' || feld === 'erstattung' ? betrag(eingabe) : zahl(eingabe); if (ungueltig(v) || (feld === 'jahr' && (v == null || v < 2000 || v > 2100))) return { fehler: 'Bitte eine gültige Zahl eingeben.' }; x[feld] = feld === 'jahr' ? Math.round(v) : feld === 'punkte' ? Math.round((v || 0) * 1e4) / 1e4 : r2(v || 0); if (feld === 'jahr') d.vermoegen.rentenpunkte.kaeufe.sort((a, b) => a.jahr - b.jahr); }
     return {};
   }
   function kaufNeu(d, aktJahr) { const l = d.vermoegen.rentenpunkte.kaeufe; return kaufSpeichern(d, { jahr: l.length ? l[l.length - 1].jahr + 1 : aktJahr, text: '', betrag: 0, punkte: 0 }); }
@@ -1421,7 +1429,7 @@
   }
   function kmSetzen(d, jahr, feld, eingabe) {
     if (jahrGesperrt(d, jahr)) return { fehler: 'Das Jahr ist abgeschlossen.', gesperrt: true };
-    const v = zahl(eingabe); if (ungueltig(v)) return { fehler: FEHLER_ZAHL };
+    const v = betrag(eingabe); if (ungueltig(v)) return { fehler: FEHLER_ZAHL };
     const k = d.protokolle.km[jahr] = d.protokolle.km[jahr] || {};
     if (v == null) delete k[feld]; else k[feld] = Math.round(v);
     if (!Object.keys(k).length) delete d.protokolle.km[jahr];
@@ -1431,7 +1439,7 @@
   // ---------- Erfassen und Monatscheck ----------
   // Formular der Schnelleingabe speichern. f: { id, datum, kat, unterart, reise, status, betrag, liter, notiz, ausgabe, erstattung }
   function eintragErfassen(d, art, f) {
-    const b = zahl(f.betrag);
+    const b = betrag(f.betrag);
     if (b == null || Number.isNaN(b) || b === 0) return { fehler: 'Bitte einen Betrag eingeben.' };
     const l = zahl(f.liter);
     try {
@@ -1447,7 +1455,7 @@
     if (v == null) delete m[id]; else { const x = prognose(d, jahr, heute).find(z => z.id === id); if (x && x.manuell == null && Math.abs(x.rechnerisch - v) < 0.6) return { unveraendert: true }; m[id] = v; }
     return {};
   }
-  function vermoegenPrognoseEingeben(d, jahr, kontoId, eingabe, heute) { const v = negativStand(konto(d, kontoId), zahl(eingabe)); if (ungueltig(v)) return { fehler: FEHLER_ZAHL }; vermoegenPrognoseSetzen(d, jahr, kontoId, v, heute); return {}; }
+  function vermoegenPrognoseEingeben(d, jahr, kontoId, eingabe, heute) { const v = negativStand(konto(d, kontoId), betrag(eingabe)); if (ungueltig(v)) return { fehler: FEHLER_ZAHL }; vermoegenPrognoseSetzen(d, jahr, kontoId, v, heute); return {}; }
 
   // ---------- Abschluss ----------
   function abschlussJahre(d, aktJahr) { return jahresListe(d).filter(y => y <= aktJahr); }
@@ -1472,7 +1480,7 @@
   function entwurfVermoegenSetzen(d, y, id, feld, eingabe) {
     const ent = entwurfV(d, y), x = ent[id] || (ent[id] = {});
     if (feld === 'fort') x.fort = eingabe;
-    else { const v = feld === 'ist' ? negativStand(konto(d, id), zahl(eingabe)) : zahl(eingabe); if (ungueltig(v)) return { fehler: FEHLER_ZAHL }; x[feld] = v == null ? (feld === 'ist' ? null : 0) : feld === 'punkte' ? Math.round(v * 1e4) / 1e4 : r2(v); }
+    else { const v = feld === 'ist' ? negativStand(konto(d, id), betrag(eingabe)) : feld === 'punkte' ? zahl(eingabe) : betrag(eingabe); if (ungueltig(v)) return { fehler: FEHLER_ZAHL }; x[feld] = v == null ? (feld === 'ist' ? null : 0) : feld === 'punkte' ? Math.round(v * 1e4) / 1e4 : r2(v); }
     return {};
   }
   function entwurfVerwerfen(d, y) { const j = d.jahre[y] || {}; delete j.entwurf; delete j.entwurfVermoegen; }
@@ -1673,7 +1681,7 @@
     konto, kontoIst, kontoStand, kontoPlan, kontoSatz, stufe, regelKonto, vermoegenRechnung, letztesVermoegenIst, vermoegenJahre, vermoegenSumme, kontoRendite, kontoFolgejahre, kaeufeJahr, rentenpunkteSumme, rentenpunktePrognose,
     vermoegenAbschlussVorschlag, vermoegenUebernehmen, kontoAnlegen, kontoLoeschen, kaufSpeichern, kaufLoeschen,
     planungsVergleich, planStandAbweichungen, planStandAbgleichen, planFestschreiben, positionAnlegen, positionLoeschen, positionSichtbar, positionAusblenden, positionEinblenden, positionIstJahre, erstesOffenesJahr, idsAngleichen, planErsetzen, unterschiede,
-    zahl, jahresBetrag, positionSetzen, quelleNeu, quelleWeg, planWertSetzen, wertNachRegel, regelAnwenden, regelnFuerJahr, regelNachJahr,
+    zahl, betrag, jahresBetrag, positionSetzen, quelleNeu, quelleWeg, planWertSetzen, wertNachRegel, regelAnwenden, regelnFuerJahr, regelNachJahr,
     rechnungAnschalten, kontoSetzen, kontoIstJahre, stufen, stufeNeu, stufeWeg, stufeSetzen, ereignisNeu, ereignisLoeschen, ereignisSetzen,
     kaufSetzen, kaufNeu, preisJePunkt, weitereNeu, weitereLoeschen, weitereSetzen, renteSetzen, alternativRenteSetzen, alternativSetzen,
     vermoegenSetzen, einstellungSetzen, inflationSetzen, inflationJahrNeu, gruppeUmbenennen, zuordnungSetzen, eintragPositionSetzen, kmSetzen,
