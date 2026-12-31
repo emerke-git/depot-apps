@@ -67,6 +67,12 @@ const onvista = isin => 'https://www.onvista.de/suche/?searchValue=' + encodeURI
 const ART = { call: 'Call', put: 'Put', faktor: 'Faktor', turbo: 'Knock-out', etp: 'Hebel-ETP', unbekannt: 'Unbekannt', langfrist: 'Spekulativ' };
 const AMPELTEXT = { rot: 'Rot', gelb: 'Gelb', gruen: 'Grün', grau: 'Grau' };
 const SPEK = 'Spekulative Aktien und ETFs';
+// Ampel eines Scheins: Grün (keine Regel greift) erscheint grau, Farbe nur bei Handlungsbedarf
+const sAmpel = s => s.art !== 'langfrist' && s.ampel === 'gruen' ? 'grau' : s.ampel;
+function sDot(s) { return dot(sAmpel(s), s.ampelInfo); }
+// Kurzer Signaltext für die Zeile: erstes Signal in der Farbe der Ampel (nur gelb und rot)
+function sSignal(s) { const a = sAmpel(s); if (a !== 'rot' && a !== 'gelb') return ''; const g = (s.signale || []).find(x => x.ampel === a); return g ? `<div class="s sig ${a}">${esc(g.text)}</div>` : ''; }
+const anz = (n, eins, mehr) => n + ' ' + (n === 1 ? eins : mehr);
 function dot(ampel, info, gr) { return ampel ? `<span class="dot ${gr || 'sm'} ${ampel}" data-info="${esc((AMPELTEXT[ampel] || '') + ': ' + (info || ''))}" title="${esc(info || '')}" tabindex="0" role="img" aria-label="${esc(AMPELTEXT[ampel] || '')}"></span>` : ''; }
 function toast(t) { const e = $('toast'); e.textContent = t; e.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => e.style.display = 'none', 2800); }
 function kurz(n) { return String(n || '').replace(/Trinkaus & Burkhardt (AG|GmbH)\s*/g, '').replace(/\s+/g, ' ').trim(); }
@@ -130,8 +136,13 @@ function cockpit() {
   <div class="card hero">
     <div class="label">Offene Scheine · Wert</div>
     <div class="big">${eur(T.wert)}</div>
-    <div class="sub"><span class="${vz(T.wert - einst)}">${pct(einst ? T.wert / einst - 1 : null)}</span> gegen Einstand ${eur(einst)} · ${offen.length} Scheine</div>
+    <div class="sub"><span class="${vz(T.wert - einst)}">${pct(einst ? T.wert / einst - 1 : null)}</span> gegen Einstand ${eur(einst)} · ${anz(offen.length, 'Schein', 'Scheine')}</div>
     ${lf.length ? `<div class="sub" style="margin-top:6px">${SPEK}: <b>${eur(lfWert)}</b> <span class="${vz(lfWert - lfEinst)}">${pct(lfEinst ? lfWert / lfEinst - 1 : null)}</span></div>` : ''}
+  </div>
+  <div class="card">
+    <h2>Jetzt zu tun${offenZt.length ? ' (' + offenZt.length + ')' : ''}</h2>
+    ${zt.length ? zt.map(z => `<div class="zl${z.erledigt ? ' done' : ''}">${dot(z.ampel, z.text)}<div class="txt"><b>${esc(kurz2(z.name))}</b>${z.isin && z.paket ? ' · ' + esc(z.paket) : ''}<br>${esc(z.text)}</div><input type="checkbox" data-erledigt="${esc(z.schluessel)}" ${z.erledigt ? 'checked' : ''} title="Erledigt"></div>`).join('') : '<p class="muted" style="margin:0">Keine Regel greift gerade.</p>'}
+    <p class="muted">Abgehakte Punkte bleiben durchgestrichen, solange das Signal besteht.</p>
   </div>
   <div class="card">
     <h2>Topf ${dot(T.ampel, 'Investiertes Kapital ' + eur(T.investiert) + ' von höchstens ' + eur(T.max) + '. Gelb ab 90 %, rot darüber.')}</h2>
@@ -139,14 +150,9 @@ function cockpit() {
     <div class="tiles">
       <div class="tile"><div class="v">${eur(T.investiert)}</div><div class="l">investiert von ${eur(T.max)}</div></div>
       <div class="tile"><div class="v">${T.frei == null ? '–' : eur(Math.max(0, T.frei))}</div><div class="l">frei für neue Scheine</div></div>
-      <div class="tile"><div class="v">${T.basiswerte} / ${T.maxBasiswerte ?? '–'}</div><div class="l">Basiswerte offen</div></div>
+      <div class="tile${T.maxBasiswerte != null && T.basiswerte > T.maxBasiswerte ? ' warn' : ''}"><div class="v">${T.basiswerte} / ${T.maxBasiswerte ?? '–'}</div><div class="l">Basiswerte offen${T.maxBasiswerte != null && T.basiswerte > T.maxBasiswerte ? ' · über der Grenze' : ''}</div></div>
       <button class="tile klickbar" id="real-liste" data-jahr="${erg.heute.slice(0, 4)}"><span class="v ${vz(T.realJahr)}">${eur(T.realJahr)}</span><span class="l">realisiert ${erg.heute.slice(0, 4)} (vor Steuern) ›</span></button>
     </div>
-  </div>
-  <div class="card">
-    <h2>Jetzt zu tun${offenZt.length ? ' (' + offenZt.length + ')' : ''}</h2>
-    ${zt.length ? zt.map(z => `<div class="zl${z.erledigt ? ' done' : ''}">${dot(z.ampel, z.text)}<div class="txt"><b>${esc(kurz2(z.name))}</b>${z.isin && z.paket ? ' · ' + esc(z.paket) : ''}<br>${esc(z.text)}</div><input type="checkbox" data-erledigt="${esc(z.schluessel)}" ${z.erledigt ? 'checked' : ''} title="Erledigt"></div>`).join('') : '<p class="muted" style="margin:0">Keine Regel greift gerade.</p>'}
-    <p class="muted">Abgehakte Punkte bleiben durchgestrichen, solange das Signal besteht.</p>
   </div>
   ${lf.length ? `<div class="card"><h2>${SPEK} · ${eur(lfWert)}</h2>
     ${lf.map(s => `<div class="li"><div class="k">${dot(s.ampel, s.ampelInfo)}<div class="n">${esc(kurz2(s.name))}</div><div class="w ${vz(s.veraenderung)}">${pct(s.veraenderung)}</div></div><div class="s">${eur(s.einstand)} → ${eur(s.wert)} · gekauft ab ${datum(s.erstkauf)} · IZF ${pct(s.izf)}</div></div>`).join('')}
@@ -166,16 +172,17 @@ function verkaufsListe(titel, l) {
 // ---------- Scheine ----------
 let offenDetail = null;
 function scheine() {
-  const f = anzeige.scheineFilter, so = anzeige.scheineSort, auf = anzeige.sortAuf !== false;
-  let l = erg.scheine.filter(s => f === 'alle' ? true : f === 'offen' ? s.offen : !s.offen);
+  if (anzeige.scheineFilter === 'geschlossen') anzeige.scheineFilter = 'verkauft'; // alte Einstellung
+  const f = anzeige.scheineFilter, so = anzeige.scheineSort, auf = anzeige.sortAuf !== false, z = zeitraum();
+  let l = erg.scheine.filter(scheinPasst(f, z));
   const key = { rest: s => s.restMonate == null ? 1e9 : s.restMonate, paket: s => s.paket.toLowerCase(), veraenderung: s => s.offen ? (s.veraenderung == null ? 9 : s.veraenderung) : s.realisiert / (s.einsatz || 1), wert: s => s.offen ? s.wert : s.realisiert }[so];
   l.sort((a, b) => { const x = key(a), y = key(b); const c = x < y ? -1 : x > y ? 1 : 0; return (auf ? c : -c) || (a.erstkauf < b.erstkauf ? -1 : 1); });
   const seg = (name, opts, wert) => `<div class="seg" style="margin-bottom:8px">${opts.map(([v, t]) => `<button data-anz="${name}" data-wert="${v}" class="${wert === v ? 'on' : ''}">${t}${name === 'scheineSort' && wert === v ? (auf ? ' ↑' : ' ↓') : ''}</button>`).join('')}</div>`;
   const zeile = s => {
     const rest = s.offen && s.restMonate != null ? ' · ' + Math.round(s.restMonate) + ' Mon.' : '';
     const verf = s.verfall ? mj(s.verfall) : s.art === 'langfrist' ? 'Spekulativ' : 'Open End';
-    const z = `<div class="li klick" data-detail="${esc(s.isin)}"><div class="k">${dot(s.ampel, s.ampelInfo)}<div class="n" title="${esc(s.name)}">${esc(kurz2(s.name))}</div>
-      <div class="w ${vz(s.offen ? s.veraenderung : s.realisiert)}">${s.offen ? pct(s.veraenderung) : eurV(s.realisiert)}</div></div>
+    const z = `<div class="li klick" data-detail="${esc(s.isin)}"><div class="k">${sDot(s)}<div class="n" title="${esc(s.name)}">${esc(kurz2(s.name))}</div>
+      <div class="w ${vz(s.offen ? s.veraenderung : s.realisiert)}">${s.offen ? pct(s.veraenderung) : eurV(s.realisiert)}</div></div>${s.offen ? sSignal(s) : ''}
       <div class="s">${so === 'paket' ? '' : esc(s.paket) + ' · '}${verf}${rest} · ${s.offen ? eur(s.einstand) + ' → ' + eur(s.wert) + (s.realisiert ? ' · real. ' + eurV(s.realisiert) : '') : 'Einsatz ' + eur(s.einsatz) + ' · ' + pct(s.einsatz ? s.realisiert / s.einsatz : null)}</div></div>`;
     return z + (offenDetail === s.isin ? `<div class="det">${scheinDetail(s, true)}</div>` : '');
   };
@@ -185,10 +192,11 @@ function scheine() {
     inhalt = gr.map(g => { const gv = g.l.reduce((x, s) => x + s.realisiert + (s.offen ? s.unrealisiert : 0), 0); return `<div class="gk"><span>${esc(g.name)} <small class="muted">${g.l.length}</small></span><span class="${vz(gv)}">${eurV(gv)}</span></div>` + g.l.map(zeile).join(''); }).join('');
   } else inhalt = l.map(zeile).join('');
   $('v-scheine').innerHTML = `<div class="card">
-    ${seg('scheineFilter', [['offen', 'Offen'], ['geschlossen', 'Geschlossen'], ['alle', 'Alle']], f)}
+    ${seg('scheineFilter', [['offen', 'Offene'], ['verkauft', 'Verkaufte'], ['alle', 'Alle']], f)}
+    ${f !== 'offen' ? zeitraumWahl() : ''}
     ${seg('scheineSort', [['rest', 'Restlaufzeit'], ['paket', 'Paket'], ['veraenderung', 'Veränderung'], ['wert', 'Wert']], so)}
     ${inhalt}
-    <p class="muted">${l.length} Scheine. Offen: noch investiertes Kapital → Wert und Veränderung; geschlossen: Ergebnis vor Steuern. Bei „Paket“ steht rechts die G/V des Pakets (realisiert plus offen). Nochmals tippen dreht die Sortierung um.</p></div>`;
+    <p class="muted">${anz(l.length, 'Schein', 'Scheine')}${f !== 'offen' ? ' · ' + esc(z.text) : ''}. Offen: noch investiertes Kapital → Wert und Veränderung; verkauft: Ergebnis vor Steuern. „Verkaufte“ zählt vollständig verkaufte Scheine nach dem Datum des letzten Verkaufs, „Alle“ zeigt die offenen plus die im Zeitraum verkauften. Ein grauer Punkt heißt: kein Handlungsbedarf; tippe auf den Punkt für die Regel. Bei „Paket“ steht rechts die G/V des Pakets (realisiert plus offen). Nochmals tippen dreht die Sortierung um.</p></div>`;
 }
 function stammEditor(s) {
   const e = (daten.scheine[s.isin]) || {};
@@ -217,11 +225,15 @@ function scheinDetail(s, bearbeiten) {
 
 // ---------- Pakete ----------
 let paketDetail = null;
+// Filter Offene / Verkaufte / Alle, gleich in Scheine und Pakete; Verkaufte nach Datum des letzten Verkaufs im Zeitraum
+function scheinPasst(f, z) {
+  const im = d => d && (!z.von || d >= z.von) && (!z.bis || d <= z.bis);
+  return s => f === 'offen' ? s.offen : f === 'verkauft' ? !s.offen && im(s.letzterVerkauf) : s.offen || im(s.letzterVerkauf);
+}
 function paketFilter() {
   let f = anzeige.paketeFilter; if (f === 'ohne') f = anzeige.paketeFilter = 'verkauft';
-  const z = zeitraum(), im = d => d && (!z.von || d >= z.von) && (!z.bis || d <= z.bis);
-  const passt = s => f === 'offen' ? s.offen : f === 'verkauft' ? !s.offen && im(s.letzterVerkauf) : s.offen || im(s.letzterVerkauf);
-  return { f, z, passt };
+  const z = zeitraum();
+  return { f, z, passt: scheinPasst(f, z) };
 }
 function pakete() {
   const R = erg.regeln, { f, z, passt } = paketFilter();
@@ -235,24 +247,25 @@ function pakete() {
     <div class="seg" style="margin-bottom:10px">${[['offen', 'Offene'], ['verkauft', 'Verkaufte'], ['alle', 'Alle']].map(([v, t]) => `<button data-anz="paketeFilter" data-wert="${v}" class="${f === v ? 'on' : ''}">${t}</button>`).join('')}</div>
     ${f !== 'offen' ? zeitraumWahl() : ''}
     <div class="seg" style="margin-bottom:10px">${[['gv', 'G/V'], ['gesamt', 'Gesamt'], ['gebunden', 'Gebunden'], ['name', 'Name']].map(([v, t]) => `<button data-anz="paketeSort" data-wert="${v}" class="${ps === v ? 'on' : ''}">${t}${ps === v ? (auf ? ' ↑' : ' ↓') : ''}</button>`).join('')}</div>
-    <h2>${esc(titel)}: ${sum(e => e.sc.length)} in ${l.length} Paketen</h2>
+    <h2>${esc(titel)}: ${sum(e => e.sc.length)} in ${anz(l.length, 'Paket', 'Paketen')}</h2>
     <div class="tiles" style="margin-bottom:8px">
       <div class="tile"><div class="v ${vz(sum(e => e.gv))}">${eurV(sum(e => e.gv))}</div><div class="l">G/V dieser Scheine</div></div>
       <div class="tile"><div class="v ${vz(sum(e => e.real))}">${eurV(sum(e => e.real))}</div><div class="l">davon realisiert</div></div>
       ${f !== 'verkauft' ? `<div class="tile"><div class="v ${vz(sum(e => e.offen))}">${eurV(sum(e => e.offen))}</div><div class="l">davon offen (unrealisiert)</div></div>
       <div class="tile"><div class="v">${eur(sum(e => e.p.gebunden))}</div><div class="l">gebunden</div></div>` : ''}
     </div>
-    ${l.map(({ p, sc, gv, real, offen }) => `<div class="li klick" data-paket="${esc(p.name)}"><div class="k">${dot(p.ampel, p.offen ? 'Gebunden ' + eur(p.gebunden) + (p.grenze == null ? '.' : ', Obergrenze ' + eur(p.grenze) + (p.ausnahme ? ' (Ausnahme).' : '.')) : '')}<div class="n">${esc(p.name)} <span class="tag${p.offen ? ' ok' : ''}">${p.offen ? 'aktiv' : 'geschlossen'}</span></div><div class="w ${vz(gv)}">${eurV(gv)}</div></div>
+    ${l.map(({ p, sc, gv, real, offen }) => `<div class="li klick" data-paket="${esc(p.name)}"><div class="k">${dot(p.ampel === 'gruen' ? 'grau' : p.ampel, p.offen ? 'Gebunden ' + eur(p.gebunden) + (p.grenze == null ? '.' : ', Obergrenze ' + eur(p.grenze) + (p.ausnahme ? ' (Ausnahme).' : '.')) : '')}<div class="n">${esc(p.name)} <span class="tag${p.offen ? ' ok' : ''}">${p.offen ? 'aktiv' : 'geschlossen'}</span></div><div class="w ${vz(gv)}">${eurV(gv)}</div></div>
       <div class="s">G/V: realisiert <span class="${vz(real)}">${eurV(real)}</span>${f !== 'verkauft' ? ` · unrealisiert <span class="${vz(offen)}">${eurV(offen)}</span>` : ''}</div>
-      <div class="s">${sc.length}${sc.length < p.scheine.length ? ' von ' + p.scheine.length : ''} Scheine${p.offen ? ' · ' + p.offen + ' offen · gebunden ' + eur(p.gebunden) : ''} · max. ${eur(p.maxGebunden)} · Paket gesamt ${eurV(p.gesamt)} (realisiert ${eurV(p.realisiert)}${p.offen ? ', unrealisiert ' + eurV(p.unrealisiert) : ''}; ${pct(p.renditeMax)} auf max.)</div></div>`
+      <div class="s">${p.offen ? 'gebunden ' + eur(p.gebunden) + ' · ' : ''}Paket gesamt <span class="${vz(p.gesamt)}">${eurV(p.gesamt)}</span></div></div>`
       + (paketDetail === p.name ? `<div class="det">${paketInfo(p, sc)}</div>` : '')).join('') || '<p class="muted">Keine Scheine für diesen Filter.</p>'}
-    <p class="muted">Sortierung: „G/V“ = G/V der gezeigten Scheine, „Gesamt“ = G/V des ganzen Pakets, gebundenes Kapital oder Name; nochmals tippen dreht die Richtung um. Der Filter wirkt auf die Scheine in den Paketen: „Verkaufte“ zählt vollständig verkaufte Scheine nach dem Datum des letzten Verkaufs, „Alle“ zeigt die offenen plus die im Zeitraum verkauften. Rechts steht die G/V der gezeigten Scheine, darunter aufgeteilt in realisiert (Verkäufe und Teilverkäufe, vor Steuern) und unrealisiert (Wert minus Einstand der offenen Stücke); „Paket gesamt“ gilt für alle Scheine des Pakets, ebenfalls aufgeteilt. Gebunden = Einstand der offenen Scheine (FIFO, inkl. Kaufgebühren), max. = höchster gleichzeitig gebundener Einstand, Obergrenze je Paket ${eur(R.maxJePaket)}.</p></div>`;
+    <p class="muted">Sortierung: „G/V“ = G/V der gezeigten Scheine, „Gesamt“ = G/V des ganzen Pakets, gebundenes Kapital oder Name; nochmals tippen dreht die Richtung um. Der Filter wirkt auf die Scheine in den Paketen: „Verkaufte“ zählt vollständig verkaufte Scheine nach dem Datum des letzten Verkaufs, „Alle“ zeigt die offenen plus die im Zeitraum verkauften. Rechts steht die G/V der gezeigten Scheine, darunter aufgeteilt in realisiert (Verkäufe und Teilverkäufe, vor Steuern) und unrealisiert (Wert minus Einstand der offenen Stücke); „Paket gesamt“ gilt für alle Scheine des Pakets. Tippe auf ein Paket für Anzahl, Höchststand, Aufteilung, These und Scheine. Gebunden = Einstand der offenen Scheine (FIFO, inkl. Kaufgebühren), max. = höchster gleichzeitig gebundener Einstand, Obergrenze je Paket ${eur(R.maxJePaket)}.</p></div>`;
 }
 function paketInfo(p, sc) {
   const i = daten.pakete[p.name] || {};
-  return `<label class="f"><span>These</span><input data-paket-feld="these" data-paket-name="${esc(p.name)}" value="${esc(i.these || '')}" placeholder="Warum dieser Basiswert?"></label>
+  return `<p class="muted" style="margin:0 0 8px">${sc.length}${sc.length < p.scheine.length ? ' von ' + p.scheine.length : ''} ${p.scheine.length === 1 ? 'Schein' : 'Scheine'}${p.offen ? ' · ' + p.offen + ' offen' : ''} · max. gebunden ${eur(p.maxGebunden)} · Paket gesamt ${eurV(p.gesamt)}: realisiert ${eurV(p.realisiert)}${p.offen ? ', unrealisiert ' + eurV(p.unrealisiert) : ''} · ${pct(p.renditeMax)} auf max.</p>
+    <label class="f"><span>These</span><input data-paket-feld="these" data-paket-name="${esc(p.name)}" value="${esc(i.these || '')}" placeholder="Warum dieser Basiswert?"></label>
     <label class="f"><span>Obergrenze als Ausnahme (€, leer = ${esc(eur(erg.regeln.maxJePaket))})</span><input data-paket-zahl="grenze" data-paket-name="${esc(p.name)}" inputmode="decimal" value="${esc(i.grenze != null ? String(i.grenze).replace('.', ',') : '')}" placeholder="Betrag in €"></label>
-    ${sc.slice().sort((a, b) => (b.offen - a.offen) || ((b.letzterVerkauf || '') < (a.letzterVerkauf || '') ? -1 : 1)).map(s => `<button class="pz" data-popup="${esc(s.isin)}">${dot(s.ampel, s.ampelInfo)}<span class="n">${esc(kurz(s.name))}</span>${s.offen ? `<span class="${vz(s.unrealisiert)}">${eurV(s.unrealisiert)} · ${pct(s.veraenderung)}</span>` : `<span class="muted">${datum(s.letzterVerkauf)}</span> <span class="${vz(s.realisiert)}">${eurV(s.realisiert)}</span>`}</button>`).join('')}
+    ${sc.slice().sort((a, b) => (b.offen - a.offen) || ((b.letzterVerkauf || '') < (a.letzterVerkauf || '') ? -1 : 1)).map(s => `<button class="pz" data-popup="${esc(s.isin)}">${sDot(s)}<span class="n">${esc(kurz(s.name))}</span>${s.offen ? `<span class="${vz(s.unrealisiert)}">${eurV(s.unrealisiert)} · ${pct(s.veraenderung)}</span>` : `<span class="muted">${datum(s.letzterVerkauf)}</span> <span class="${vz(s.realisiert)}">${eurV(s.realisiert)}</span>`}</button>`).join('')}
     ${sc.length < p.scheine.length ? `<p class="muted">${p.scheine.length - sc.length} weitere Scheine durch den Filter ausgeblendet.</p>` : ''}`;
 }
 // ---------- Auswertung ----------
@@ -428,7 +441,7 @@ function info() {
       <li>Trefferquote nach Anzahl: Anteil der Trades mit Gewinn. Nach Betrag: Summe der Gewinne geteilt durch Summe der Gewinne und Verluste.</li>
       <li>IZF ist geldgewichtet und bei Derivaten nur ein grober Vergleichswert.</li>
       <li>Verfall, Basiswert und Basispreis liest die App aus dem Namen; was fehlt, trägst du in den Einstellungen nach.</li></ul>
-    <p class="muted">Ampeln: Tippe auf einen Punkt, um zu sehen, welche Regel greift. Version 3, Dezember 2026.</p></div>`;
+    <p class="muted">Ampeln bei Scheinen und Paketen: Farbe nur bei Handlungsbedarf (gelb, rot), grau heißt keine Aktion nötig. Tippe auf einen Punkt, um zu sehen, welche Regel greift. Version 3, Dezember 2026.</p></div>`;
 }
 
 // ---------- Popup ----------
@@ -626,9 +639,9 @@ document.addEventListener('click', e => {
     else { anzeige[k] = t.dataset.wert; if (k === 'scheineSort') anzeige.sortAuf = t.dataset.wert !== 'wert'; if (k === 'paketeSort') anzeige.paketeAuf = t.dataset.wert === 'name'; }
     anzeigeMerken(); scheine(); pakete();
   }
-  else if (t.dataset.zr) { anzeige.zeitraum = t.dataset.zr; anzeigeMerken(); cockpit(); auswertung(); pakete(); }
+  else if (t.dataset.zr) { anzeige.zeitraum = t.dataset.zr; anzeigeMerken(); cockpit(); auswertung(); scheine(); pakete(); }
   else if (t.dataset.popup) { const s = scheinFinden(t.dataset.popup); if (s) modal(scheinDetail(s, false)); }
-  else if (t.dataset.zuSchein) { const s = scheinFinden(t.dataset.zuSchein); modalZu(); if (s) { offenDetail = s.isin; anzeige.scheineFilter = s.offen ? 'offen' : 'geschlossen'; scheine(); zeige('scheine'); const el = document.querySelector('[data-detail="' + CSS.escape(s.isin) + '"]'); if (el) el.scrollIntoView({ block: 'center' }); } }
+  else if (t.dataset.zuSchein) { const s = scheinFinden(t.dataset.zuSchein); modalZu(); if (s) { offenDetail = s.isin; anzeige.scheineFilter = s.offen ? 'offen' : 'verkauft'; if (!s.offen && !scheinPasst('verkauft', zeitraum())(s)) anzeige.zeitraum = 'alle'; scheine(); zeige('scheine'); const el = document.querySelector('[data-detail="' + CSS.escape(s.isin) + '"]'); if (el) el.scrollIntoView({ block: 'center' }); } }
   else if (t.id === 'modal-zu') modalZu();
   else if (t.id === 'real-liste') { const j = t.dataset.jahr; modal(verkaufsListe('Realisiert ' + j, Kern.kennzahlen(erg.trading, bestand, erg.heute, j + '-01-01', j + '-12-31').verkaeufe)); }
   else if (t.id === 'real-zeitraum') { const { k, z } = kz(); modal(verkaufsListe('Realisiert · ' + z.text, k.verkaeufe)); }
@@ -716,7 +729,7 @@ function aendern(t) {
     geaendert();
   }
   else if (t.id === 'lf-isins') { daten.einstellungen.langfrist = t.value.split(/[\s,;]+/).map(x => x.trim()).filter(Boolean).map(x => /^[a-z]{2}[a-z0-9]{9}\d$/i.test(x) ? x.toUpperCase() : x).filter(x => /^[A-Za-z0-9_-]{6,40}$/.test(x)); geaendert(); }
-  else if (t.id === 'zr-von' || t.id === 'zr-bis') { anzeige[t.id === 'zr-von' ? 'von' : 'bis'] = /^\d{4}-\d{2}-\d{2}$/.test(t.value) ? t.value : ''; anzeigeMerken(); cockpit(); auswertung(); pakete(); }
+  else if (t.id === 'zr-von' || t.id === 'zr-bis') { anzeige[t.id === 'zr-von' ? 'von' : 'bis'] = /^\d{4}-\d{2}-\d{2}$/.test(t.value) ? t.value : ''; anzeigeMerken(); cockpit(); auswertung(); scheine(); pakete(); }
 }
 alles(); hinweis();
 piStart().then(pi => { if (pi) { alles(); hinweis(); } });
