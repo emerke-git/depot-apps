@@ -686,7 +686,10 @@ async function parqetAbrufen(voll) {
     }
     const e = stichtagAusBestand(r.body);
     nichtZugeordnet = e.fremd;
-    stichtageApp = stichtageApp.filter(x => x.datum !== e.stichtag.datum).concat([e.stichtag]).sort((a, b) => a.datum < b.datum ? -1 : 1);
+    // Verdichten (Evas Wunsch vom 31.12.2026): je Kalenderquartal bleibt nur der neueste Pi-Abruf, Quartalsenden bleiben immer.
+    // So wachsen Pfad- und Dividenden-Grafik, die Aufteilung je Stichtag und die Daten-Datei auch bei häufigen Abrufen kaum.
+    const quartal = d => d.slice(0, 4) + Math.ceil(+d.slice(5, 7) / 3), qEnde = d => ['03-31', '06-30', '09-30', '12-31'].includes(d.slice(5));
+    stichtageApp = stichtageApp.filter(x => x.datum !== e.stichtag.datum && (qEnde(x.datum) || quartal(x.datum) !== quartal(e.stichtag.datum))).concat([e.stichtag]).sort((a, b) => a.datum < b.datum ? -1 : 1);
     zusammenfuehren(); abrufSpaeter = false;
     toast('Stichtag ' + datum(e.stichtag.datum) + ' aus Parqet übernommen');
     notizenSpeichern();
