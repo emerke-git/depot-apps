@@ -421,7 +421,8 @@ function posKacheln(D, p) {
     [p.einstand > 0 ? sgnPct(p.wert / p.einstand - 1) : '–', 'Kurs seit Kauf'], [p.izfYtd != null ? sgnPct(p.izfYtd) : '–', 'IZF YTD'], [izfZeit != null ? sgnPct(izfZeit) + (jung ? '*' : '') : '–', jung ? 'IZF Haltedauer' : 'IZF p.a.']];
   return `<div class="kpis">${k.map(([v, t]) => `<div><b>${v}</b><small>${t}</small></div>`).join('')}</div>`;
 }
-const sgnPct = x => (x > 0 ? '+' : x < 0 ? '−' : '') + pct(Math.abs(x));
+// Positive Prozente ohne + (Evas Wunsch 31.12.2026: Kacheln bei hohen Kursgewinnen zu schmal), negative mit −
+const sgnPct = x => (x < 0 ? '−' : '') + pct(Math.abs(x));
 const posHinweis = '<p class="muted">Kacheln: Kurs seit Kauf = Wert gegen Einstand des heutigen Bestands (wie Parqet); IZF YTD auf ein Jahr hochgerechnet; IZF seit dem ersten Kauf, * unter einem Jahr gehalten, dann über die Haltedauer. Zeile antippen zeigt die Details. Grafik: Wert (Anteile × Kurs) und gestrichelt der Einstand, je Quartal und Stichtag der letzten 3 Jahre; Punkt antippen zeigt die Werte.</p>';
 
 function topfDetail(D, topf) {
