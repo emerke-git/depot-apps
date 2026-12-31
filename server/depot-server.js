@@ -12,7 +12,7 @@ const { parqet } = require('./lib/parqet');
 const { abrufer } = require('./lib/bestand');
 
 const VERSION = '1';
-const APPS = ['anspar', 'trading'];               // Apps mit Daten-Datei und Bestand auf dem Pi
+const APPS = ['anspar', 'trading'];               // Apps mit Parqet-Bestand und Holdings-Excel auf dem Pi
 const DATEN_APPS = APPS.concat(['finanzplan']);   // Apps, die nur ihre Daten-Datei auf dem Pi ablegen
 const STATISCH = ['/index.html', '/anspar/', '/trading/', '/entnahme/', '/finanzplan/'];
 const TYPEN = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8',
@@ -38,7 +38,7 @@ function erstellen(k, opt) {
   const bestand = abrufer({ ablage: ab, parqet: pq, konfig: k, jetzt: opt.jetzt });
   const heute = () => new Intl.DateTimeFormat('sv-SE', { timeZone: k.zeitzone || 'Europe/Berlin' }).format(opt.jetzt ? opt.jetzt() : new Date());
   // Dateien mit Tageskopien: Name auf dem Pi, Endung, Anzeige
-  const DATEIEN = [].concat(...APPS.map(a => [['daten-' + a, '.json', 'Daten ' + a], ['excel-' + a, '.xlsx', 'Excel ' + a]]));
+  const DATEIEN = [...DATEN_APPS.map(a => ['daten-' + a, '.json', 'Daten ' + a]), ...APPS.map(a => ['excel-' + a, '.xlsx', 'Excel ' + a])];
 
   const kopf = { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY' };
   function senden(res, status, body, extra) {

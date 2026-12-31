@@ -45,8 +45,8 @@ Schreibende Aufrufe (PUT, POST) nimmt der Server nur von der eigenen Adresse an 
 | Aufruf | Antwort |
 |---|---|
 | `GET /api/status` | `{ ok, version, parqet: { angemeldet, erneuerbar, clientId } }` |
-| `GET /api/daten/{anspar,trading}` | Daten-Datei, Kopfzeile `ETag`; 404 wenn noch keine |
-| `PUT /api/daten/{anspar,trading}` | Speichern. `If-Match: <ETag>` nötig, sobald es die Datei gibt. Abweichung → 409 mit aktuellem `ETag` |
+| `GET /api/daten/{anspar,trading,finanzplan}` | Daten-Datei, Kopfzeile `ETag`; 404 wenn noch keine |
+| `PUT /api/daten/{anspar,trading,finanzplan}` | Speichern. `If-Match: <ETag>` nötig, sobald es die Datei gibt. Abweichung → 409 mit aktuellem `ETag` |
 | `GET /api/excel/{anspar,trading}` | Holdings-Excel als Datei (xlsx), Kopfzeile `ETag`; 404 wenn noch keine |
 | `PUT /api/excel/{anspar,trading}` | Excel hochladen (rohe .xlsx, bis 10 MB), `If-Match` wie bei den Daten, 409 mit aktuellem `ETag` |
 | `GET /api/trading/bestand` | `{ stand, abgerufen, aktivitaeten[], positionen[], abruf: { ok, zeit, fehler, laeuft } }` |

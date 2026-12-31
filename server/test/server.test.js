@@ -244,3 +244,17 @@ test('Tageskopien: eine je Tag vor dem ersten Speichern, 14 Tage, wiederherstell
   assert.strictEqual((await schreib('/pi/wiederherstellen', { method: 'POST', body: 'datei=../konfig&datum=2027-01-02' })).status, 400);
   assert.strictEqual((await schreib('/pi/wiederherstellen', { method: 'POST', body: 'datei=daten-trading&datum=../../x' })).status, 400);
 });
+
+test('Finanzplan: Daten-Datei auf dem Pi, erzwungenes Speichern wie im Client (ETag aus der 409-Antwort)', async t => {
+  const { req, schreib } = await aufbauen(t);
+  assert.strictEqual((await req('/api/daten/finanzplan')).status, 404);
+  const r1 = await schreib('/api/daten/finanzplan', { method: 'PUT', body: '{"v":1}' });
+  assert.strictEqual(r1.status, 200);
+  const r2 = await schreib('/api/daten/finanzplan', { method: 'PUT', headers: { 'If-Match': '"veraltet"' }, body: '{"v":2}' });
+  assert.strictEqual(r2.status, 409);
+  const r3 = await schreib('/api/daten/finanzplan', { method: 'PUT', headers: { 'If-Match': r2.headers.get('etag') }, body: '{"v":2}' });
+  assert.strictEqual(r3.status, 200);
+  assert.deepStrictEqual(await (await req('/api/daten/finanzplan')).json(), { v: 2 });
+  assert.strictEqual((await req('/api/finanzplan/bestand')).status, 404, 'kein Parqet-Bestand für den Finanzplan');
+  assert.strictEqual((await req('/api/excel/finanzplan')).status, 404);
+});
