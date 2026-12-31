@@ -555,7 +555,8 @@ function aktien(D) {
         <div style="font-size:14px">${esc(r.status)}${r.hinweis ? ' <span class="muted">· ' + esc(r.hinweis) + '</span>' : ''}</div>
         <div class="kurz muted">${kurzZeile(D, posJe[r.isin])}<span class="pfeil" aria-hidden="true">›</span></div>
         <div class="adetail">${(p => p ? posKacheln(D, p) + miniGrafik(p, FARBE.Dividendenaktien) : '')(posJe[r.isin])}
-        <div class="muted" style="margin-top:4px">${mitEinz ? 'Einzahlung ' + eur(r.einzahlung) + ' · ' : ''}Deckel ${eur(r.deckel)} · im Depot ${r.anteilDepot > plan.xray.einzelwertMax ? tag(false, pct(r.anteilDepot)) : pct(r.anteilDepot)}</div></div></div>`).join('')}
+        <div class="muted" style="margin-top:4px">${mitEinz ? 'Einzahlung ' + eur(r.einzahlung) + ' · ' : ''}Deckel ${eur(r.deckel)}</div>
+        <div class="muted">${L.werte.Dividendenaktien ? pct((r.wert || 0) / L.werte.Dividendenaktien) + ' des Topfs · ' : ''}${r.anteilDepot > plan.xray.einzelwertMax ? tag(false, pct(r.anteilDepot)) : pct(r.anteilDepot)} des Depots${posJe[r.isin] && posJe[r.isin].seit ? ' · seit ' + datum(posJe[r.isin].seit) : ''}</div></div></div>`).join('')}
     </div><p class="muted">Balken: Positionswert gegen die Reinvest-Grenze von ${eur(e.reinvestGrenze)}. Einzelwert im Depot höchstens ${pct(plan.xray.einzelwertMax)}.</p>${posHinweis}${trendLegende(D)}</div>`;
   sparkBinden($('v-aktien'));
 }
