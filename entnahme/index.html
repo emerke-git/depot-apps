@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-lHGPi7xIiyRzCSPOkhos/G8lWntAYRQwJXanjuFlfNs=' 'sha256-f4/ToIBu+sNK2Yt9cLRdD29uPVq44EByDW3fd1IdksQ=' 'sha256-ZufH257R2R61hlGjwosJM1ev7pBQ9/Rvllu4ht+5gKQ=' 'sha256-FxXX0C+0HlGi8/BL1hIL74SaB1aNK8SMhjp58Ir79Lk='; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-lHGPi7xIiyRzCSPOkhos/G8lWntAYRQwJXanjuFlfNs=' 'sha256-f4/ToIBu+sNK2Yt9cLRdD29uPVq44EByDW3fd1IdksQ=' 'sha256-ZufH257R2R61hlGjwosJM1ev7pBQ9/Rvllu4ht+5gKQ=' 'sha256-v2pP63GqbN6px6ae5S9GsQTsdJVQwqe7K/Ir5V+JXaw='; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#f6f5f1">
@@ -203,6 +203,11 @@ details summary { cursor: pointer; color: var(--accent); font-size: 14px; margin
       <p class="muted">Alle Einstellungen werden in deiner Datendatei (JSON) mitgespeichert. Deine Ist-Werte haben immer Vorrang vor diesen Annahmen.</p>
       <div id="einst-form"></div>
       <div class="btns" style="margin-top:12px"><button class="b" id="einst-ok">Übernehmen und neu berechnen</button><button class="b sec" id="einst-std">Standardwerte wiederherstellen</button></div>
+    </div>
+    <div class="card">
+      <h2>Änderungen zurücknehmen</h2>
+      <p class="muted" style="margin-top:0" id="rueck-info"></p>
+      <div class="btns"><button class="b sec" id="rueck">Alle Änderungen seit dem Laden zurücknehmen</button></div>
     </div>
   </section>
 
@@ -612,6 +617,9 @@ const PFLICHT = ['J', 'B5', 'B6', 'B7', 'B9', 'B29'];
 const bereit = () => PFLICHT.every(k => typeof zustand.start[k] === 'number');
 
 let ungespeichert = false, migriert = false;
+// Stand beim Laden der Datendatei, nur im Arbeitsspeicher (nicht im Browser-Speicher). Beim Schließen ist er weg.
+let ladeStand = null, ladeZeit = null;
+const standText_ = z => JSON.stringify(Object.assign({}, z, { geaendert: null })); // Vergleich ohne Zeitstempel
 let zustand = laden();
 let szenario = 'Basis', istJahr = null;
 // Umschalter der Diagramme. Nur diese Anzeige-Einstellungen (keine Zahlen, nichts Persönliches) merkt sich der Browser.
@@ -879,6 +887,21 @@ function einstellungenBlatt() {
   (zustand.staende || []).forEach(st => { zeilen.push([]); zeilen.push([{ v: `Stand ab ${st.ab}`, f: 'fett' }, 'gilt ab diesem Jahr bis zum nächsten Stand']);
     Object.entries(st.werte).forEach(([k, w]) => { const x = ZEIT_FELDER().find(f => feldName(f.p) === k); zeilen.push([`ab ${st.ab}`, x.l, zelle(x, w), null]); }); });
   return { name: 'Einstellungen', zeilen, breiten: [26, 60, 12, 12], fixiert: 1 };
+}
+function zeigeRueck() {
+  const e = $('rueck-info'), b = $('rueck'); if (!e) return;
+  const geaendert = ladeStand !== null && ladeStand !== standText_(zustand);
+  e.textContent = ladeStand === null ? 'Möglich, sobald eine Datendatei geladen ist. Die App merkt sich den geladenen Stand nur, solange sie offen ist, nicht im Browser-Speicher.'
+    : `Stand beim Laden: ${ladeZeit.toLocaleString('de-DE')}. ${geaendert ? 'Seitdem wurde etwas geändert. Das Zurücknehmen gilt auch für bereits gespeicherte Änderungen.' : 'Seitdem wurde nichts geändert.'} Die App merkt sich diesen Stand nur, solange sie offen ist.`;
+  b.disabled = !geaendert;
+}
+function zuruecknehmen() {
+  if (ladeStand === null || ladeStand === standText_(zustand)) { toast('Keine Änderungen seit dem Laden'); return; }
+  if (!confirm(`Alle Änderungen seit dem Laden (${ladeZeit.toLocaleString('de-DE')}) zurücknehmen? Ist-Werte, Startwerte, Einstellungen und Stände kommen auf den damaligen Stand.`)) return;
+  zustand = JSON.parse(ladeStand); zustand.geaendert = new Date().toISOString();
+  standBearbeiten = null; standEntwurf = null; istJahr = null;
+  ungespeichert = true; zeigeDateistand(); alles();
+  inDateiSchreiben(true).then(ok => toast(ok ? `Zurückgenommen und in ${dateiHandle.name} gespeichert` : 'Zurückgenommen. Zum Sichern unter Ist-Werte „Daten speichern“ wählen'));
 }
 function standardWiederherstellen() {
   if (standBearbeiten !== null) return standLoeschen(standBearbeiten);
@@ -1222,6 +1245,7 @@ function importieren(file, ohneRueckfrage) {
     if (!ohneRueckfrage && lokalHatDaten && zustand.geaendert && (!neu.geaendert || neu.geaendert < zustand.geaendert) &&
         !confirm('Die Daten in diesem Browser sind neuer als die Datei oder die Datei hat kein Datum. Trotzdem laden und die Browser-Daten ersetzen?')) { fertig(false); return; }
     zustand = { version: 1, start: neu.start, ist: neu.ist, einstellungen: neu.einstellungen || zustand.einstellungen || {}, staende: neu.einstellungen ? neu.staende : (zustand.staende || []), geaendert: neu.geaendert || new Date().toISOString() };
+    ladeStand = standText_(zustand); ladeZeit = new Date();
     ungespeichert = false; speichern(true); istJahr = null; alles();
     toast(`Daten geladen: Startwerte ${Object.keys(neu.start).length ? 'ja' : 'nein'}, ${Object.keys(neu.ist).length} Ist-Jahre` + (neu.einstellungen ? (anzahlEigene() ? `, ${anzahlEigene()} eigene Einstellungen` : '') + (neu.staende.length ? `, ${neu.staende.length} Stände ab Jahr` : '') : ', Einstellungen unverändert'));
     fertig(true);
@@ -1358,7 +1382,7 @@ document.addEventListener('input', e => {
   }
 });
 // ---------- Navigation ----------
-function alles() { zeigeLeer(); zeigeCheck(); zeigeIst(); zeigeSzenario(); zeigeInfo(); zeigeEinstellungen(); }
+function alles() { zeigeLeer(); zeigeCheck(); zeigeIst(); zeigeSzenario(); zeigeInfo(); zeigeEinstellungen(); zeigeRueck(); }
 document.addEventListener('click', e => {
   const t = e.target.closest('button'); if (!t) return;
   if (t.dataset.v) { document.querySelectorAll('nav.tabs button').forEach(b => b.classList.toggle('on', b === t));
@@ -1370,6 +1394,7 @@ document.addEventListener('click', e => {
   else if (t.id === 'ist-clear') istLeeren();
   else if (t.id === 'einst-ok') einstellungenUebernehmen();
   else if (t.id === 'einst-std') standardWiederherstellen();
+  else if (t.id === 'rueck') zuruecknehmen();
   else if (t.id === 'stand-neu') standNeu();
   else if (t.dataset.standEdit) { standBearbeiten = +t.dataset.standEdit || null; if (standBearbeiten !== standEntwurf) standEntwurf = null; zeigeEinstellungen(); $('einst-titel').scrollIntoView({ behavior: 'smooth', block: 'start' }); }
   else if (t.dataset.standDel) standLoeschen(+t.dataset.standDel);
