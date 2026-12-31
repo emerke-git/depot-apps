@@ -352,7 +352,7 @@ function sortieren(liste, posVon) {
   return liste.slice().sort((a, b) => k ? k(a) - k(b) : String(a.name).localeCompare(String(b.name), 'de'));
 }
 const sortLeiste = () => `<div class="seg sortseg" style="margin-bottom:10px">${Object.entries(SORT).map(([k, t]) => `<button data-sort="${k}" class="${sortierung === k ? 'on' : ''}">${t}</button>`).join('')}</div>`;
-const kurzZeile = (D, p) => p ? `<span>Div.-Rendite ${p.divRendite ? pct(p.divRendite, 2) : '–'}${posTrend(D, p)}</span><span>Kurs ${kursVon(p) != null ? sgnPct(kursVon(p)) : '–'}</span>` : '';
+const kurzZeile = (D, p) => p ? `<span>Div.-Rendite ${p.divRendite ? pct(p.divRendite, 2) : '–'}${posTrend(D, p)}</span><span>Kurs seit Kauf ${kursVon(p) != null ? sgnPct(kursVon(p)) : '–'}</span>` : '';
 function toepfe(D) {
   const tabs = [['ueberblick', 'Überblick'], ['Wachstum', 'Wachstum'], ['Dividenden-ETFs', 'Dividenden-ETFs']];
   const seg = `<div class="seg" style="margin-bottom:12px">${tabs.map(([k, t]) => `<button data-topf="${k}" class="${topfTab === k ? 'on' : ''}">${t}</button>`).join('')}</div>`;
@@ -418,11 +418,11 @@ function posKacheln(D, p) {
   const jung = p.seit && (Kern.d(p.datum) - Kern.d(p.seit)) / 864e5 < 365;
   const izfZeit = p.izf != null && jung ? Math.pow(1 + p.izf, (Kern.d(p.datum) - Kern.d(p.seit)) / 864e5 / 365) - 1 : p.izf;
   const k = [[p.divRendite ? pct(p.divRendite, 2) + posTrend(D, p) : '–', 'Div.-Rendite'], [p.dividende != null ? eur(p.dividende) : '–', 'Dividende p.a.'],
-    [p.einstand > 0 ? sgnPct(p.wert / p.einstand - 1) : '–', 'Kurs'], [p.izfYtd != null ? sgnPct(p.izfYtd) : '–', 'IZF YTD'], [izfZeit != null ? sgnPct(izfZeit) + (jung ? '*' : '') : '–', jung ? 'IZF Haltedauer' : 'IZF p.a.']];
+    [p.einstand > 0 ? sgnPct(p.wert / p.einstand - 1) : '–', 'Kurs seit Kauf'], [p.izfYtd != null ? sgnPct(p.izfYtd) : '–', 'IZF YTD'], [izfZeit != null ? sgnPct(izfZeit) + (jung ? '*' : '') : '–', jung ? 'IZF Haltedauer' : 'IZF p.a.']];
   return `<div class="kpis">${k.map(([v, t]) => `<div><b>${v}</b><small>${t}</small></div>`).join('')}</div>`;
 }
 const sgnPct = x => (x > 0 ? '+' : x < 0 ? '−' : '') + pct(Math.abs(x));
-const posHinweis = '<p class="muted">Kacheln: Kurs = Wert gegen Einstand des heutigen Bestands (wie Parqet); IZF YTD auf ein Jahr hochgerechnet; IZF seit dem ersten Kauf, * unter einem Jahr gehalten, dann über die Haltedauer. Zeile antippen zeigt die Details. Grafik: Wert (Anteile × Kurs) und gestrichelt der Einstand, je Quartal und Stichtag der letzten 3 Jahre; Punkt antippen zeigt die Werte.</p>';
+const posHinweis = '<p class="muted">Kacheln: Kurs seit Kauf = Wert gegen Einstand des heutigen Bestands (wie Parqet); IZF YTD auf ein Jahr hochgerechnet; IZF seit dem ersten Kauf, * unter einem Jahr gehalten, dann über die Haltedauer. Zeile antippen zeigt die Details. Grafik: Wert (Anteile × Kurs) und gestrichelt der Einstand, je Quartal und Stichtag der letzten 3 Jahre; Punkt antippen zeigt die Werte.</p>';
 
 function topfDetail(D, topf) {
   const L = D.letzt, jahr = +L.datum.slice(0, 4), z = L.toepfe[topf] || {};
