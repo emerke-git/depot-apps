@@ -3,7 +3,7 @@
 'use strict';
 const $ = id => document.getElementById(id);
 let d = null, meta = {}, ungespeichert = false, speicherFehler = false, modus = 'datei', letzterBericht = null, bereit = null;
-const ui = { view: 'uebersicht', erfArt: 'auto', progJahr: null, planJahr: null, einheit: 'monat', alleJahre: false, abschlussJahr: null, planungJahr: null, nurMarkiert: false, protArt: 'auto', protJahr: null, verborgen: false, planBereich: 'cashflow', alteEreignisse: false, eingabe: 'plan', abschlussFilter: 'alle' };
+const ui = { view: 'uebersicht', erfArt: 'auto', progJahr: null, planJahr: null, einheit: 'monat', alleJahre: false, abschlussJahr: null, planungJahr: null, nurMarkiert: false, protArt: 'auto', protJahr: null, verborgen: false, planBereich: 'cashflow', alteEreignisse: false, eingabe: 'plan', abschlussFilter: 'alle', hilfe: {} };
 const heute = () => new Date().toISOString().slice(0, 10);
 const aktJahr = () => new Date().getFullYear();
 
@@ -142,6 +142,9 @@ function jahrWahl(art, jahr, liste) {
   const i = liste.indexOf(jahr);
   return `<div class="jahrwahl"><button data-aktion="jahr" data-art="${art}" data-jahr="${liste[i - 1] || ''}"${i <= 0 ? ' disabled' : ''}>‹</button><b>${jahr || '–'}</b><button data-aktion="jahr" data-art="${art}" data-jahr="${liste[i + 1] || ''}"${i < 0 || i >= liste.length - 1 ? ' disabled' : ''}>›</button></div>`;
 }
+// Erklärtexte eingeklappt; der Zustand bleibt über das Neuzeichnen erhalten
+const hilfe = (key, html) => `<details class="hilfe" data-hilfe="${key}"${ui.hilfe[key] ? ' open' : ''}><summary>ⓘ So funktioniert's</summary><p class="klein">${html}</p></details>`;
+document.addEventListener('toggle', e => { const h = e.target && e.target.dataset && e.target.dataset.hilfe; if (h) ui.hilfe[h] = e.target.open; }, true);
 const seg = (feld, optionen, wert) => `<div class="seg">${optionen.map(([v, t]) => `<button data-aktion="seg" data-feld="${feld}" data-wert="${v}"${String(wert) === String(v) ? ' class="on"' : ''}>${t}</button>`).join('')}</div>`;
 
 // ---------- Übersicht ----------
@@ -176,8 +179,8 @@ const regelMark = (p, jahr) => {
 };
 const notizInfo = p => p.notiz ? `<button class="info" data-aktion="notiz" data-id="${p.id}" aria-label="Notiz anzeigen">ⓘ</button>${notizOffen.has(p.id) ? `<span class="q notiz">${esc(p.notiz)}</span>` : ''}` : '';
 // ---------- Jahresplan ----------
-const BEREICHE = [['cashflow', 'Cashflow'], ['vermoegen', 'Vermögen'], ['rente', 'Rentenpunkte']];
-const bereichWahl = () => `<div class="leiste" style="margin-bottom:10px">${seg('planBereich', BEREICHE, ui.planBereich)}</div>`;
+const BEREICHE = [['cashflow', 'Cashflow'], ['vermoegen', 'Vermögen'], ['rente', 'Rente']];
+const bereichWahl = () => `<div class="leiste kompakt" style="margin-bottom:10px">${seg('planBereich', BEREICHE, ui.planBereich)}</div>`;
 function renderPlan() {
   if (ui.planBereich === 'vermoegen') return renderVermoegen();
   if (ui.planBereich === 'rente') return renderRente();
@@ -186,9 +189,9 @@ function renderPlan() {
   const y = ui.planJahr, jd = d.jahre[y] || {}, mitIst = !!(jd.ist);
   const an = esc(Kern.alternativName(d)), sz = ui.eingabe === 'alt';
   const szBand = sz ? `<div class="szband">◆ Du bearbeitest das Szenario „${an}“. Blasse Werte folgen dem Plan; ein Tipp auf eine Position öffnet sie im Szenario.</div>` : '';
-  const kopf = `<div class="card${sz ? ' sz' : ''}">${bereichWahl()}<div class="leiste"><span class="klein">Eingabe</span>${seg('eingabe', [['plan', 'Plan'], ['alt', an]], ui.eingabe)}</div>${szBand}<div class="leiste">${ui.alleJahre ? '<b>Alle Jahre</b>' : jahrWahl('plan', y, jahre)}
-    ${seg('einheit', [['monat', 'Monat'], ['jahr', 'Jahr']], ui.einheit)}${seg('alleJahre', [['false', 'Ein Jahr'], ['true', 'Alle Jahre']], ui.alleJahre)}</div>
-    <p class="klein" style="margin-bottom:0">Werte ${einh()}, Ausgaben positiv. Tippe auf eine Position, um sie für alle Jahre zu bearbeiten. ↻ = Regel, ƒ = Formel (blass: gilt in anderen Jahren). ${Kern.alternativVorhanden(d) ? `◆ = Wert im Szenario „${esc(Kern.alternativName(d))}“. ` : ''}${ui.alleJahre ? '' : jahrStatus(y)}</p></div>`;
+  // Zwei Zeilen: Bereich und Eingabe (Plan/Szenario), darunter Jahr, Einheit und Ein Jahr/Alle Jahre
+  const kopf = `<div class="card${sz ? ' sz' : ''}"><div class="leiste kompakt" style="margin-bottom:8px">${seg('planBereich', BEREICHE, ui.planBereich)}<div title="Szenario „${an}“">${seg('eingabe', [['plan', 'Plan'], ['alt', '◆ Szenario']], ui.eingabe)}</div></div>${szBand}<div class="leiste kompakt">${ui.alleJahre ? '<b>Alle Jahre</b>' : jahrWahl('plan', y, jahre)}${seg('einheit', [['monat', 'Monat'], ['jahr', 'Jahr']], ui.einheit)}${seg('alleJahre', [['false', '1 Jahr'], ['true', 'Alle']], ui.alleJahre)}</div>
+    <p class="klein" style="margin-bottom:0">Werte ${einh()}, Ausgaben positiv. ${ui.alleJahre ? '' : jahrStatus(y)}</p>${hilfe('planung', `Tippe auf eine Position, um sie für alle Jahre zu bearbeiten. ↻ = Regel, ƒ = Formel (blass: gilt in anderen Jahren). ${Kern.alternativVorhanden(d) ? `◆ = Wert im Szenario „${esc(Kern.alternativName(d))}“. ` : ''}`)}</div>`;
   let tabelle;
   if (sz) tabelle = szenarioTabelle(jahre, y, mitIst);
   else if (ui.alleJahre) {
@@ -209,7 +212,7 @@ function renderPlan() {
     const delta = (a, b) => a == null || b == null ? null : mitIst ? b - a : a - b;
     // gleiche Schwellen wie bei „Folgejahr vorbereiten“: Betrag und Prozent müssen beide überschritten sein
     const E = d.einstellungen, auffaellig = (a, b) => Kern.abweichungAuffaellig(d, a, b, mitIst);
-    tabelle = `<div class="card"><div class="scroll"><table><tr><th class="l">Position</th><th>${sp[0]}</th><th>${sp[1]}</th><th>${sp[2]}</th></tr>
+    tabelle = `<div class="card"><div class="scroll"><table class="eng"><tr><th class="l">Position</th><th>${sp[0]}</th><th>${sp[1]}</th><th>${sp[2]}</th></tr>
       ${d.gruppen.map(g => `<tr class="gr"><td class="l" colspan="4">${esc(g.name)}${g.richtung === 'ein' && !/einnahm/i.test(g.name) ? ' <span class="klein">Einnahmen</span>' : ''}</td></tr>` +
         Kern.positionenVon(d, g.id).filter(p => Kern.positionSichtbar(p, y) || (mitIst && (Kern.wertAus(d, p, y, 'ist') != null || Kern.wertAus(d, p, y, 'planStand') != null))).map(p => { const [a, b] = werte(p); const t = p.textwerte[y]; return `<tr class="klick${auffaellig(a, b) ? ' mark' : ''}" data-aktion="editor" data-id="${p.id}"><td class="l">${esc(p.name)}${regelMark(p, y)}${notizInfo(p)}${t ? `<span class="q">${esc(t)}</span>` : ''}${!mitIst && p.alt && Kern.istZahl(p.alt[y]) ? `<span class="q alt">◆ ${esc(Kern.alternativName(d))}: ${eur(anz(p.alt[y]))}</span>` : ''}</td><td>${eur(anz(a))}</td><td>${eur(anz(b))}</td><td>${eur(anz(delta(a, b)))}</td></tr>`; }).join('') +
         (() => { const [a, b] = sum(g.id); return `<tr class="sum"><td class="l">Summe ${esc(g.name)}</td><td>${eur(anz(a))}</td><td>${eur(anz(b))}</td><td>${eur(anz(delta(a, b)))}</td></tr>`; })()).join('')}
@@ -389,7 +392,7 @@ function renderVermoegen() {
   const erledigt = R ? ereignisse.filter(e => e.jahr <= R.start).length : 0;
   const sichtbar = ui.alteEreignisse || !R ? ereignisse : ereignisse.filter(e => e.jahr > R.start);
   $('v-plan').innerHTML = `<div class="card">${bereichWahl()}
-    <p class="klein" style="margin:6px 0 0">Stand zum 31.12. Fett: Ist. ${R ? `Konten mit Regel rechnet die App ab Ende ${R.start}: Anfang × (1 + Rendite oder Zins) + Sparrate + Überschuss + Rentenpunkte + Ereignisse. Tippe auf einen gerechneten Wert für die Zerlegung, auf ein Konto für Regel und Werte.` : 'Tippe auf ein Konto, um Werte, Notiz und Rendite zu ändern.'} * = Notiz.</p>
+    <p class="klein" style="margin:6px 0 0">Stand zum 31.12. Fett: Ist. * = Notiz.</p>${hilfe('planungV', `${R ? `Konten mit Regel rechnet die App ab Ende ${R.start}: Anfang × (1 + Rendite oder Zins) + Sparrate + Überschuss + Rentenpunkte + Ereignisse. Tippe auf einen gerechneten Wert für die Zerlegung, auf ein Konto für Regel und Werte.` : 'Tippe auf ein Konto, um Werte, Notiz und Rendite zu ändern.'}`)}
     <p class="klein" style="margin:8px 0 0">Rendite ${pct(V.rendite)} % · Zins ${pct(V.zinssatz)} % vor Steuer · Steuer ${pct3(V.steuer)} % · Überschuss auf ${esc(V.ueberschussKonto ? kontoName(V.ueberschussKonto) : 'kein Konto')} (Giro behält ${dez(d.einstellungen.giroReserve)} €) · <a class="lnk" data-v="einst">in den Einstellungen ändern</a></p>
     ${R && Kern.alternativVorhanden(d) ? `<div class="leiste" style="margin-top:8px"><span class="klein">Rechnung mit</span>${seg('altRechnung', [['plan', 'Plan'], ['alt', esc(Kern.alternativName(d))]], Kern.alternativAktiv(d) ? 'alt' : 'plan')}</div>` : ''}
     ${R ? '' : `<div class="btns"><button class="b sec" data-aktion="rechnung-an">Vermögen selbst rechnen</button></div>`}</div>
@@ -562,8 +565,8 @@ function vermoegenAbschlussHtml(y) {
   const filter = seg('abschlussFilter', [['alle', 'Alle'], ['abweichung', `Abweichungen (${Kern.abschlussFiltern(mit, 'abweichung').length})`], ['offen', `noch nicht bestätigt (${offen})`]], vf);
   const kaeufe = v.kaeufe.map(x => { const c = x.bestaetigt ? ' class="ok"' : ' class="vs"'; return `<tr><td class="l">${esc(x.text || String(x.jahr))}<span class="q">Plan ${eur(x.planBetrag)} · ${punkteText(x.planPunkte)} Punkte</span></td>
     <td><input${c} data-av="betrag" data-id="${x.id}" inputmode="decimal" value="${String(x.betrag).replace('.', ',')}"></td><td><input${c} data-av="punkte" data-id="${x.id}" inputmode="decimal" value="${String(x.punkte).replace('.', ',')}"></td><td><input${c} data-av="erstattung" data-id="${x.id}" inputmode="decimal" value="${String(x.erstattung).replace('.', ',')}"></td></tr>`; }).join('');
-  return `<div class="card"><h2>Vermögen zum 31.12.${y}</h2><div class="leiste">${filter}</div>
-    <p class="klein">Trage die Kontostände zum Jahresende ein. Blasse Felder sind Vorschläge (Prognose aus dem Monatscheck, sonst Plan) und folgen dem Monatscheck, bis du sie änderst oder mit ✓ bestätigst. Gerechnete Konten (Rendite oder Zins) starten danach automatisch vom Ist. Bei Konten mit festen Werten wählst du unter dem Konto, ob die Folgejahre um die Differenz verschoben werden, auf Wunsch samt Rendite. Konten ohne Plan für ${y} trägst du unter „Weitere Konten“ ein.</p>
+  return `<div class="card"><h2>Vermögen zum 31.12.${y}</h2><div class="leiste kompakt">${filter}</div>
+    <p class="klein">Trage die Kontostände zum Jahresende ein. Blasse Felder sind Vorschläge.</p>${hilfe('abschlussV', `Blasse Felder sind Vorschläge (Prognose aus dem Monatscheck, sonst Plan) und folgen dem Monatscheck, bis du sie änderst oder mit ✓ bestätigst. Gerechnete Konten (Rendite oder Zins) starten danach automatisch vom Ist. Bei Konten mit festen Werten wählst du unter dem Konto, ob die Folgejahre um die Differenz verschoben werden, auf Wunsch samt Rendite. Konten ohne Plan für ${y} trägst du unter „Weitere Konten“ ein.`)}
     ${vf === 'offen' && offen ? `<div class="btns" style="margin-bottom:8px"><button class="b sec" data-aktion="ab-alle-bestaetigen" data-teil="vermoegen">Alle ${offen} Vorschläge bestätigen</button></div>` : ''}
     <div class="scroll"><table class="fix1 abt"><tr><th class="l">Konto</th><th>Plan</th><th>Ist</th></tr>${zeilen}</table></div>
     ${ohneZeilen ? `<details class="mehr"><summary>Weitere Konten ohne Plan für ${y} (${ohne.length})</summary><div class="scroll"><table class="fix1 abt"><tr><th class="l">Konto</th><th>Plan</th><th>Ist</th></tr>${ohneZeilen}</table></div></details>` : ''}
@@ -644,8 +647,8 @@ function renderWechsel() {
     }).join('') || '<tr><td class="l muted" colspan="3">Keine Position für diesen Filter.</td></tr>';
     const offen = Kern.abschlussFiltern(an.zeilen, 'offen').length, pgN = Kern.abschlussFiltern(an.zeilen, 'protokoll-geaendert').length;
     const filter = seg('abschlussFilter', [['alle', 'Alle'], ['abweichung', `Abweichungen (${Kern.abschlussFiltern(an.zeilen, 'abweichung').length})`], ['ohne-protokoll', `ohne Protokolleintrag (${Kern.abschlussFiltern(an.zeilen, 'ohne-protokoll').length})`], ['offen', `noch nicht bestätigt (${offen})`]].concat(pgN || ui.abschlussFilter === 'protokoll-geaendert' ? [['protokoll-geaendert', `Protokoll geändert (${pgN})`]] : []), ui.abschlussFilter);
-    abschluss = `<div class="leiste">${seg('einheit', [['monat', 'pro Monat'], ['jahr', 'pro Jahr']], ui.einheit)}</div>${psHinweis}<div class="leiste">${filter}</div>
-      <p class="klein">Werte ${einh()}. Gespeichert werden Jahreswerte. Blasse Felder sind Vorschläge (Protokollsummen, letzte Prognose oder Plan). Sie folgen weiter dem Monatscheck, bis du sie änderst oder mit ✓ bestätigst. Kräftige Felder hast du eingetragen; sie bleiben stehen. Ändert sich danach die Protokollsumme, steht darunter „Protokoll jetzt“ zum Übernehmen. Bei einer Abweichung wählst du unter der Position, ob die Folgejahre angepasst werden: „Differenz übernehmen“ verschiebt die geplanten Werte um dieselbe Differenz, „ab Ist mit Inflation“ schreibt sie neu fort, „nach Regel“ rechnet ab Ist mit der gespeicherten Regel (ⓘ zeigt sie). Der Entwurf wird mit der Daten-Datei gespeichert.</p>
+    abschluss = `<div class="leiste">${seg('einheit', [['monat', 'pro Monat'], ['jahr', 'pro Jahr']], ui.einheit)}</div>${psHinweis}<div class="leiste kompakt">${filter}</div>
+      <p class="klein">Werte ${einh()}. Blasse Felder sind Vorschläge, kräftige hast du eingetragen.</p>${hilfe('abschluss', `Gespeichert werden Jahreswerte. Blasse Felder sind Vorschläge (Protokollsummen, letzte Prognose oder Plan). Sie folgen weiter dem Monatscheck, bis du sie änderst oder mit ✓ bestätigst. Kräftige Felder hast du eingetragen; sie bleiben stehen. Ändert sich danach die Protokollsumme, steht darunter „Protokoll jetzt“ zum Übernehmen. Bei einer Abweichung wählst du unter der Position, ob die Folgejahre angepasst werden: „Differenz übernehmen“ verschiebt die geplanten Werte um dieselbe Differenz, „ab Ist mit Inflation“ schreibt sie neu fort, „nach Regel“ rechnet ab Ist mit der gespeicherten Regel (ⓘ zeigt sie). Der Entwurf wird mit der Daten-Datei gespeichert.`)}
       ${ui.abschlussFilter === 'offen' && offen ? `<div class="btns" style="margin-bottom:8px"><button class="b sec" data-aktion="ab-alle-bestaetigen" data-teil="cashflow">Alle ${offen} Vorschläge bestätigen</button></div>` : ''}
       <div class="scroll"><table class="fix1 abt"><tr><th class="l">Position</th><th>Plan</th><th>Ist</th></tr>${zeilen}</table></div>
       <div class="sumleiste"><span>Überschuss pro Monat</span><span>Plan <b>${eur(Kern.anzeigeWert(einP - ausP, 'monat'))}</b></span><span>Ist <b>${eur(Kern.anzeigeWert(ein - aus, 'monat'))}</b></span>${an.szenario ? `<span style="color:var(--accent)">◆ ${esc(an.szenario.name)} <b>${eur(an.szenario.uebrigMonat)}</b></span>` : ''}</div>
@@ -662,14 +665,13 @@ function renderWechsel() {
     const markiert = pv.filter(x => x.markiert).length;
     const liste = ui.nurMarkiert ? pv.filter(x => x.markiert) : pv;
     planung = `<div class="leiste">${jahrWahl('planung', py, kandidaten)}${seg('nurMarkiert', [['false', 'Alle'], ['true', 'Nur markierte (' + markiert + ')']], ui.nurMarkiert)}${seg('einheit', [['monat', 'pro Monat'], ['jahr', 'pro Jahr']], ui.einheit)}</div>
-      <p class="klein">Werte ${einh()}. Basis ist das ${pv[0] && pv[0].basisArt === 'ist' ? 'Ist' : 'Plan'} ${py - 1}. Markiert: Plan weicht um mehr als ${Math.round(d.einstellungen.schwelleProzent * 100)} % und mehr als ${eur(d.einstellungen.schwelleBetrag)} von der Basis ab. ${jahrStatus(py)}</p>
+      <p class="klein">Werte ${einh()}. Basis ist das ${pv[0] && pv[0].basisArt === 'ist' ? 'Ist' : 'Plan'} ${py - 1}. ${jahrStatus(py)}</p>${hilfe('folgejahr', `Markiert: Plan weicht um mehr als ${Math.round(d.einstellungen.schwelleProzent * 100)} % und mehr als ${eur(d.einstellungen.schwelleBetrag)} von der Basis ab. „Plan ändern“ setzt den Wert aus „+ Inflation“ nur für ${py}. Für die Folgejahre nutzt du die Position in der Planung („ab Jahr …“). Positionen mit ƒ rechnet eine Formel; sie sind hier nur lesbar und rechnen nach jeder Änderung ihrer Quellen sofort neu.`)}
       <div class="scroll"><table class="fix1"><tr><th class="l">Position</th><th>Basis ${py - 1}</th><th>+ Inflation</th><th>Plan ${py}</th><th></th></tr>
       ${d.gruppen.map(g => { const l = liste.filter(x => x.gruppe === g.id); return l.length ? `<tr class="gr"><td class="l">${esc(g.name)}</td><td colspan="4"></td></tr>` + l.map(x => `<tr${x.markiert ? ' class="mark"' : ''}><td class="l">${esc(x.name)}${x.grund ? `<span class="q">${esc(x.grund)}</span>` : ''}</td><td>${eur(anz(x.basis))}</td><td>${eur(anz(x.vorschlag))}</td>
         <td>${x.formel ? `<input readonly tabindex="-1" style="opacity:.6" value="${eingabeWert(x.plan)}" aria-label="per Formel berechnet">` : `<input data-pl="plan" data-id="${x.id}" inputmode="decimal" value="${eingabeWert(x.plan)}">`}</td>
         <td>${x.formel ? `<button class="info" data-aktion="regel-info" data-id="${x.id}" data-jahr="${py}" title="Formel anzeigen" aria-label="Formel anzeigen">ƒ</button>` : x.vorschlag != null ? `<button class="b sec" style="padding:4px 8px;font-size:13px" data-aktion="pl-vorschlag" data-id="${x.id}" data-wert="${x.vorschlag}" title="Wert aus „+ Inflation“ als Plan ${py} setzen">← Plan ändern</button>` : ''}</td></tr>`).join('') : ''; }).join('')}
       </table></div>
-      <div class="btns" style="margin-top:12px"><button class="b" data-aktion="festschreiben">Plan ${py} festschreiben</button><button class="b sec" data-aktion="neue-position">+ Position</button><button class="b sec" data-aktion="view-plan-jahr" data-jahr="${py}">Alle Jahre der Positionen bearbeiten</button></div>
-      <p class="klein">„Plan ändern“ setzt den Wert aus „+ Inflation“ nur für ${py}. Für die Folgejahre nutzt du die Position in der Planung („ab Jahr …“). Positionen mit ƒ rechnet eine Formel; sie sind hier nur lesbar und rechnen nach jeder Änderung ihrer Quellen sofort neu.</p>`;
+      <div class="btns" style="margin-top:12px"><button class="b" data-aktion="festschreiben">Plan ${py} festschreiben</button><button class="b sec" data-aktion="neue-position">+ Position</button><button class="b sec" data-aktion="view-plan-jahr" data-jahr="${py}">Alle Jahre der Positionen bearbeiten</button></div>`;
   }
   // Zwei Unterseiten: Abschluss (Cashflow, Vermögen, Rentenpunkte, Knopf am Ende) und Planung
   if (!ui.wechselTeil) ui.wechselTeil = y && !zu ? 'abschluss' : 'planen';
@@ -1000,7 +1002,7 @@ function renderPrognose() {
     <div class="tiles" style="margin-top:12px"><div class="tile"><div class="v">${eur(s.uebrigMonat)}</div><div class="l">Überschuss pro Monat, Prognose</div></div>
     <div class="tile"><div class="v">${eur(plan.uebrigMonat)}</div><div class="l">${jd.planStand ? 'Plan 1.1.' : 'Plan'}</div></div>
     <div class="tile"><div class="v">${lp ? eur(lp.uebrigMonat) : '–'}</div><div class="l">${lp ? 'Stand vom ' + datum(lp.datum) : 'noch kein Stand gespeichert'}</div></div></div>
-    <p class="klein">Stichtag ${datum(stichtag)}. Protokollierte Positionen werden aus den Einträgen hochgerechnet, alle anderen folgen dem Plan, bis du einen eigenen Wert einträgst. Eigene Werte gelten bis zum Jahresende.</p>
+    <p class="klein">Stichtag ${datum(stichtag)}.</p>${hilfe('monatscheck', `Protokollierte Positionen werden aus den Einträgen hochgerechnet, alle anderen folgen dem Plan, bis du einen eigenen Wert einträgst. Eigene Werte gelten bis zum Jahresende.`)}
     </div>
     <div class="card"><div class="scroll"><table><tr><th class="l">Position</th><th>Plan</th><th>Ist bisher</th><th>Prognose ${einh()}</th><th>Abw.</th></tr>
     ${d.gruppen.map(g => `<tr class="gr"><td class="l" colspan="5">${esc(g.name)}</td></tr>` + l.filter(x => x.gruppe === g.id).map(x => `<tr${x.manuell != null ? ' class="mark"' : ''}><td class="l">${esc(x.name)}<span class="q">${x.manuell != null ? 'eigener Wert · rechnerisch ' + eur(anz(x.rechnerisch)) : artText[x.art]}</span></td><td>${eur(anz(x.plan))}</td><td>${x.ist == null ? '' : eur(anz(x.ist))}</td>
@@ -1033,9 +1035,9 @@ function vermoegenPrognoseHtml(y) {
   const vp = Kern.vermoegenPrognose(d, y);
   let sp = 0, sv = 0;
   const zeilen = vp.konten.map(k => { const v = k.prognose != null ? k.prognose : k.plan; sp += k.plan || 0; sv += v || 0;
-    return `<tr${k.prognose != null ? ' class="mark"' : ''}><td class="l">${esc(k.name)}<button class="info" data-aktion="vp-rechner" data-id="${k.id}" aria-label="Rechner" title="Rechner">🧮</button></td><td>${eur(k.plan)}</td><td><input data-vp="${k.id}" inputmode="decimal" placeholder="${k.plan != null ? zahlText(k.plan) : ''}" value="${k.prognose != null ? zahlText(k.prognose) : ''}"></td><td>${k.prognose != null && k.plan != null ? eur(k.prognose - k.plan) : ''}</td></tr>`; }).join('');
+    return `<tr${k.prognose != null ? ' class="mark"' : ''}><td class="l">${esc(k.name)}<button class="info" data-aktion="vp-rechner" data-id="${k.id}" aria-label="Rechner" title="Rechner"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8M8 12h.01M12 12h.01M16 12h.01M8 16h.01M12 16h.01M16 16h.01"/></svg></button></td><td>${eur(k.plan)}</td><td><input data-vp="${k.id}" inputmode="decimal" placeholder="${k.plan != null ? zahlText(k.plan) : ''}" value="${k.prognose != null ? zahlText(k.prognose) : ''}"></td><td>${k.prognose != null && k.plan != null ? eur(k.prognose - k.plan) : ''}</td></tr>`; }).join('');
   return `<div class="card"><h2>Vermögen zum 31.12.${y} (Prognose)</h2>
-    <p class="klein">Dein erwarteter Kontostand am Jahresende, zum Beispiel beim monatlichen Check. Leer = Rechnung. ${vp.datum ? 'Zuletzt geändert am ' + datum(vp.datum) + '. ' : ''}Beim Jahresabschluss sind diese Werte als Ist vorbelegt. „Stand speichern“ oben nimmt Cashflow und Vermögen in den Verlauf auf.</p>
+    <p class="klein">Erwarteter Kontostand am Jahresende. Leer = Rechnung. ${vp.datum ? 'Zuletzt geändert am ' + datum(vp.datum) + '.' : ''}</p>${hilfe('monatscheckV', `Zum Beispiel beim monatlichen Check. Beim Jahresabschluss sind diese Werte als Ist vorbelegt. „Stand speichern“ oben nimmt Cashflow und Vermögen in den Verlauf auf.`)}
     <div class="scroll"><table class="fix1"><tr><th class="l">Konto</th><th>Rechnung</th><th>Prognose</th><th>Abw.</th></tr>${zeilen}
     <tr class="sum"><td class="l">Summe</td><td>${eur(sp)}</td><td>${eur(sv)}</td><td>${eur(sv - sp)}</td></tr></table></div></div>`;
 }
