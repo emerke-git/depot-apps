@@ -352,7 +352,7 @@ function sortieren(liste, posVon) {
   return liste.slice().sort((a, b) => k ? k(a) - k(b) : String(a.name).localeCompare(String(b.name), 'de'));
 }
 const sortLeiste = () => `<div class="seg sortseg" style="margin-bottom:10px">${Object.entries(SORT).map(([k, t]) => `<button data-sort="${k}" class="${sortierung === k ? 'on' : ''}">${t}</button>`).join('')}</div>`;
-const kurzZeile = (D, p) => p ? `<span>Div.-Rendite ${p.divRendite ? pct(p.divRendite, 2) : '–'}</span><span>Kurs ${kursVon(p) != null ? sgnPct(kursVon(p)) : '–'}</span>` : '';
+const kurzZeile = (D, p) => p ? `<span>Div.-Rendite ${p.divRendite ? pct(p.divRendite, 2) : '–'}${posTrend(D, p)}</span><span>Kurs ${kursVon(p) != null ? sgnPct(kursVon(p)) : '–'}</span>` : '';
 function toepfe(D) {
   const tabs = [['ueberblick', 'Überblick'], ['Wachstum', 'Wachstum'], ['Dividenden-ETFs', 'Dividenden-ETFs']];
   const seg = `<div class="seg" style="margin-bottom:12px">${tabs.map(([k, t]) => `<button data-topf="${k}" class="${topfTab === k ? 'on' : ''}">${t}</button>`).join('')}</div>`;
@@ -444,7 +444,7 @@ function topfDetail(D, topf) {
     <div class="card"><h2>Positionen</h2>${sortLeiste()}<div class="aliste">
       ${pos.map(p => `<div class="arow${offenePos.has(p.isin) ? ' offen' : ''}" data-pos="${esc(p.isin)}"><div class="akopf"><div><b>${esc(p.name)}</b></div><div class="aw">${eur(p.wert)}</div></div>
         <div class="bar" style="height:6px;margin:6px 0;background:var(--grid)"><span style="width:${(p.wert || 0) / max * 100}%;background:${FARBE[topf]}"></span></div>
-        <div class="kurz muted">${kurzZeile(D, p)}${posTrend(D, p)}<span class="pfeil" aria-hidden="true">›</span></div>
+        <div class="kurz muted">${kurzZeile(D, p)}<span class="pfeil" aria-hidden="true">›</span></div>
         <div class="adetail">${posKacheln(D, p)}${miniGrafik(p, FARBE[topf])}
         <div class="muted" style="margin-top:4px">${pct((p.wert || 0) / summe)} des Topfs · ${pct((p.wert || 0) / L.wert)} des Depots${p.seit ? ' · seit ' + datum(p.seit) : ''}</div></div></div>`).join('')}
     </div><p class="muted">Balken: Positionswert im Verhältnis zur größten Position des Topfs. Werte aus dem Stichtag der Holdings-Excel.</p>${posHinweis}${trendLegende(D)}</div>
@@ -552,7 +552,7 @@ function aktien(D) {
       ${rows.map(r => `<div class="arow${offenePos.has(r.isin) ? ' offen' : ''}" data-pos="${esc(r.isin)}"><div class="akopf"><div><b>${esc(r.name)}</b> <span class="tag">${esc(r.rolle)}</span></div><div class="aw">${r.wert ? eur(r.wert) : '–'}</div></div>
         <div class="bar" style="height:6px;margin:6px 0;background:var(--grid)"><span style="width:${Math.min(100, r.wert / e.reinvestGrenze * 100)}%;background:var(--s3)"></span></div>
         <div style="font-size:14px">${esc(r.status)}${r.hinweis ? ' <span class="muted">· ' + esc(r.hinweis) + '</span>' : ''}</div>
-        <div class="kurz muted">${kurzZeile(D, posJe[r.isin])}${posJe[r.isin] ? posTrend(D, posJe[r.isin]) : ''}<span class="pfeil" aria-hidden="true">›</span></div>
+        <div class="kurz muted">${kurzZeile(D, posJe[r.isin])}<span class="pfeil" aria-hidden="true">›</span></div>
         <div class="adetail">${(p => p ? posKacheln(D, p) + miniGrafik(p, FARBE.Dividendenaktien) : '')(posJe[r.isin])}
         <div class="muted" style="margin-top:4px">${mitEinz ? 'Einzahlung ' + eur(r.einzahlung) + ' · ' : ''}Deckel ${eur(r.deckel)} · im Depot ${r.anteilDepot > plan.xray.einzelwertMax ? tag(false, pct(r.anteilDepot)) : pct(r.anteilDepot)}</div></div></div>`).join('')}
     </div><p class="muted">Balken: Positionswert gegen die Reinvest-Grenze von ${eur(e.reinvestGrenze)}. Einzelwert im Depot höchstens ${pct(plan.xray.einzelwertMax)}.</p>${posHinweis}${trendLegende(D)}</div>`;
