@@ -378,11 +378,11 @@ function miniGrafik(p, farbe) {
   const w = pk.map(z => ({ datum: z.datum, v: z.wert })), e = pk.filter(z => z.einstand != null).map(z => ({ datum: z.datum, v: z.einstand }));
   const mmjj = s => s.slice(5, 7) + '/' + s.slice(0, 4);
   // Punkte als Linien der Länge 0 mit runden Enden: bleiben rund, obwohl die Grafik in die Breite gezogen wird
-  const punkt = z => { const [x, y] = xy({ datum: z.datum, v: z.wert }).split(','); return `<line x1="${x}" y1="${y}" x2="${x}" y2="${y}" stroke="${farbe}" stroke-width="5" stroke-linecap="round" vector-effect="non-scaling-stroke"/>`; };
+  const punkte = `<path d="${pk.map(z => 'M' + xy({ datum: z.datum, v: z.wert }) + 'h0').join('')}" stroke="${farbe}" stroke-width="5" stroke-linecap="round" vector-effect="non-scaling-stroke"/>`;
   const id = sparkDaten.length;
   sparkDaten.push(pk.map(z => { const px = (Kern.d(z.datum).getTime() - t0) / (t1 - t0 || 1) * W;
     return { x: px / W, px, html: `<b>${datum(z.datum)}</b><br>Wert ${eur(z.wert)}${z.einstand != null ? `<br>Einstand ${eur(z.einstand)}<br>Kurs ${sgnPct(z.wert / z.einstand - 1)}` : ''}` }; }));
-  return `<div class="sparkbox" data-spark="${id}"><svg class="spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Wert und Einstand seit ${mmjj(pk[0].datum)}">${linie(e, 'stroke="#9b9087" stroke-width="1.5" stroke-dasharray="4 3"')}${linie(w, `stroke="${farbe}" stroke-width="2"`)}${pk.map(punkt).join('')}<line class="cross" x1="0" x2="0" y1="0" y2="${H}" stroke="var(--ink2)" stroke-width="1" vector-effect="non-scaling-stroke" style="display:none"/></svg></div>
+  return `<div class="sparkbox" data-spark="${id}"><svg class="spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Wert und Einstand seit ${mmjj(pk[0].datum)}">${linie(e, 'stroke="#9b9087" stroke-width="1.5" stroke-dasharray="4 3"')}${linie(w, `stroke="${farbe}" stroke-width="2"`)}${punkte}<line class="cross" x1="0" x2="0" y1="0" y2="${H}" stroke="var(--ink2)" stroke-width="1" vector-effect="non-scaling-stroke" style="display:none"/></svg></div>
     <div class="sparkleg"><span>${mmjj(pk[0].datum)}</span><span><span style="color:${farbe}">━</span> Wert${e.length > 1 ? ' &nbsp;<span style="color:#9b9087">┅</span> Einstand' : ''}</span><span>${datum(pk[pk.length - 1].datum)}</span></div>`;
 }
 // Antippen der Mini-Grafik: dieselbe Tooltip-Logik wie bei Pfad und Dividenden
