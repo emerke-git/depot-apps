@@ -105,7 +105,15 @@ ul.termine li.done .txt { color: var(--ink2); text-decoration: line-through; }
 .var.gilt { border-color: var(--accent); background: var(--accent-soft); }
 .var b { font-weight: 600; }
 .check { display: flex; gap: 8px; align-items: center; font-size: 14px; margin: 8px 0; }
-.check input { width: 20px; height: 20px; }
+.check input { width: 20px; height: 20px; flex: none; margin: 0; }
+.check:has(input) { align-items: flex-start; } .check:has(input) input { margin-top: 1px; }
+.stand { font-size: 13px; color: var(--ink2); margin-top: 2px; font-variant-numeric: tabular-nums; }
+/* Töpfe-Tabelle: auf kleinen Bildschirmen als Blöcke je Topf (Evas Entscheidung 31.12.2026) */
+.nur-schmal { display: none; } .topfblock { padding: 8px 0; border-bottom: 1px solid var(--grid); } .topfblock:last-child { border-bottom: 0; }
+@media (max-width: 600px) { .nur-schmal { display: block; } .nur-breit { display: none; } }
+/* Hinweis auf ungespeicherte Änderungen läuft beim Scrollen mit (wie im Finanzplan) */
+#ungespeichert { position: sticky; top: calc(env(safe-area-inset-top, 0px) + 6px); z-index: 5; box-shadow: 0 4px 14px rgba(0,0,0,.12); }
+#ungespeichert .hinweis { background: var(--card); }
 .arow { padding: 10px 0; border-bottom: 1px solid var(--grid); } .arow:last-child { border-bottom: 0; }
 .kpis { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; margin: 8px 0 4px; text-align: center; } .kpis > div { background: var(--grid); border-radius: 8px; padding: 5px 2px; } .kpis b { display: block; font-size: 14px; white-space: nowrap; font-variant-numeric: tabular-nums; } .kpis small { display: block; font-size: 10.5px; line-height: 1.2; color: var(--ink2); }
 /* Zeilen außerhalb des Bildschirms erst beim Scrollen zeichnen: hält das Umschalten der Tabs schnell */
@@ -129,7 +137,7 @@ header span { display: flex; gap: 2px; }
 </style>
 </head>
 <body>
-<header><h1>Ansparphase · Depotaufbau</h1>
+<header><div><h1>Ansparphase · Depotaufbau</h1><div id="stand" class="stand"></div></div>
   <span><button id="btn-bericht" aria-label="Depot-Report" title="Depot-Report"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 17v-3m4 3v-6m4 6v-4"/></svg></button>
   <button id="btn-einst" aria-label="Einstellungen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button></span>
 </header>
