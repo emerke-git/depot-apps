@@ -238,10 +238,18 @@ function divDiagramm(host, D) {
   });
 }
 
-function stapelBalken(werte) {
+// Gestapelter Balken der Töpfe; mit titel antippbar (Evas Wunsch vom 31.12.2026): Tooltip mit Wert und Anteil je Topf,
+// der angetippte Teil fett. euro = false, wenn werte schon Anteile sind (Plan)
+let balkenDaten = [];
+function stapelBalken(werte, titel, euro = true) {
   const s = Kern.TOEPFE.reduce((a, t) => a + (werte[t] || 0), 0) || 1;
-  return '<div class="bar">' + Kern.TOEPFE.map(t => `<span style="width:${(werte[t] || 0) / s * 100}%;background:${FARBE[t]}" title="${t} ${pct((werte[t] || 0) / s)}"></span>`).join('') + '</div>';
+  let links = 0;
+  const pk = titel ? Kern.TOEPFE.filter(t => werte[t] > 0).map(t => { const b = werte[t] / s, x = links + b / 2; links += b;
+    return { x, px: 0, html: `<b>${esc(titel)}</b>` + Kern.TOEPFE.map(u => { const z = `<i style="display:inline-block;width:9px;height:9px;border-radius:2px;background:${FARBE[u]};margin-right:5px"></i>${u}: ${euro ? eur(werte[u] || 0) + ' · ' : ''}${pct((werte[u] || 0) / s)}`; return '<br>' + (u === t ? `<b>${z}</b>` : z); }).join('') + (euro ? `<br>Summe ${eur(s)}` : '') }; }) : null;
+  const id = pk ? balkenDaten.push(pk) - 1 : -1;
+  return `<div class="bar${pk ? ' tbar' : ''}"${pk ? ` data-tb="${id}"` : ''}>` + Kern.TOEPFE.map(t => `<span style="width:${(werte[t] || 0) / s * 100}%;background:${FARBE[t]}"></span>`).join('') + '</div>';
 }
+function balkenBinden(host) { host.querySelectorAll('.tbar').forEach(el => tipBind(el, balkenDaten[+el.dataset.tb] || [])); }
 const legende = () => '<div class="legend">' + Kern.TOEPFE.map(t => `<span><i style="background:${FARBE[t]}"></i>${t}</span>`).join('') + '</div>';
 
 
@@ -336,7 +344,7 @@ let topfTab = 'ueberblick';
 function toepfe(D) {
   const tabs = [['ueberblick', 'Überblick'], ['Wachstum', 'Wachstum'], ['Dividenden-ETFs', 'Dividenden-ETFs']];
   const seg = `<div class="seg" style="margin-bottom:12px">${tabs.map(([k, t]) => `<button data-topf="${k}" class="${topfTab === k ? 'on' : ''}">${t}</button>`).join('')}</div>`;
-  sparkDaten = []; $('v-toepfe').innerHTML = seg + (topfTab === 'ueberblick' ? toepfeUeberblick(D) : topfDetail(D, topfTab)); sparkBinden($('v-toepfe'));
+  sparkDaten = []; balkenDaten = []; $('v-toepfe').innerHTML = seg + (topfTab === 'ueberblick' ? toepfeUeberblick(D) : topfDetail(D, topfTab)); sparkBinden($('v-toepfe')); balkenBinden($('v-toepfe'));
 }
 
 // Dividenden-Trendpfeil (wie im Report): Richtung = Dividendenrendite gegen Vorjahr, Farbe = Dividende je Anteil
@@ -435,11 +443,11 @@ function toepfeUeberblick(D) {
   const m = Kern.meilenstein(plan, Math.max(jahr, plan.meilensteine[0].jahr)) || plan.meilensteine[plan.meilensteine.length - 1];
   const planW = {}; Kern.TOEPFE.forEach((t, i) => planW[t] = m.anteile[i]);
   const ende = D.prog.ziel.ende.toepfe;
-  const stRows = D.st.slice().reverse().map(s => `<div class="muted" style="margin-top:6px">Ist ${datum(s.datum)}</div>${stapelBalken(s.werte)}`).join('');
+  const stRows = D.st.slice().reverse().map(s => `<div class="muted" style="margin-top:6px">Ist ${datum(s.datum)}</div>${stapelBalken(s.werte, 'Ist ' + datum(s.datum))}`).join('');
   return `
     <div class="card"><h2>Aufteilung</h2>${legende()}${stRows}
-      <div class="muted" style="margin-top:6px">Plan 31.12.${m.jahr}</div>${stapelBalken(planW)}
-      <div class="muted" style="margin-top:6px">Fortschreibung Ende ${Kern.endJahr(plan)} (${pct(plan.rendite.ziel)})</div>${stapelBalken(ende)}</div>
+      <div class="muted" style="margin-top:6px">Plan 31.12.${m.jahr}</div>${stapelBalken(planW, 'Plan 31.12.' + m.jahr, false)}
+      <div class="muted" style="margin-top:6px">Fortschreibung Ende ${Kern.endJahr(plan)} (${pct(plan.rendite.ziel)})</div>${stapelBalken(ende, 'Fortschreibung Ende ' + Kern.endJahr(plan))}</div>
     <div class="card"><h2>Töpfe am ${datum(L.datum)}</h2><div class="scroll"><table>
       <tr><th>Topf</th><th>Wert</th><th>Anteil</th><th>Plan ${m.jahr}</th><th>IZF seit Kauf</th><th>YTD p.a.</th><th>3 J.</th><th>5 J.</th></tr>
       ${Kern.TOEPFE.map(t => { const z = L.toepfe[t] || {}; return `<tr><td><i style="display:inline-block;width:10px;height:10px;border-radius:3px;background:${FARBE[t]};margin-right:6px"></i>${t}</td><td>${eur(L.werte[t])}</td><td>${pct(L.anteile[t])}</td><td>${pct(planW[t], 0)}</td><td>${pct(z.izf)}</td><td>${pct(z.izfYtd)}</td><td>${pct(z.izf3)}</td><td>${pct(z.izf5)}</td></tr>`; }).join('')}
