@@ -1497,9 +1497,14 @@ const ist = e.ist !== undefined ? e.ist : prog != null ? prog : plan;
     }
     return n > 1 ? { meldung: `${n} Vorschläge bestätigt.` } : {};
   }
-  // Filter der Abschlusszeilen: 'alle', 'abweichung', 'ohne-protokoll', 'offen' (noch nicht bestätigt)
+  // Bestätigte Eingabe durch den aktuellen Vorschlag (z. B. neue Protokollsumme) ersetzen
+  function entwurfVorschlagUebernehmen(d, y, id) {
+    const x = abschlussVorschlag(d, y).find(z => z.id === id); if (!x) return { fehler: 'Position nicht gefunden.' };
+    const ent = entwurf(d, y); (ent[id] || (ent[id] = {})).ist = x.vorschlag; return {};
+  }
+  // Filter der Abschlusszeilen: 'alle', 'abweichung', 'ohne-protokoll', 'offen' (noch nicht bestätigt), 'protokoll-geaendert'
   function abschlussFiltern(zeilen, filter) {
-    const f = { abweichung: x => x.abweichung, 'ohne-protokoll': x => x.quelle === 'plan-ohne-eintrag', offen: x => !x.bestaetigt }[filter];
+    const f = { abweichung: x => x.abweichung, 'ohne-protokoll': x => x.quelle === 'plan-ohne-eintrag', offen: x => !x.bestaetigt, 'protokoll-geaendert': x => x.protokollGeaendert }[filter];
     return f ? zeilen.filter(f) : zeilen;
   }
   function entwurfVerwerfen(d, y) { const j = d.jahre[y] || {}; delete j.entwurf; delete j.entwurfVermoegen; }
@@ -1513,7 +1518,7 @@ const ist = e.ist !== undefined ? e.ist : prog != null ? prog : plan;
       if (g.richtung === 'ein') { summe.ein += si; summe.einPlan += sp; } else { summe.aus += si; summe.ausPlan += sp; }
       gruppen[g.id] = { plan: sp, ist: si };
     });
-    const zeilen = vs.map(x => { const v = ist(x); return Object.assign({}, x, { ist: v, abweichung: x.plan != null && v != null && Math.abs(v - x.plan) > 0.005, fort: (ent[x.id] && ent[x.id].fort) || 'nein', regel: regelNachJahr(d, x.id, y), szenario: szenarioJahrWert(d, position(d, x.id), y), bestaetigt: !!(ent[x.id] && ent[x.id].ist !== undefined) }); });
+    const zeilen = vs.map(x => { const v = ist(x); return Object.assign({}, x, { ist: v, abweichung: x.plan != null && v != null && Math.abs(v - x.plan) > 0.005, fort: (ent[x.id] && ent[x.id].fort) || 'nein', regel: regelNachJahr(d, x.id, y), szenario: szenarioJahrWert(d, position(d, x.id), y), bestaetigt: !!(ent[x.id] && ent[x.id].ist !== undefined), protokollGeaendert: !!(ent[x.id] && ent[x.id].ist !== undefined) && x.quelle === 'protokoll' && v != null && Math.abs(v - x.vorschlag) > 0.005 }); });
     return { zeilen, gruppen, summe, szenario: szenarioJahrUeberschuss(d, y) };
   }
   // Prüft den Abschluss und stellt die Eingaben zusammen; die Oberfläche fragt danach und ruft abschlussAusfuehren
@@ -1705,7 +1710,7 @@ const ist = e.ist !== undefined ? e.ist : prog != null ? prog : plan;
     kaufSetzen, kaufNeu, preisJePunkt, weitereNeu, weitereLoeschen, weitereSetzen, renteSetzen, alternativRenteSetzen, alternativSetzen,
     vermoegenSetzen, einstellungSetzen, inflationSetzen, inflationJahrNeu, gruppeUmbenennen, zuordnungSetzen, eintragPositionSetzen, kmSetzen,
     eintragErfassen, prognoseWertSetzen, vermoegenPrognoseEingeben,
-    abschlussJahre, standardAbschlussJahr, planungsJahre, standardPlanungsJahr, entwurfSetzen, entwurfVermoegenSetzen, entwurfVerwerfen, entwurfBestaetigen, abschlussFiltern, abschlussAnsicht, abschlussVorbereiten, abschlussAusfuehren, jahrWiederOeffnen, vermoegenAbschlussStand,
+    abschlussJahre, standardAbschlussJahr, planungsJahre, standardPlanungsJahr, entwurfSetzen, entwurfVermoegenSetzen, entwurfVerwerfen, entwurfBestaetigen, entwurfVorschlagUebernehmen, abschlussFiltern, abschlussAnsicht, abschlussVorbereiten, abschlussAusfuehren, jahrWiederOeffnen, vermoegenAbschlussStand,
     uebersicht, abweichungAuffaellig, alternativWirkung, kurzreportDaten, abweichungBewertung, kontoAbweichung, ueberschussTrend, kurzreportKonten, KURZREPORT_SCHWELLE, KURZREPORT_KONTEN_MAX, positionLoeschenPruefen, positionAusblendenFrage, kontoLoeschenPruefen, anzeigeWert, protokollSumme, ueberschussJahr
   };
 });
