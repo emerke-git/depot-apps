@@ -367,7 +367,9 @@ function posPunkte(p) {
   const m = {};
   ((holdings && holdings.posVerlauf) || []).filter(z => z.isin === p.isin).forEach(z => m[z.datum] = { datum: z.datum, wert: z.wert, einstand: z.einstand });
   ((holdings && holdings.positionen) || []).filter(z => z.isin === p.isin && z.wert != null && z.datum <= p.datum).forEach(z => m[z.datum] = { datum: z.datum, wert: z.wert, einstand: z.einstand != null ? z.einstand : (m[z.datum] || {}).einstand });
-  return Object.values(m).sort((a, b) => a.datum < b.datum ? -1 : 1);
+  // höchstens 3 Jahre Historie (Evas Wunsch vom 31.12.2026), nicht seit Kauf
+  const ab = (+p.datum.slice(0, 4) - 3) + p.datum.slice(4);
+  return Object.values(m).filter(z => z.datum >= ab).sort((a, b) => a.datum < b.datum ? -1 : 1);
 }
 function miniGrafik(p, farbe) {
   const pk = posPunkte(p); if (pk.length < 2) return '';
@@ -396,7 +398,7 @@ function posKacheln(D, p) {
   return `<div class="kpis">${k.map(([v, t]) => `<div><b>${v}</b><small>${t}</small></div>`).join('')}</div>`;
 }
 const sgnPct = x => (x > 0 ? '+' : x < 0 ? '−' : '') + pct(Math.abs(x));
-const posHinweis = '<p class="muted">Kacheln: Kurs = Wert gegen Einstand des heutigen Bestands (wie Parqet); IZF YTD auf ein Jahr hochgerechnet; IZF seit dem ersten Kauf, * unter einem Jahr gehalten, dann über die Haltedauer. Grafik: Wert (Anteile × Kurs) und gestrichelt der Einstand, je Quartal und Stichtag; Punkt antippen zeigt die Werte.</p>';
+const posHinweis = '<p class="muted">Kacheln: Kurs = Wert gegen Einstand des heutigen Bestands (wie Parqet); IZF YTD auf ein Jahr hochgerechnet; IZF seit dem ersten Kauf, * unter einem Jahr gehalten, dann über die Haltedauer. Grafik: Wert (Anteile × Kurs) und gestrichelt der Einstand, je Quartal und Stichtag der letzten 3 Jahre; Punkt antippen zeigt die Werte.</p>';
 
 function topfDetail(D, topf) {
   const L = D.letzt, jahr = +L.datum.slice(0, 4), z = L.toepfe[topf] || {};
