@@ -448,7 +448,11 @@ function toepfeUeberblick(D) {
     <div class="card"><h2>Aufteilung</h2>${legende()}${stRows}
       <div class="muted" style="margin-top:6px">Plan 31.12.${m.jahr}</div>${stapelBalken(planW, 'Plan 31.12.' + m.jahr, false)}
       <div class="muted" style="margin-top:6px">Fortschreibung Ende ${Kern.endJahr(plan)} (${pct(plan.rendite.ziel)})</div>${stapelBalken(ende, 'Fortschreibung Ende ' + Kern.endJahr(plan))}</div>
-    <div class="card"><h2>Töpfe am ${datum(L.datum)}</h2><div class="scroll"><table>
+    <div class="card"><h2>Töpfe am ${datum(L.datum)}</h2>
+      <div class="nur-schmal">${Kern.TOEPFE.map(t => { const z = L.toepfe[t] || {}; return `<div class="topfblock"><div class="akopf"><div><i style="display:inline-block;width:10px;height:10px;border-radius:3px;background:${FARBE[t]};margin-right:6px"></i><b>${t}</b></div><div class="aw">${eur(L.werte[t])}</div></div>
+        <div class="muted">Anteil ${pct(L.anteile[t])} · Plan ${m.jahr} ${pct(planW[t], 0)}</div><div class="muted">${[['IZF seit Kauf', z.izf], ['YTD', z.izfYtd], ['3 J.', z.izf3], ['5 J.', z.izf5]].map(([k, v]) => `<span style="white-space:nowrap">${k} ${pct(v)}</span>`).join(' · ')}</div></div>`; }).join('')}
+        <div class="akopf topfblock"><b>Summe</b><b>${eur(L.wert)}</b></div></div>
+      <div class="scroll nur-breit"><table>
       <tr><th>Topf</th><th>Wert</th><th>Anteil</th><th>Plan ${m.jahr}</th><th>IZF seit Kauf</th><th>YTD p.a.</th><th>3 J.</th><th>5 J.</th></tr>
       ${Kern.TOEPFE.map(t => { const z = L.toepfe[t] || {}; return `<tr><td><i style="display:inline-block;width:10px;height:10px;border-radius:3px;background:${FARBE[t]};margin-right:6px"></i>${t}</td><td>${eur(L.werte[t])}</td><td>${pct(L.anteile[t])}</td><td>${pct(planW[t], 0)}</td><td>${pct(z.izf)}</td><td>${pct(z.izfYtd)}</td><td>${pct(z.izf3)}</td><td>${pct(z.izf5)}</td></tr>`; }).join('')}
       <tr><td><b>Summe</b></td><td><b>${eur(L.wert)}</b></td><td></td><td></td><td></td><td></td><td></td><td></td></tr></table></div>
@@ -514,8 +518,8 @@ function pufferKarte(D) {
   const zeilen = ['untergrenze', 'ziel'].map(a => { const pg = D.prog[a], k = Kern.pufferCheck(plan, pg.luecke, notizen.cash); return { a, pg, k }; });
   return `<div class="card"><h2>Lücke und Cash-Puffer Ende ${Kern.uebergabeJahr(plan)}</h2>
     <p class="muted" style="margin-top:0">Bedingung: (Entnahme − Dividenden) × ${c.jahreLuecke} Jahre höchstens so groß wie der Cash-Puffer ohne Notgroschen (${eur(c.notgroschen)}).</p>
-    <table><tr><th>Pfad</th><th>Lücke p.a.</th><th>Bedarf</th><th>Puffer</th><th></th></tr>
-    ${zeilen.map(z => `<tr><td>${z.a === 'ziel' ? pct(plan.rendite.ziel) : pct(plan.rendite.untergrenze, 0)}</td><td>${eur(z.pg.luecke)}</td><td>${eur(z.k.bedarf)}</td><td>${eur(z.k.verfuegbar)}</td><td>${tag(z.k.ok, z.k.ok ? 'reicht' : 'zu knapp')}</td></tr>`).join('')}</table>
+    <table><tr><th>Pfad</th><th>Lücke p.a.</th><th>Bedarf</th><th>Puffer</th></tr>
+    ${zeilen.map(z => `<tr><td>${z.a === 'ziel' ? pct(plan.rendite.ziel) : pct(plan.rendite.untergrenze, 0)}<br>${tag(z.k.ok, z.k.ok ? 'reicht' : 'zu knapp')}</td><td>${eur(z.pg.luecke)}</td><td>${eur(z.k.bedarf)}</td><td>${eur(z.k.verfuegbar)}</td></tr>`).join('')}</table>
     <p class="muted">${notizen.cash != null ? 'Cash-Puffer gesamt laut deiner Eingabe: ' + eur(notizen.cash) + '.' : 'Gerechnet mit dem Ziel-Puffer von ' + eur(c.ziel) + '. Trage den Ist-Wert ein, sobald du ihn kennst.'}</p>
     <div class="row2"><label class="f"><span>Cash-Puffer gesamt in €</span><input autocomplete="off" id="in-cash" inputmode="decimal" placeholder="${nf0.format(c.ziel)}"></label><label class="f"><span>&nbsp;</span><button class="b sec" id="btn-cash">Übernehmen</button></label></div></div>`;
 }
@@ -554,7 +558,7 @@ function termine(D) {
     : termineListe().filter(t => t.datum <= (+heute().slice(0, 4) + 1) + heute().slice(4));
   $('v-termine').innerHTML = `
     <div class="card"><h2>Crash-Protokoll</h2>
-      ${crash ? `<div class="ampel"><div class="dot ${crash.stufe === 0 ? 'gruen' : crash.stufe === 1 ? 'gelb' : 'rot'}">${crash.stufe}</div><div><div class="status">Abstand FTSE All-World zum Allzeithoch: ${pct(D.markt.abstand)}</div><div class="muted">${datum(D.markt.datum)}, ${esc(D.markt.quelle || '')}</div></div></div><p class="muted">${esc(crash.text)}</p>` : '<p class="muted" style="margin-top:0">Noch kein Wert. Der automatische Kursabruf folgt; bis dahin kannst du den Abstand hier eintragen.</p>'}
+      ${crash ? `<div class="ampel"><div class="dot ${crash.stufe === 0 ? 'gruen' : crash.stufe === 1 ? 'gelb' : 'rot'}">${crash.stufe}</div><div><div class="status">Abstand FTSE All-World zum Allzeithoch: ${pct(D.markt.abstand)}</div><div class="muted">${datum(D.markt.datum)}, ${esc(D.markt.quelle || '')}</div></div></div><p class="muted">${esc(crash.text)}</p>` : '<p class="muted" style="margin-top:0">Noch kein Wert. Trage den Abstand zum Allzeithoch hier ein, zum Haupt-Check und wenn die Märkte deutlich fallen.</p>'}
       <details><summary>So ermittelst du den Abstand</summary><p class="muted" style="margin:8px 0">In Parqet die Position deines FTSE-All-World-ETFs öffnen und den Kurs-Chart auf „Max“ stellen (oder das ETF-Profil bei justETF, ISIN IE00B3RBWM25).<br><b>Abstand = (Hoch − aktueller Kurs) ÷ Hoch</b><br>Beispiel: Hoch 160 €, Kurs 136 € → (160 − 136) ÷ 160 = 15 %.</p></details>
       <div class="row2"><label class="f"><span>Abstand zum Hoch in %</span><input autocomplete="off" id="in-abstand" inputmode="decimal" placeholder="z. B. 12"></label><label class="f"><span>&nbsp;</span><button class="b sec" id="btn-abstand">Übernehmen</button></label></div></div>
     <div class="card"><h2>X-Ray ${D.xray ? 'am ' + datum(D.xray.datum) : ''}</h2>
@@ -774,12 +778,20 @@ function zeige(v) {
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
   window.scrollTo(0, 0);
 }
+// Kopfzeile: Stand und Quelle des letzten Stichtags (wie in der Trading-App)
+function kopf(D) {
+  const e = $('stand'); if (!e) return;
+  if (!D) { e.textContent = ''; return; }
+  const d = D.letzt.datum, vomPi = stichtageApp.some(x => x.datum === d);
+  e.textContent = 'Stand ' + datum(d) + ' · ' + (vomPi ? 'Pi' : 'Excel');
+}
 function alles() {
   const bereit = plan && holdings && Kern.stichtage(holdings).length;
   $('leer').hidden = !!bereit;
   $('tabs').style.display = bereit ? '' : 'none';
   einstellungenZeigen();
   if (!bereit) {
+    kopf(null);
     if (modus === 'pi') {
       const pq = (Pi.status && Pi.status.parqet) || {};
       $('leer-status').innerHTML = !plan ? 'Verbunden mit dem Pi. Dort liegt noch keine Daten-Datei: Öffne einmal deine Daten-Datei, die App überträgt sie auf den Pi.'
@@ -793,7 +805,7 @@ function alles() {
   }
   try {
     const D = ableiten();
-    cockpit(D); pfad(D); toepfe(D); dividenden(D); aktien(D); termine(D); bericht(D);
+    kopf(D); cockpit(D); pfad(D); toepfe(D); dividenden(D); aktien(D); termine(D); bericht(D);
   } catch (e) { console.error(e); toast('Fehler beim Auswerten: ' + e.message); }
   zeige(ansicht);
 }
