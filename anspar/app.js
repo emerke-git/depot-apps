@@ -369,7 +369,11 @@ function posPunkte(p) {
   ((holdings && holdings.positionen) || []).filter(z => z.isin === p.isin && z.wert != null && z.datum <= p.datum).forEach(z => m[z.datum] = { datum: z.datum, wert: z.wert, einstand: z.einstand != null ? z.einstand : (m[z.datum] || {}).einstand });
   // höchstens 3 Jahre Historie (Evas Wunsch vom 31.12.2026), nicht seit Kauf
   const ab = (+p.datum.slice(0, 4) - 3) + p.datum.slice(4);
-  return Object.values(m).filter(z => z.datum >= ab).sort((a, b) => a.datum < b.datum ? -1 : 1);
+  const pk = Object.values(m).filter(z => z.datum >= ab).sort((a, b) => a.datum < b.datum ? -1 : 1);
+  // je abgeschlossenem Kalenderquartal nur der letzte Punkt, im neuesten Quartal der erste und der letzte:
+  // häufige Pi-Abrufe machen die Grafik so nicht voller, junge Positionen behalten zwei Punkte
+  const q = z => z.datum.slice(0, 4) + Math.ceil(+z.datum.slice(5, 7) / 3), qn = pk.length ? q(pk[pk.length - 1]) : '';
+  return pk.filter((z, i) => i === pk.length - 1 || q(z) !== q(pk[i + 1]) || (q(z) === qn && (i === 0 || q(pk[i - 1]) !== qn)));
 }
 function miniGrafik(p, farbe) {
   const pk = posPunkte(p); if (pk.length < 2) return '';
