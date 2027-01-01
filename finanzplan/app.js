@@ -1026,7 +1026,7 @@ function rechnerZeigen() {
   dialog(`<h2>Rechner: ${esc(x.konto)}</h2>${rech.datum ? `<p class="klein" style="margin-top:0">Vorbelegt mit deinen Eingaben vom ${datum(rech.datum)}.</p>` : ''}
     <p class="klein">Stand zum 31.12.${y}, gerechnet ab ${datum(st)} (${x.monatlich ? 'Zins monatlich, laufender Monat voll: ' + x.restZeit + (x.restZeit === 1 ? ' Monat' : ' Monate') : 'noch ' + String(Math.round(x.restZeit * 10) / 10).replace('.', ',') + ' Monate'}${x.restMonate ? ', ' + x.restMonate + ' weitere Monatsanfänge' : ''})${x.regel ? ` mit ${pct3(x.satz)} % pro Jahr` : ' (Konto ohne Regel: kein Zins, keine Sparrate)'}.</p>
     <div class="row2"><label class="f"><span>Aktueller Wert</span><input data-rech="aktuell" inputmode="decimal" value="${rech.aktuell != null ? zahlText(rech.aktuell) : ''}" placeholder="z. B. 25000"></label>
-    <label class="f"><span>Eigener Betrag ±</span><input data-rech="betrag" inputmode="decimal" value="${rech.betrag != null ? zahlText(rech.betrag) : ''}" placeholder="z. B. -2000"></label></div>
+    <label class="f"><span>Eigener Betrag ±</span><span class="pmw"><input data-rech="betrag" inputmode="decimal" value="${rech.betrag != null ? zahlText(rech.betrag) : ''}" placeholder="z. B. -2000">${PM}</span></label></div>
     <table><tr><td class="l">Aktueller Wert</td><td>${eur(rech.aktuell || 0)}</td></tr>
     ${x.regel ? `<tr><td class="l">${x.satz < 0.03 ? 'Zins' : 'Rendite'} auf den aktuellen Wert</td><td>${p(e.zinsAktuell)}</td></tr>` : ''}
     ${x.sparrate ? `<tr><td class="l">Sparrate ${x.restMonate} × ${eur(x.sparrateMonat)}</td><td>${p(x.sparrate)}</td></tr><tr><td class="l">${x.satz < 0.03 ? 'Zins' : 'Rendite'} auf die Sparraten</td><td>${p(x.zinsSparrate)}</td></tr>` : ''}
