@@ -699,7 +699,7 @@ function abschliessen() {
 const PROT = { auto: 'Auto', gesundheit: 'Gesundheit', urlaub: 'Urlaub' };
 function renderProtokolle() {
   const art = ui.protArt, liste = d.protokolle[art] || [];
-  const jahre = Kern.protokollJahre(d);
+  const jahre = Kern.protokollAnsichtJahre(d, aktJahr());
   if (!jahre.includes(ui.protJahr)) ui.protJahr = jahre[jahre.length - 1];
   const y = ui.protJahr;
   const schl = y ? Kern.protokollSchluessel(d, art, y) : [];
