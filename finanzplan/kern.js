@@ -921,7 +921,7 @@
   // Laufende Prognose der Kontostände zum 31.12. (monatlicher Check, wie die „Dezember Prognose“ im Excel)
   function vermoegenPrognose(d, jahr) {
     const vp = (d.jahre[jahr] && d.jahre[jahr].vermoegenPrognose) || { werte: {} };
-    return { datum: vp.datum || null, konten: d.vermoegen.konten.map(k => ({ id: k.id, name: k.name, plan: kontoPlan(d, k, jahr), prognose: istZahl(vp.werte[k.id]) ? vp.werte[k.id] : null })) };
+    return { datum: vp.datum || null, konten: d.vermoegen.konten.map(k => ({ id: k.id, name: k.name, plan: kontoPlan(d, k, jahr), prognose: istZahl(vp.werte[k.id]) ? vp.werte[k.id] : null, rechner: (vp.rechner && vp.rechner[k.id]) || null, geaendert: (vp.geaendert && vp.geaendert[k.id]) || null })) };
   }
   // Rechner für den Stand zum 31.12.: aktueller Wert + restliche Sparraten + Rendite/Zins der Restmonate ± ausstehende Buchungen.
   // Buchungen kommen aus der Zerlegung der Jahresrechnung; mit Monat zählt nur, was nach dem Stichtag liegt.
@@ -958,8 +958,25 @@
     sperreBei(d, jahr);
     const j = d.jahre[jahr] || (d.jahre[jahr] = {}), vp = j.vermoegenPrognose || (j.vermoegenPrognose = { werte: {} });
     if (wert == null) delete vp.werte[kontoId]; else vp.werte[kontoId] = r2(wert);
+    // Datum der letzten Änderung je Konto (vermoegenPrognose.geaendert)
+    if (wert == null) { if (vp.geaendert) delete vp.geaendert[kontoId]; } else if (datum) (vp.geaendert || (vp.geaendert = {}))[kontoId] = datum;
+    if (vp.geaendert && !Object.keys(vp.geaendert).length) delete vp.geaendert;
+    // eine direkt gesetzte Prognose passt nicht mehr zu früheren Rechner-Eingaben
+    if (vp.rechner) { delete vp.rechner[kontoId]; if (!Object.keys(vp.rechner).length) delete vp.rechner; }
     if (Object.keys(vp.werte).length) vp.datum = datum; else delete j.vermoegenPrognose;
   }
+  // Rechner-Ergebnis als Prognose übernehmen und die Eingaben dazu speichern (vermoegenPrognose.rechner[kontoId])
+  function rechnerUebernehmen(d, jahr, kontoId, eingaben, stichtag, heute) {
+    const x = restjahrRechner(d, kontoId, jahr, stichtag); if (!x) return { fehler: 'Konto nicht gefunden.' };
+    const aktuell = istZahl(eingaben.aktuell) ? eingaben.aktuell : null; if (aktuell == null) return { fehler: 'Bitte den aktuellen Wert eintragen.' };
+    const betragE = istZahl(eingaben.betrag) ? eingaben.betrag : null, aus = [...(eingaben.aus || [])];
+    vermoegenPrognoseSetzen(d, jahr, kontoId, restjahrErgebnis(x, aktuell, betragE, new Set(aus)).ergebnis, heute);
+    const vp = d.jahre[jahr].vermoegenPrognose, r = { datum: heute, aktuell: r2(aktuell) };
+    if (betragE != null) r.betrag = r2(betragE); if (aus.length) r.aus = aus;
+    (vp.rechner || (vp.rechner = {}))[kontoId] = r;
+    return {};
+  }
+  function rechnerEingaben(d, jahr, kontoId) { const vp = d.jahre[jahr] && d.jahre[jahr].vermoegenPrognose; return (vp && vp.rechner && vp.rechner[kontoId]) || null; }
   function vermoegenAbschlussVorschlag(d, jahr) {
     const ent = (d.jahre[jahr] && d.jahre[jahr].entwurfVermoegen) || {};
     const konten = d.vermoegen.konten.map(k => {
@@ -1702,7 +1719,7 @@ const ist = e.ist !== undefined ? e.ist : prog != null ? prog : plan;
 
   return { formelnRechnen, formelNutzer, formelKreis, formelWert, grundWert, regelEnde, regelFuer, regelSetzen, regelLoeschen, regelText, regelRechnen, regelnNeuRechnen, regelNachWert, regelTeilen, regelnErweitern, inflationsRegeln, inflationsRegelnNeu,
     negativStand, jahrGesperrt, alternativ, alternativName, alternativRentenpunkte, alternativVorhanden, alternativAktiv, alternativWert, alternativEigen, alternativHerkunft, szenarioJahrWert, szenarioJahrUeberschuss, hatAlternativ, alternativFortschreiben, alternativLoeschen, alternativUmstellen, quelleFuer,
-    alternativUebernahmeVorschau, alternativUebernehmen, alternativUebernahmeRueckgaengig, alternativUebernahmeVerwerfen, regelnBericht, ereignisseBericht, szenarioBericht, AUSFUEHRUNG, restjahrRechner, restjahrErgebnis, vermoegenPrognose, vermoegenPrognoseSetzen, VERSION, PROTOKOLLE, leer, normalisieren, neueId, r2, istZahl, norm, klein, jahreBereich, jahresListe, gruppe, position, positionenVon, positionVerschieben, wert, wertAus,
+    alternativUebernahmeVorschau, alternativUebernehmen, alternativUebernahmeRueckgaengig, alternativUebernahmeVerwerfen, regelnBericht, ereignisseBericht, szenarioBericht, AUSFUEHRUNG, restjahrRechner, restjahrErgebnis, rechnerUebernehmen, rechnerEingaben, vermoegenPrognose, vermoegenPrognoseSetzen, VERSION, PROTOKOLLE, leer, normalisieren, neueId, r2, istZahl, norm, klein, jahreBereich, jahresListe, gruppe, position, positionenVon, positionVerschieben, wert, wertAus,
     jahresSumme, ampel, ampelBand, ampelSchwelle, ampelBezugsjahr, inflation, fortschreiben, erweitern, schluessel, eintraegeJahr, zielPosition, protokollSchluessel, protokollIst,
     protokollGruppen, autoKennzahlen, protokollJahre, protokollAnsichtJahre, protokollStatistik, abschlussVorschlag, folgejahreAnpassen, jahrAbschliessen, letztesAbgeschlossen, jahrOeffnen, momentaufnahme,
     KATEGORIEN, UNTERARTEN, STATUS, kategorienFuer, vorschlaege, eintragSpeichern, eintragLoeschen,
