@@ -500,6 +500,11 @@
   function protokollJahre(d, ab) {
     return [...new Set(PROTOKOLLE.flatMap(a => (d.protokolle[a] || []).map(e => e.jahr != null ? e.jahr : e.datum ? +e.datum.slice(0, 4) : null)))].filter(y => istZahl(y) && (ab == null || y >= ab)).sort((a, b) => a - b);
   }
+  // Jahre der Protokollansicht: Jahre mit Einträgen oder Kilometerständen und das laufende Jahr (auch ohne Eintrag)
+  function protokollAnsichtJahre(d, aktJahr) {
+    const km = Object.keys(d.protokolle.km || {}).map(Number);
+    return [...new Set(protokollJahre(d).concat(km, istZahl(aktJahr) ? [aktJahr] : []))].filter(istZahl).sort((a, b) => a - b);
+  }
   // Summen je Jahr und gesamt, nach Kategorie bzw. Reise und nach Monat. Geplante Einträge zählen wie im Ist nicht mit
   // und stehen getrennt in „geplant“. Anteil: an den Ausgaben ohne Erstattungen (negative Zeilen haben keinen Anteil).
   function protokollStatistik(d, jahre, heute) {
@@ -1699,7 +1704,7 @@ const ist = e.ist !== undefined ? e.ist : prog != null ? prog : plan;
     negativStand, jahrGesperrt, alternativ, alternativName, alternativRentenpunkte, alternativVorhanden, alternativAktiv, alternativWert, alternativEigen, alternativHerkunft, szenarioJahrWert, szenarioJahrUeberschuss, hatAlternativ, alternativFortschreiben, alternativLoeschen, alternativUmstellen, quelleFuer,
     alternativUebernahmeVorschau, alternativUebernehmen, alternativUebernahmeRueckgaengig, alternativUebernahmeVerwerfen, regelnBericht, ereignisseBericht, szenarioBericht, AUSFUEHRUNG, restjahrRechner, restjahrErgebnis, vermoegenPrognose, vermoegenPrognoseSetzen, VERSION, PROTOKOLLE, leer, normalisieren, neueId, r2, istZahl, norm, klein, jahreBereich, jahresListe, gruppe, position, positionenVon, positionVerschieben, wert, wertAus,
     jahresSumme, ampel, ampelBand, ampelSchwelle, ampelBezugsjahr, inflation, fortschreiben, erweitern, schluessel, eintraegeJahr, zielPosition, protokollSchluessel, protokollIst,
-    protokollGruppen, autoKennzahlen, protokollJahre, protokollStatistik, abschlussVorschlag, folgejahreAnpassen, jahrAbschliessen, letztesAbgeschlossen, jahrOeffnen, momentaufnahme,
+    protokollGruppen, autoKennzahlen, protokollJahre, protokollAnsichtJahre, protokollStatistik, abschlussVorschlag, folgejahreAnpassen, jahrAbschliessen, letztesAbgeschlossen, jahrOeffnen, momentaufnahme,
     KATEGORIEN, UNTERARTEN, STATUS, kategorienFuer, vorschlaege, eintragSpeichern, eintragLoeschen,
     monateVergangen, prognose, prognoseSumme, prognoseStandSpeichern, letztePrognose,
     konto, kontoIst, kontoStand, kontoPlan, kontoSatz, stufe, regelKonto, vermoegenRechnung, letztesVermoegenIst, vermoegenJahre, vermoegenSumme, kontoRendite, kontoFolgejahre, kaeufeJahr, rentenpunkteSumme, rentenpunktePrognose,
