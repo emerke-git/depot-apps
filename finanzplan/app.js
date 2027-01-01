@@ -26,7 +26,7 @@ function vorzeichen(t) {
   const v = i.value.trim(); i.value = v.startsWith('-') ? v.slice(1) : '-' + (v || ''); if (i.value === '-') { i.focus(); return; }
   i.dispatchEvent(new Event('change', { bubbles: true }));
 }
-const betrag = Kern.zahl;
+const betrag = Kern.betrag;   // Beträge mit Tausenderpunkten; Liter, Prozent und Punkte über Kern.zahl
 function toast(t) { const e = $('toast'); e.textContent = t; e.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => e.style.display = 'none', 3200); }
 
 // ---------- Speichern ----------
@@ -949,7 +949,7 @@ function renderErfassen() {
   const chips = (feld, liste, wert) => `<div class="chips">${liste.map(k => `<button data-aktion="erf-chip" data-feld="${feld}" data-wert="${esc(k)}"${Kern.klein(k) === Kern.klein(wert) ? ' class="on"' : ''}>${esc(k)}</button>`).join('')}</div>`;
   const liste = (id, werte) => `<datalist id="${id}">${werte.slice(0, 40).map(v => `<option value="${esc(v)}">`).join('')}</datalist>`;
   const tanken = art === 'auto' && Kern.klein(erf.kat) === 'tanken';
-  const b = betrag(erf.betrag), l = betrag(erf.liter);
+  const b = betrag(erf.betrag), l = Kern.zahl(erf.liter);
   const proLiter = tanken && b && l ? ' · ' + nf2.format(b / l).replace(/(\d)$/, '$1') + ' €/l' : '';
   const y = +erf.datum.slice(0, 4);
   const letzte = (d.protokolle[art] || []).slice().sort((a, c) => String(c.datum || '').localeCompare(String(a.datum || ''))).slice(0, 15);
@@ -1018,11 +1018,12 @@ function renderPrognose() {
 }
 // Rechner: aktueller Stand → erwarteter Stand zum 31.12.
 let rech = null;
-function rechnerOeffnen(id) { rech = { id, aktuell: null, betrag: null, aus: new Set() }; rechnerZeigen(); }
+// Gespeicherte Eingaben der letzten Übernahme vorbelegen
+function rechnerOeffnen(id) { const g = Kern.rechnerEingaben(d, ui.progJahr, id); rech = { id, aktuell: g ? g.aktuell : null, betrag: g && g.betrag != null ? g.betrag : null, aus: new Set(g && g.aus || []), datum: g ? g.datum : null }; rechnerZeigen(); }
 function rechnerZeigen() {
   const y = ui.progJahr, st = y === aktJahr() ? heute() : y + '-01-01', x = Kern.restjahrRechner(d, rech.id, y, st); if (!x) return;
   const e = Kern.restjahrErgebnis(x, rech.aktuell, rech.betrag, rech.aus), p = v => (v > 0 ? '+' : '') + eur(v);
-  dialog(`<h2>Rechner: ${esc(x.konto)}</h2>
+  dialog(`<h2>Rechner: ${esc(x.konto)}</h2>${rech.datum ? `<p class="klein" style="margin-top:0">Vorbelegt mit deinen Eingaben vom ${datum(rech.datum)}.</p>` : ''}
     <p class="klein">Stand zum 31.12.${y}, gerechnet ab ${datum(st)} (${x.monatlich ? 'Zins monatlich, laufender Monat voll: ' + x.restZeit + (x.restZeit === 1 ? ' Monat' : ' Monate') : 'noch ' + String(Math.round(x.restZeit * 10) / 10).replace('.', ',') + ' Monate'}${x.restMonate ? ', ' + x.restMonate + ' weitere Monatsanfänge' : ''})${x.regel ? ` mit ${pct3(x.satz)} % pro Jahr` : ' (Konto ohne Regel: kein Zins, keine Sparrate)'}.</p>
     <div class="row2"><label class="f"><span>Aktueller Wert</span><input data-rech="aktuell" inputmode="decimal" value="${rech.aktuell != null ? zahlText(rech.aktuell) : ''}" placeholder="z. B. 25000"></label>
     <label class="f"><span>Eigener Betrag ±</span><input data-rech="betrag" inputmode="decimal" value="${rech.betrag != null ? zahlText(rech.betrag) : ''}" placeholder="z. B. -2000"></label></div>
@@ -1041,7 +1042,7 @@ function vermoegenPrognoseHtml(y) {
   const vp = Kern.vermoegenPrognose(d, y);
   let sp = 0, sv = 0;
   const zeilen = vp.konten.map(k => { const v = k.prognose != null ? k.prognose : k.plan; sp += k.plan || 0; sv += v || 0;
-    return `<tr${k.prognose != null ? ' class="mark"' : ''}><td class="l">${esc(k.name)}<button class="info" data-aktion="vp-rechner" data-id="${k.id}" aria-label="Rechner" title="Rechner"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8M8 12h.01M12 12h.01M16 12h.01M8 16h.01M12 16h.01M16 16h.01"/></svg></button></td><td>${eur(k.plan)}</td><td><input data-vp="${k.id}" inputmode="decimal" placeholder="${k.plan != null ? zahlText(k.plan) : ''}" value="${k.prognose != null ? zahlText(k.prognose) : ''}"></td><td>${k.prognose != null && k.plan != null ? eur(k.prognose - k.plan) : ''}</td></tr>`; }).join('');
+    return `<tr${k.prognose != null ? ' class="mark"' : ''}><td class="l">${esc(k.name)}<button class="info" data-aktion="vp-rechner" data-id="${k.id}" aria-label="Rechner" title="Rechner"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8M8 12h.01M12 12h.01M16 12h.01M8 16h.01M12 16h.01M16 16h.01"/></svg></button>${k.rechner ? `<span class="q">aus Rechner vom ${datum(k.rechner.datum)}</span>` : k.prognose != null && k.geaendert ? `<span class="q">geändert am ${datum(k.geaendert)}</span>` : ''}</td><td>${eur(k.plan)}</td><td><input data-vp="${k.id}" inputmode="decimal" placeholder="${k.plan != null ? zahlText(k.plan) : ''}" value="${k.prognose != null ? zahlText(k.prognose) : ''}"></td><td>${k.prognose != null && k.plan != null ? eur(k.prognose - k.plan) : ''}</td></tr>`; }).join('');
   return `<div class="card"><h2>Vermögen zum 31.12.${y} (Prognose)</h2>
     <p class="klein">Erwarteter Kontostand am Jahresende. Leer = Rechnung. ${vp.datum ? 'Zuletzt geändert am ' + datum(vp.datum) + '.' : ''}</p>${hilfe('monatscheckV', `Zum Beispiel beim monatlichen Check. Beim Jahresabschluss sind diese Werte als Ist vorbelegt. „Stand speichern“ oben nimmt Cashflow und Vermögen in den Verlauf auf.`)}
     <div class="scroll"><table class="fix1"><tr><th class="l">Konto</th><th>Rechnung</th><th>Prognose</th><th>Abw.</th></tr>${zeilen}
@@ -1168,7 +1169,7 @@ document.addEventListener('click', ev => {
     },
     'notiz': () => { const id = t.dataset.id; if (notizOffen.has(id)) notizOffen.delete(id); else notizOffen.add(id); render(); },
     'vp-rechner': () => rechnerOeffnen(t.dataset.id),
-    'rech-uebernehmen': () => { const y = ui.progJahr, st = y === aktJahr() ? heute() : y + '-01-01', x = Kern.restjahrRechner(d, rech.id, y, st); Kern.vermoegenPrognoseSetzen(d, y, rech.id, Kern.restjahrErgebnis(x, rech.aktuell, rech.betrag, rech.aus).ergebnis, heute()); dialogZu(); geaendert(); toast('Prognose übernommen'); },
+    'rech-uebernehmen': () => { const y = ui.progJahr, st = y === aktJahr() ? heute() : y + '-01-01', r = Kern.rechnerUebernehmen(d, y, rech.id, rech, st, heute()); if (r.fehler) return toast(r.fehler); dialogZu(); geaendert(); toast('Prognose übernommen'); },
     'ed-schieben': () => { if (Kern.positionVerschieben(d, editorId, +t.dataset.wert)) editor(editorId); },
     'ed-ausblenden': () => { const f = Kern.positionAusblendenFrage(d, editorId); if (!f || !confirm(f)) return; Kern.positionAusblenden(d, editorId); editor(editorId); },
     'ed-einblenden': () => { Kern.positionEinblenden(d, editorId); editor(editorId); },
@@ -1226,7 +1227,7 @@ document.addEventListener('input', ev => {
   if (t.dataset.ed === 'wert' || t.dataset.ed === 'altwert' || t.dataset.ed === 'startwert') { const z = $('dialog-inhalt').querySelector(`[data-ed-anders="${t.dataset.ed !== 'startwert' ? t.dataset.jahr : 'start'}"]`); if (z) z.innerHTML = edAnders(edAus(t.value)); return; }
   if (!t.dataset.erf || t.type === 'checkbox' || t.type === 'date') return;
   erf[t.dataset.erf] = t.value;
-  if (t.dataset.erf === 'betrag' || t.dataset.erf === 'liter') { const k = $('v-erfassen').querySelector('.feldkopf'); const b = betrag(erf.betrag), l = betrag(erf.liter); if (k) k.textContent = 'Betrag in €' + (ui.erfArt === 'auto' && Kern.klein(erf.kat) === 'tanken' && b && l ? ' · ' + nf2.format(b / l) + ' €/l' : ''); }
+  if (t.dataset.erf === 'betrag' || t.dataset.erf === 'liter') { const k = $('v-erfassen').querySelector('.feldkopf'); const b = betrag(erf.betrag), l = Kern.zahl(erf.liter); if (k) k.textContent = 'Betrag in €' + (ui.erfArt === 'auto' && Kern.klein(erf.kat) === 'tanken' && b && l ? ' · ' + nf2.format(b / l) + ' €/l' : ''); }
 });
 document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && $('dialog').classList.contains('on')) { dialogZu(); return; } if (ev.key === 'Enter' && ev.target.dataset && ev.target.dataset.erf && ev.target.type !== 'checkbox') { ev.preventDefault(); erfSpeichern(); } });
 document.addEventListener('change', ev => {
