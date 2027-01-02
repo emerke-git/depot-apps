@@ -213,3 +213,48 @@ test('Holdings-Excel: Upload mit ETag, nur echte xlsx-Dateien', async t => {
   assert.strictEqual(r2.status, 409); assert.strictEqual(r2.headers.get('etag'), r1.headers.get('etag'));
   assert.strictEqual((await schreib('/api/excel/anspar', { method: 'PUT', headers: { 'If-Match': r1.headers.get('etag') }, body: xlsx })).status, 200);
 });
+
+test('Tageskopien: eine je Tag vor dem ersten Speichern, 14 Tage, wiederherstellbar', async t => {
+  const { req, schreib, weiter, k } = await aufbauen(t);
+  const put = async (inhalt) => {
+    const g = await req('/api/daten/trading');
+    const e = g.status === 200 ? g.headers.get('etag') : undefined;
+    const r = await schreib('/api/daten/trading', { method: 'PUT', headers: e ? { 'If-Match': e } : {}, body: inhalt });
+    assert.strictEqual(r.status, 200);
+  };
+  const kopien = () => { try { return fs.readdirSync(path.join(k.datenOrdner, 'kopien')).sort(); } catch (e) { return []; } };
+  await put('{"v":1}'); assert.deepStrictEqual(kopien(), [], 'erste Datei: nichts zu sichern');
+  await put('{"v":2}'); await put('{"v":3}');
+  assert.deepStrictEqual(kopien(), ['daten-trading_2026-12-18.json'], 'eine Kopie je Tag');
+  assert.strictEqual(fs.readFileSync(path.join(k.datenOrdner, 'kopien', 'daten-trading_2026-12-18.json'), 'utf8'), '{"v":1}');
+  assert.strictEqual((await schreib('/api/daten/trading', { method: 'PUT', headers: { 'If-Match': '"falsch"' }, body: '{}' })).status, 409);
+  weiter(864e5); await put('{"v":4}');
+  assert.deepStrictEqual(kopien(), ['daten-trading_2026-12-18.json', 'daten-trading_2026-12-19.json']);
+  weiter(14 * 864e5); await put('{"v":5}');
+  assert.deepStrictEqual(kopien(), ['daten-trading_2027-01-02.json'], 'älter als 14 Tage gelöscht');
+  // Wiederherstellen über die Pi-Seite
+  assert.match(await (await req('/pi/')).text(), /2027-01-02/);
+  assert.strictEqual((await req('/pi/wiederherstellen', { method: 'POST', body: 'datei=daten-trading&datum=2027-01-02' })).status, 403);
+  const r = await schreib('/pi/wiederherstellen', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'datei=daten-trading&datum=2027-01-02' });
+  assert.match(await r.text(), /wiederhergestellt/);
+  assert.deepStrictEqual(await (await req('/api/daten/trading')).json(), { v: 4 });
+  assert.strictEqual(fs.readFileSync(path.join(k.datenOrdner, 'kopien', 'daten-trading_2027-01-02_vorher.json'), 'utf8'), '{"v":5}', 'Stand vor dem Wiederherstellen gesichert');
+  await schreib('/pi/wiederherstellen', { method: 'POST', body: 'datei=daten-trading&datum=2027-01-02_vorher' });
+  assert.deepStrictEqual(await (await req('/api/daten/trading')).json(), { v: 5 }, 'Wiederherstellen rückgängig');
+  assert.strictEqual((await schreib('/pi/wiederherstellen', { method: 'POST', body: 'datei=../konfig&datum=2027-01-02' })).status, 400);
+  assert.strictEqual((await schreib('/pi/wiederherstellen', { method: 'POST', body: 'datei=daten-trading&datum=../../x' })).status, 400);
+});
+
+test('Finanzplan: Daten-Datei auf dem Pi, erzwungenes Speichern wie im Client (ETag aus der 409-Antwort)', async t => {
+  const { req, schreib } = await aufbauen(t);
+  assert.strictEqual((await req('/api/daten/finanzplan')).status, 404);
+  const r1 = await schreib('/api/daten/finanzplan', { method: 'PUT', body: '{"v":1}' });
+  assert.strictEqual(r1.status, 200);
+  const r2 = await schreib('/api/daten/finanzplan', { method: 'PUT', headers: { 'If-Match': '"veraltet"' }, body: '{"v":2}' });
+  assert.strictEqual(r2.status, 409);
+  const r3 = await schreib('/api/daten/finanzplan', { method: 'PUT', headers: { 'If-Match': r2.headers.get('etag') }, body: '{"v":2}' });
+  assert.strictEqual(r3.status, 200);
+  assert.deepStrictEqual(await (await req('/api/daten/finanzplan')).json(), { v: 2 });
+  assert.strictEqual((await req('/api/finanzplan/bestand')).status, 404, 'kein Parqet-Bestand für den Finanzplan');
+  assert.strictEqual((await req('/api/excel/finanzplan')).status, 404);
+});

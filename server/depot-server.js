@@ -12,7 +12,7 @@ const { parqet } = require('./lib/parqet');
 const { abrufer } = require('./lib/bestand');
 
 const VERSION = '1';
-const APPS = ['anspar', 'trading'];               // Apps mit Daten-Datei und Bestand auf dem Pi
+const APPS = ['anspar', 'trading'];               // Apps mit Parqet-Bestand und Holdings-Excel auf dem Pi
 const DATEN_APPS = APPS.concat(['finanzplan']);   // Apps, die nur ihre Daten-Datei auf dem Pi ablegen
 const STATISCH = ['/index.html', '/anspar/', '/trading/', '/entnahme/', '/finanzplan/'];
 const TYPEN = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8',
@@ -36,6 +36,9 @@ function erstellen(k, opt) {
   const ab = ablage(k.datenOrdner);
   const pq = parqet({ basis: k.parqet.basis, clientId: k.parqet.clientId, redirectUri: k.adresse + '/parqet/rueckkehr', ablage: ab, fetchFn: opt.fetchFn });
   const bestand = abrufer({ ablage: ab, parqet: pq, konfig: k, jetzt: opt.jetzt });
+  const heute = () => new Intl.DateTimeFormat('sv-SE', { timeZone: k.zeitzone || 'Europe/Berlin' }).format(opt.jetzt ? opt.jetzt() : new Date());
+  // Dateien mit Tageskopien: Name auf dem Pi, Endung, Anzeige
+  const DATEIEN = [...DATEN_APPS.map(a => ['daten-' + a, '.json', 'Daten ' + a]), ...APPS.map(a => ['excel-' + a, '.xlsx', 'Excel ' + a])];
 
   const kopf = { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY' };
   function senden(res, status, body, extra) {
@@ -90,6 +93,11 @@ ${s.clientId ? '' : '<p>Es fehlt die Parqet-Client-ID in der Konfiguration des P
 <p><a href="/parqet/anmelden">${s.angemeldet ? 'Neu anmelden' : 'Bei Parqet anmelden'}</a></p>
 ${s.angemeldet ? '<form method="post" action="/parqet/abmelden"><button>Verbindung trennen</button></form>' : ''}
 <p class="muted">Der Zugangsschlüssel liegt nur auf dem Pi. Parqet wird nur abgefragt, wenn du es in einer App bestätigst.</p>
+<h2>Tageskopien</h2>
+${(() => { const z = DATEIEN.map(([n, e, titel]) => [titel, n, ab.kopien(n, e)]).filter(x => x[2].length);
+  return z.length ? z.map(([titel, n, l]) => `<form method="post" action="/pi/wiederherstellen"><input type="hidden" name="datei" value="${esc(n)}"><label>${esc(titel)}: <select name="datum">${l.map(d => `<option value="${esc(d)}">${esc(d.replace('_vorher', ', vor dem Wiederherstellen'))}</option>`).join('')}</select></label> <button>Stand wiederherstellen</button></form>`).join('')
+    : '<p>Noch keine Kopien.</p>'; })()}
+<p class="muted">Vor dem ersten Speichern eines Tages hebt der Pi den bisherigen Stand auf, 14 Tage lang. Beim Wiederherstellen wird der aktuelle Stand vorher selbst gesichert. Offene Apps melden danach beim nächsten Speichern, dass sich die Datei geändert hat; dann neu laden.</p>
 <h2>Pi ausschalten</h2>
 <form method="post" action="/pi/herunterfahren"><button>Herunterfahren</button></form>
 <p class="muted">Danach etwa 20 Sekunden warten, dann darf der Strom weg (Steckdose). Eingeschaltet wird der Pi, sobald wieder Strom anliegt.</p>
@@ -110,6 +118,8 @@ ${s.angemeldet ? '<form method="post" action="/parqet/abmelden"><button>Verbindu
       if (m === 'PUT') {
         const b = await body(req);
         try { JSON.parse(b.toString('utf8')); } catch (e) { return senden(res, 400, { fehler: 'kein-json' }); }
+        const alt = ab.lesen('daten-' + t[1]);
+        if (alt && req.headers['if-match'] === alt.etag) ab.tageskopie('daten-' + t[1], '.json', heute());
         const r = ab.speichernGeprueft('daten-' + t[1], b, req.headers['if-match']);
         return r.konflikt ? senden(res, 409, { fehler: 'konflikt', etag: r.etag }, r.etag ? { ETag: r.etag } : {}) : senden(res, 200, { ok: true, etag: r.etag }, { ETag: r.etag });
       }
@@ -124,6 +134,8 @@ ${s.angemeldet ? '<form method="post" action="/parqet/abmelden"><button>Verbindu
       if (m === 'PUT') {
         const b = await body(req);
         if (b.length < 4 || b.readUInt32LE(0) !== 0x04034b50) return senden(res, 400, { fehler: 'kein-xlsx' }); // ZIP-Kennung „PK\3\4“
+        const altX = ab.lesen('excel-' + t[1], '.xlsx');
+        if (altX && req.headers['if-match'] === altX.etag) ab.tageskopie('excel-' + t[1], '.xlsx', heute());
         const r = ab.speichernGeprueft('excel-' + t[1], b, req.headers['if-match'], '.xlsx');
         return r.konflikt ? senden(res, 409, { fehler: 'konflikt', etag: r.etag }, r.etag ? { ETag: r.etag } : {}) : senden(res, 200, { ok: true, etag: r.etag }, { ETag: r.etag });
       }
@@ -147,6 +159,14 @@ ${s.angemeldet ? '<form method="post" action="/parqet/abmelden"><button>Verbindu
       catch (e) { return parqetSeite(res, e.message); }
     }
     if (pfad === '/parqet/abmelden' && m === 'POST') { pq.abmelden(); res.writeHead(303, { Location: '/pi/' }); return res.end(); }
+
+    if (pfad === '/pi/wiederherstellen' && m === 'POST') {
+      const f = new URLSearchParams((await body(req)).toString('utf8'));
+      const d = DATEIEN.find(x => x[0] === f.get('datei'));
+      if (!d) return senden(res, 400, { fehler: 'datei' });
+      let e; try { e = ab.wiederherstellen(d[0], d[1], f.get('datum') || '', heute()); } catch (x) { return senden(res, 400, { fehler: 'datum' }); }
+      return parqetSeite(res, e ? `${d[2]}: Stand vom ${f.get('datum')} wiederhergestellt.` : 'Diese Kopie gibt es nicht.');
+    }
 
     if (pfad === '/pi/herunterfahren' && m === 'POST') {
       seite(res, 200, 'Pi fährt herunter', '<p>In etwa 20 Sekunden ist der Pi aus. Danach kannst du den Strom abschalten.</p>');
