@@ -409,12 +409,14 @@ function renderVermoegen() {
     </table></div>`;
   const tabelleJahr = () => {
     const vj = jahre.includes(y - 1) ? y - 1 : null, sy = summe(y), sv = vj ? summe(vj) : null, dif = (a, b) => a == null || b == null ? null : a - b;
+    // Änderung in € und darunter in %
+    const aend = (neu, alt) => { const e = dif(neu, alt), p = Kern.prozentAenderung(alt, neu); return e == null ? '' : eur(e) + (p == null ? '' : `<span class="q">${p > 0 ? '+' : ''}${nf1.format(p * 100)} %</span>`); };
     return `<div class="scroll"><table class="fix1 eng abt"><tr><th class="l">Konto</th><th>${vj ? 'Ende ' + vj + (zu(vj) ? ' ✓' : '') : 'Vorjahr'}</th><th>Ende ${y}${zu(y) ? ' ✓' : ''}</th><th>Änderung</th></tr>
       ${V.konten.map(k => { const a = vj ? stand(k, vj) : { wert: null }, b = stand(k, y), t = k.textwerte && k.textwerte[y];
         return `<tr><td class="l klick" data-aktion="konto" data-id="${k.id}">${esc(k.name)}${b.gerechnet ? `<button class="info" data-aktion="zerlegung" data-id="${k.id}" data-jahr="${y}" title="Berechnung anzeigen" aria-label="Berechnung anzeigen">ⓘ</button>` : ''}<span class="q">${[k.depotwert ? 'Depotwert' : '', excel ? '' : regelText(k)].filter(Boolean).join(' · ')}</span></td>
-          <td${a.ist ? ' class="ist"' : ''}>${eur(a.wert)}</td><td${b.ist ? ' class="ist"' : ''}${t ? ` title="${esc(t)}"` : ''}>${eur(b.wert)}${t ? ' *' : ''}</td><td>${eur(dif(b.wert, a.wert))}</td></tr>`; }).join('')}
-      <tr class="sum"><td class="l">Summe</td><td>${sv ? eur(sv.summe) : ''}</td><td>${eur(sy.summe)}</td><td>${sv ? eur(sy.summe - sv.summe) : ''}</td></tr>
-      <tr class="sum"><td class="l">Davon Depotwert</td><td>${sv ? eur(sv.depot) : ''}</td><td>${eur(sy.depot)}</td><td>${sv ? eur(sy.depot - sv.depot) : ''}</td></tr>
+          <td${a.ist ? ' class="ist"' : ''}>${eur(a.wert)}</td><td${b.ist ? ' class="ist"' : ''}${t ? ` title="${esc(t)}"` : ''}>${eur(b.wert)}${t ? ' *' : ''}</td><td>${aend(b.wert, a.wert)}</td></tr>`; }).join('')}
+      <tr class="sum"><td class="l">Summe</td><td>${sv ? eur(sv.summe) : ''}</td><td>${eur(sy.summe)}</td><td>${sv ? aend(sy.summe, sv.summe) : ''}</td></tr>
+      <tr class="sum"><td class="l">Davon Depotwert</td><td>${sv ? eur(sv.depot) : ''}</td><td>${eur(sy.depot)}</td><td>${sv ? aend(sy.depot, sv.depot) : ''}</td></tr>
     </table></div>`;
   };
   $('v-plan').innerHTML = `<div class="card">${bereichWahl()}${jahre.length ? `<div class="leiste kompakt">${einJahr ? jahrWahl('plan', y, jahre) : '<b>Alle Jahre</b>'}${seg('alleJahre', [['false', '1 Jahr'], ['true', 'Alle']], ui.alleJahre)}</div>` : ''}
