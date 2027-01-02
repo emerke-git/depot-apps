@@ -919,6 +919,8 @@
     return { zieljahr: pr.zieljahr, abschlagMonate: pr.abschlagMonate || 0, auskunft: pr.auskunft, gekauft, weitere: p4(weitere), vorAbschlag: p4(vor), abschlag, summe: p4(summe), renteMonat, renteNominal: renteMonat != null && faktor != null ? r2(renteMonat * faktor) : null, faktor, basisJahr: istZahl(basis) ? basis : null };
   }
   // Laufende Prognose der Kontostände zum 31.12. (monatlicher Check, wie die „Dezember Prognose“ im Excel)
+  // Änderung in Prozent von alt nach neu (Anteil, 0.05 = 5 %); ohne Basis oder bei alt = 0: null. Basis ist der Betrag von alt (auch bei Negativposten).
+  function prozentAenderung(alt, neu) { return istZahl(alt) && istZahl(neu) && Math.abs(alt) > 0.005 ? (neu - alt) / Math.abs(alt) : null; }
   function vermoegenPrognose(d, jahr) {
     const vp = (d.jahre[jahr] && d.jahre[jahr].vermoegenPrognose) || { werte: {} };
     return { datum: vp.datum || null, konten: d.vermoegen.konten.map(k => ({ id: k.id, name: k.name, plan: kontoPlan(d, k, jahr), prognose: istZahl(vp.werte[k.id]) ? vp.werte[k.id] : null, rechner: (vp.rechner && vp.rechner[k.id]) || null, geaendert: (vp.geaendert && vp.geaendert[k.id]) || null })) };
@@ -1719,7 +1721,7 @@ const ist = e.ist !== undefined ? e.ist : prog != null ? prog : plan;
 
   return { formelnRechnen, formelNutzer, formelKreis, formelWert, grundWert, regelEnde, regelFuer, regelSetzen, regelLoeschen, regelText, regelRechnen, regelnNeuRechnen, regelNachWert, regelTeilen, regelnErweitern, inflationsRegeln, inflationsRegelnNeu,
     negativStand, jahrGesperrt, alternativ, alternativName, alternativRentenpunkte, alternativVorhanden, alternativAktiv, alternativWert, alternativEigen, alternativHerkunft, szenarioJahrWert, szenarioJahrUeberschuss, hatAlternativ, alternativFortschreiben, alternativLoeschen, alternativUmstellen, quelleFuer,
-    alternativUebernahmeVorschau, alternativUebernehmen, alternativUebernahmeRueckgaengig, alternativUebernahmeVerwerfen, regelnBericht, ereignisseBericht, szenarioBericht, AUSFUEHRUNG, restjahrRechner, restjahrErgebnis, rechnerUebernehmen, rechnerEingaben, vermoegenPrognose, vermoegenPrognoseSetzen, VERSION, PROTOKOLLE, leer, normalisieren, neueId, r2, istZahl, norm, klein, jahreBereich, jahresListe, gruppe, position, positionenVon, positionVerschieben, wert, wertAus,
+    alternativUebernahmeVorschau, alternativUebernehmen, alternativUebernahmeRueckgaengig, alternativUebernahmeVerwerfen, regelnBericht, ereignisseBericht, szenarioBericht, AUSFUEHRUNG, restjahrRechner, restjahrErgebnis, prozentAenderung, rechnerUebernehmen, rechnerEingaben, vermoegenPrognose, vermoegenPrognoseSetzen, VERSION, PROTOKOLLE, leer, normalisieren, neueId, r2, istZahl, norm, klein, jahreBereich, jahresListe, gruppe, position, positionenVon, positionVerschieben, wert, wertAus,
     jahresSumme, ampel, ampelBand, ampelSchwelle, ampelBezugsjahr, inflation, fortschreiben, erweitern, schluessel, eintraegeJahr, zielPosition, protokollSchluessel, protokollIst,
     protokollGruppen, autoKennzahlen, protokollJahre, protokollAnsichtJahre, protokollStatistik, abschlussVorschlag, folgejahreAnpassen, jahrAbschliessen, letztesAbgeschlossen, jahrOeffnen, momentaufnahme,
     KATEGORIEN, UNTERARTEN, STATUS, kategorienFuer, vorschlaege, eintragSpeichern, eintragLoeschen,
